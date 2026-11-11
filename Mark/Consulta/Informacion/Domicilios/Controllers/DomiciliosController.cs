@@ -1,6 +1,7 @@
 ﻿using Loki.DTOs.Informacion.DomicilioDTOs;
 using Loki.DTOs.Informacion.PagosDTOs;
 using Loki.Mark.Consulta.Informacion.Domicilios.Interfaces;
+using Loki.Mark.Consulta.Informacion.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -9,6 +10,7 @@ using Swashbuckle.AspNetCore.Annotations;
 namespace Loki.Mark.Consulta.Informacion.Domicilios.Controllers
 {
 	[Authorize]
+	[TypeFilter(typeof(MinimumExecutiveHierarchyFilter))]
 	[Route("api/informacion/[controller]")]
     [Tags("Consulta - Domicilios")]
     [ApiController]

@@ -1,0 +1,5 @@
+node_modules/
+Models/
+bin/
+obj/
+graphify-out/

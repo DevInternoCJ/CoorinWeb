@@ -6,6 +6,7 @@ using Loki.Global;
 using System.Linq;
 using Loki.Mark.Consulta.Cuenta.Interfaces;
 using Loki.DTOs.BusquedaDTOs;
+using Loki.DTOs.Global;
 using System;
 using System.IO;
 using Dapper;
@@ -13,6 +14,7 @@ using static CoorinWeb.Loki.Global.AccionamientosQueryHelper;
 using CoorinWeb.Loki.Common;
 using System.Collections;
 using System.Text.RegularExpressions;
+using Loki.Global.DAOs;
 
 namespace Loki.Mark.Consulta.Cuenta.Services
 {
@@ -23,17 +25,76 @@ namespace Loki.Mark.Consulta.Cuenta.Services
         private readonly EjecutivoDao _ejecutivoDao;
         private readonly ExcelGeneratorService _excelGeneratorService;
         private readonly AccionamientosQueryHelper _accionamientosQueryHelper;
+        private readonly IConsultaConfigDAO _consultaConfigDAO;
         private DataTable _tblParametros;
 
         public BusquedasService(IDbContextFactory dbContFactory, DaoBase daoBase, EjecutivoDao ejecutivoDao,
-                              ExcelGeneratorService excelGeneratorService, AccionamientosQueryHelper accionamientosQueryHelper)
+                              ExcelGeneratorService excelGeneratorService, AccionamientosQueryHelper accionamientosQueryHelper,
+                              IConsultaConfigDAO consultaConfigDAO)
         {
             _dbContFactory = dbContFactory;
             _daoBase = daoBase;
             _ejecutivoDao = ejecutivoDao;
             _excelGeneratorService = excelGeneratorService;
             this._accionamientosQueryHelper = accionamientosQueryHelper;
+            _consultaConfigDAO = consultaConfigDAO;
             _tblParametros = CrearTablaParametros();
+        }
+
+        public Task<IReadOnlyList<ConsultaResumenDto>> ListarConsultasAsync(string servidor, int idCartera)
+        {
+            return _consultaConfigDAO.GetConsultasAsync(servidor, idCartera);
+        }
+
+        public Task<ConsultaConfigDto?> ObtenerConsultaGuardadaAsync(string servidor, int idConsulta, int idCartera)
+        {
+            return _consultaConfigDAO.GetConsultaConfigAsync(servidor, idConsulta, idCartera);
+        }
+
+        public async Task<string> GenerarQueryFilasTrabajoAsync(
+            int idProducto,
+            int idCartera,
+            string servidor,
+            IEnumerable<ParametroDto>? parametrosExtra,
+            IEnumerable<AgruparDto>? agruparExtra,
+            DateTime? desdeFecha)
+        {
+            if (idProducto < 0 || idCartera <= 0)
+                throw new ArgumentException("IdCartera debe ser positivo e IdProducto debe ser cero o positivo.");
+
+            var fechaDesde = desdeFecha ?? DateTime.Today.AddMonths(-1);
+            var fechaMinima = AccionamientosReportRules.ObtenerFechaMinima(idCartera, DateTime.Today);
+            if (fechaDesde.Date < fechaMinima)
+                throw new ArgumentException($"DesdeFecha no puede ser anterior al mínimo de la cartera ({fechaMinima:dd/MM/yyyy}).");
+
+            await ValidarProductoPerteneceACarteraAsync(servidor, idCartera, idProducto);
+
+            var (tblParametros, tblAgrupar) = ConstruirParametrosConsulta(
+                idCartera, parametrosExtra, agruparExtra, idConsulta: null);
+            var camposProducto = tblParametros.AsEnumerable()
+                .Where(row => string.Equals(row["Concepto"]?.ToString(), "Producto", StringComparison.Ordinal))
+                .Select(row => row["Campo"]?.ToString())
+                .Concat(tblAgrupar.AsEnumerable()
+                    .Where(row => string.Equals(row["Concepto"]?.ToString(), "Producto", StringComparison.Ordinal))
+                    .Select(row => row["Campo"]?.ToString()));
+            await ProductoColumnasValidator.ValidarAsync(
+                _dbContFactory, servidor, idProducto, idCartera, camposProducto);
+
+            await ConsultaGenerador.CargarDesdeBDAsync(_dbContFactory, servidor);
+            ArrayList columnas = new ArrayList();
+            var queryData = ConsultaGenerador.GeneraQueryCuentas(
+                idProducto,
+                tblParametros,
+                tblAgrupar,
+                Resultado.FilaDeTrabajo,
+                fechaDesde,
+                idCartera,
+                ref columnas);
+
+            if (string.IsNullOrWhiteSpace(queryData.Query))
+                throw new ArgumentException("No se pudo generar la consulta para las filas de trabajo.");
+
+            return $"SET DATEFORMAT YMD;\r\n{queryData.Query}";
         }
 
         public async Task<SearchResultDto> RealizaBusqueda(
@@ -42,6 +103,7 @@ namespace Loki.Mark.Consulta.Cuenta.Services
          string servidor,
          bool esDetalleResultado,
          int jerarquiaEjecutivo,
+         int idEjecutivo,
          int? idConsulta = null,
          IEnumerable<ParametroDto>? parametrosExtra = null,
          IEnumerable<AgruparDto>? agruparExtra = null,
@@ -52,20 +114,47 @@ namespace Loki.Mark.Consulta.Cuenta.Services
                 var (finalIdProducto, finalIdCartera, fechaDesde) = await InicializarParametrosBusquedaAsync(
                     idProducto, idCartera, idConsulta, desdeFecha, servidor);
 
+                await ValidarProductoPerteneceACarteraAsync(servidor, finalIdCartera, finalIdProducto);
+
+                var fechaMinima = AccionamientosReportRules.ObtenerFechaMinima(finalIdCartera, DateTime.Today);
+                if (fechaDesde.Date < fechaMinima)
+                    throw new ArgumentException($"DesdeFecha no puede ser anterior al mínimo de la cartera ({fechaMinima:dd/MM/yyyy}).");
+
                 var (tblParametros, tblAgrupar) = ConstruirParametrosConsulta(
                     finalIdCartera, parametrosExtra, agruparExtra, idConsulta);
+
+                var camposProducto = tblParametros.AsEnumerable()
+                    .Where(row => string.Equals(row["Concepto"]?.ToString(), "Producto", StringComparison.Ordinal))
+                    .Select(row => row["Campo"]?.ToString())
+                    .Concat(tblAgrupar.AsEnumerable()
+                        .Where(row => string.Equals(row["Concepto"]?.ToString(), "Producto", StringComparison.Ordinal))
+                        .Select(row => row["Campo"]?.ToString()));
+                await ProductoColumnasValidator.ValidarAsync(
+                    _dbContFactory, servidor, finalIdProducto, finalIdCartera, camposProducto);
 
                 LogParametrosFinales(tblParametros, tblAgrupar);
 
                 var resultadoQuery = await EjecutarQueryBusquedaAsync(
                     finalIdProducto, finalIdCartera, fechaDesde, tblParametros,
                     tblAgrupar, esDetalleResultado, servidor);
+                var totalFilasConsulta = resultadoQuery.Rows.Count;
 
-                var rutaExcel = await ExportarExccel(resultadoQuery);
+                var rutaExcel = esDetalleResultado && idEjecutivo > 0
+                    ? await ExportarExccel(resultadoQuery, jerarquiaEjecutivo, finalIdCartera, idEjecutivo, servidor)
+                    : null;
+
+                if (!esDetalleResultado)
+                {
+                    // Paridad con frmCuentas en modo conteo: primero ordena,
+                    // después calcula ambas participaciones y agrega totales.
+                    Funciones.OrdenarTabla(ref resultadoQuery);
+                    Funciones.ColumnaPorcentaje(ref resultadoQuery, "Cuentas");
+                    Funciones.ColumnaPorcentaje(ref resultadoQuery, "Saldo");
+                    Funciones.FilaTotales(ref resultadoQuery);
+                }
 
                 var datosProcesados = ProcesarDatosResultado(resultadoQuery, jerarquiaEjecutivo, finalIdCartera);
-
-                return ResultadoOk(datosProcesados, resultadoQuery.Rows.Count, rutaExcel);
+                return ResultadoOk(datosProcesados, totalFilasConsulta, rutaExcel);
             }
             catch (Exception ex)
             {
@@ -228,11 +317,34 @@ namespace Loki.Mark.Consulta.Cuenta.Services
 
             if (idConsulta.HasValue)
             {
+                var configVisible = await _consultaConfigDAO.GetConsultaConfigAsync(servidor, idConsulta.Value, idCartera);
+                if (configVisible == null)
+                    throw new ArgumentException($"La consulta {idConsulta.Value} no está disponible para la cartera {idCartera}.");
+
                 var datosConsulta = await ObtenerDatosConsultaAsync(idConsulta.Value, servidor);
                 return (datosConsulta.IdProducto, datosConsulta.IdCartera, desdeFecha ?? datosConsulta.Desde);
             }
 
             return (idProducto, idCartera, fechaDesde);
+        }
+
+        private async Task ValidarProductoPerteneceACarteraAsync(string servidor, int idCartera, int idProducto)
+        {
+            if (idProducto == 0)
+                return;
+
+            const string sql = @"
+                SELECT CASE WHEN EXISTS (
+                    SELECT 1
+                    FROM dbCollection..vw_CarterasProductos
+                    WHERE idCartera = @IdCartera AND idProducto = @IdProducto
+                ) THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END;";
+
+            using var connection = _dbContFactory.GetSqlConnection(servidor, "Collection");
+            bool pertenece = await connection.ExecuteScalarAsync<bool>(
+                sql, new { IdCartera = idCartera, IdProducto = idProducto });
+            if (!pertenece)
+                throw new ArgumentException("El producto seleccionado no pertenece a la cartera indicada.");
         }
 
         private async Task<ConsultaData> ObtenerDatosConsultaAsync(int idConsulta, string servidor)
@@ -244,7 +356,7 @@ namespace Loki.Mark.Consulta.Cuenta.Services
                 throw new Exception($"No se encontró la consulta con ID {idConsulta}");
 
             return new ConsultaData(
-                Convert.ToInt32(consultaRow["idProducto"]),
+                consultaRow.IsNull("idProducto") ? 0 : Convert.ToInt32(consultaRow["idProducto"]),
                 Convert.ToInt32(consultaRow["idCartera"]),
                 Convert.ToDateTime(consultaRow["Desde"])
             );
@@ -362,7 +474,8 @@ namespace Loki.Mark.Consulta.Cuenta.Services
             return tablaResultados;
         }
 
-        private async Task<string?> ExportarExccel(DataTable datos)
+        private async Task<string?> ExportarExccel(
+            DataTable datos, int jerarquiaEjecutivo, int idCartera, int idEjecutivo, string servidor)
         {
             if (datos.Rows.Count == 0)
             {
@@ -370,19 +483,40 @@ namespace Loki.Mark.Consulta.Cuenta.Services
                 return null;
             }
 
+            string? rutaArchivo = null;
+            string? rutaPropietario = null;
             try
             {
                 string nombreArchivo = $"Cuentas_{Guid.NewGuid():N}.xlsx";
                 string carpetaUploads = Path.Combine(Directory.GetCurrentDirectory(), "ExcelExports");
                 Directory.CreateDirectory(carpetaUploads);
-                string rutaArchivo = Path.Combine(carpetaUploads, nombreArchivo);
+                rutaArchivo = Path.Combine(carpetaUploads, nombreArchivo);
+                rutaPropietario = rutaArchivo + ".owner";
 
-                string resultado = _excelGeneratorService.ExportToExcelSAX(ref datos, rutaArchivo);
+                var datosExcel = datos.Copy();
+                foreach (DataRow fila in datosExcel.Rows)
+                {
+                    foreach (DataColumn columna in datosExcel.Columns)
+                    {
+                        if (EsColumnaCuenta(columna.ColumnName) && fila[columna] != DBNull.Value)
+                        {
+                            fila[columna] = EnmascararNumeroCuenta(
+                                fila[columna].ToString()!, jerarquiaEjecutivo, idCartera);
+                        }
+                    }
+                }
+
+                string resultado = _excelGeneratorService.ExportToExcelSAX(ref datosExcel, rutaArchivo);
 
                 if (!string.IsNullOrEmpty(resultado))
                 {
+                    if (File.Exists(rutaArchivo)) File.Delete(rutaArchivo);
                     return null;
                 }
+
+                await File.WriteAllTextAsync(
+                    rutaPropietario,
+                    $"{servidor.Trim().ToLowerInvariant()}|{idEjecutivo.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
 
                 string rutaExcel = $"/api/busquedas/download-excel?filename={nombreArchivo}";
 
@@ -390,11 +524,26 @@ namespace Loki.Mark.Consulta.Cuenta.Services
             }
             catch (UnauthorizedAccessException)
             {
+                LimpiarExportacionFallida(rutaArchivo, rutaPropietario);
                 return null;
             }
             catch (Exception ex)
             {
+                LimpiarExportacionFallida(rutaArchivo, rutaPropietario);
                 return null;
+            }
+        }
+
+        private static void LimpiarExportacionFallida(string? rutaArchivo, string? rutaPropietario)
+        {
+            try
+            {
+                if (rutaArchivo != null && File.Exists(rutaArchivo)) File.Delete(rutaArchivo);
+                if (rutaPropietario != null && File.Exists(rutaPropietario)) File.Delete(rutaPropietario);
+            }
+            catch
+            {
+                // Una exportación fallida no debe enmascarar la respuesta de búsqueda.
             }
         }
 
@@ -409,7 +558,7 @@ namespace Loki.Mark.Consulta.Cuenta.Services
 
                 foreach (DataColumn columna in tablaDatos.Columns)
                 {
-                    object valor = fila[columna];
+                    object valor = fila[columna] == DBNull.Value ? null! : fila[columna];
 
                     if (EsColumnaCuenta(columna.ColumnName) && valor != null && valor != DBNull.Value)
                     {

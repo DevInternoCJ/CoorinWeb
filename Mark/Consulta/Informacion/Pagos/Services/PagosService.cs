@@ -33,24 +33,26 @@ namespace Loki.Mark.Consulta.Informacion.Pagos.Services
 			});
 
 			// 2. Construir la consulta principal.
-			string columnasDinamicas = subQueryResult.Columns.Cast<string>()
-				.Aggregate("", (current, col) => current + $", CC.[{col}]");
+			string columnasDinamicas = string.Concat(subQueryResult.Columns.Cast<string>()
+				.Select(col => ", CC.[" + col.Replace("]", "]]", StringComparison.Ordinal) + "]"));
 
 
 			// Formateamos las fechas de forma segura para SQL
 			string desdeStr = request.Desde.ToString("yyyy-MM-dd");
 			string hastaStr = request.Hasta.ToString("yyyy-MM-dd");
 
-			// Embebemos los valores directamente en la llamada a la función
+			// Conservamos el formato legado de fecha, pero enviamos los valores
+			// como parámetros para mantener el SQL independiente del request.
 			string sqlPrincipal = $@"
                 SELECT Z.* {columnasDinamicas}
-                FROM dbCollection.dbo.fn_PagosNegociaciones('{desdeStr}', '{hastaStr}', {request.IdCartera}) Z";
+                FROM dbCollection.dbo.fn_PagosNegociaciones(@Desde, @Hasta, @IdCartera) Z";
 
 			// El objeto de parámetros ahora solo contendrá los de la subconsulta
 			var parametros = new DynamicParameters();
 
-			parametros.Add("Desde", request.Desde);
-			parametros.Add("Hasta", request.Hasta);
+			parametros.Add("Desde", desdeStr, DbType.String);
+			parametros.Add("Hasta", hastaStr, DbType.String);
+			parametros.Add("IdCartera", request.IdCartera, DbType.Int32);
 
 			// 3. Unir la subconsulta si existe.
 			if (!string.IsNullOrEmpty(subQueryResult.Sql))
@@ -59,12 +61,6 @@ namespace Loki.Mark.Consulta.Informacion.Pagos.Services
 				// Los parámetros de la subconsulta son los únicos que se añaden
 				parametros.AddDynamicParams(subQueryResult.Parameters);
 			}
-			if (!parametros.ParameterNames.Contains("IdCartera"))
-			{
-				parametros.Add("IdCartera", request.IdCartera);
-
-			}
-
 			// 4. Llamar al DAO para la ejecución final.
 			return await _pagosDAO.ObtenerDatosAsync<dynamic>(servidor, sqlPrincipal, parametros);
 		}

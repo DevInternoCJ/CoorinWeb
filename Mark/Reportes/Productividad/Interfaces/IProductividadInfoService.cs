@@ -7,6 +7,6 @@ namespace Loki.Mark.Reportes.Productividad.Services
 		/// <summary>
 		/// Orquesta la consulta del reporte de productividad.
 		/// </summary>
-		Task<IEnumerable<ProductividadDto>> ConsultarProductividadAsync(string servidor, ProductividadRequestDto request);
+		Task<IEnumerable<ProductividadDto>> ConsultarProductividadAsync(string servidor, int idEjecutivoAutenticado, ProductividadRequestDto request);
 	}
 }

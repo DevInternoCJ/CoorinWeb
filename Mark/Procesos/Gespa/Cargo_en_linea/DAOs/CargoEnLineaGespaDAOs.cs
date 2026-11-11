@@ -3,6 +3,7 @@ using CoorinWeb.Loki.Mark.Auth.DAOs;
 using Loki.DTOs.GespaDTOs;
 using Loki.Mark.Procesos.Gespa.Cargo_en_linea.Interfaces;
 using Microsoft.Data.SqlClient;
+using System.Globalization;
 
 namespace Loki.Mark.Procesos.Gespa.Cargo_en_linea.DAOs
 {
@@ -39,7 +40,8 @@ namespace Loki.Mark.Procesos.Gespa.Cargo_en_linea.DAOs
         {
             var tipoBase = "Collection";
             var servidor = request.servidor;
-            int idCartera = Convert.ToInt32(request.idCartera);
+            if (!int.TryParse(request.idCartera, NumberStyles.None, CultureInfo.InvariantCulture, out var idCartera) || idCartera <= 0)
+                throw new ArgumentException("idCartera debe ser un entero positivo.", nameof(request.idCartera));
 
             var sqlConnection = _dbContFactory.GetSqlConnection(servidor, tipoBase);
 
@@ -51,7 +53,7 @@ namespace Loki.Mark.Procesos.Gespa.Cargo_en_linea.DAOs
                 sqlConnection,
                 queryCargoEnLineaAutorizar,
                 new SqlParameter("@Selector", request.selector),
-                new SqlParameter("@idCartera", request.idCartera),
+                new SqlParameter("@idCartera", idCartera),
                 new SqlParameter("@FechaInicial", request.fechaInicial),
                 new SqlParameter("@FechaFinal", request.fechaFinal),
                 new SqlParameter("@Autorizacion", request.autorizacion),
@@ -68,7 +70,7 @@ namespace Loki.Mark.Procesos.Gespa.Cargo_en_linea.DAOs
                 sqlConnection,
                 queryCargoEnLineaAutorizar,
                 new SqlParameter("@Selector", request.selector),
-                new SqlParameter("@idCartera", request.idCartera),
+                new SqlParameter("@idCartera", idCartera),
                 new SqlParameter("@FechaInicial", request.fechaInicial),
                 new SqlParameter("@FechaFinal", request.fechaFinal),
                 new SqlParameter("@Autorizacion", request.autorizacion),
@@ -104,15 +106,23 @@ namespace Loki.Mark.Procesos.Gespa.Cargo_en_linea.DAOs
         {
             var tipoBase = "Collection";
             var servidor = request.servidor;
-            string vencimiento = request.vencimiento;
-            vencimiento = "20" + vencimiento.Substring(3, 2) + "-" + vencimiento.Substring(0, 2) + "-01";
+            var vencimientoTexto = request.vencimiento;
+            if (vencimientoTexto is null || vencimientoTexto.Length != 5 || vencimientoTexto[2] != '/' ||
+                !char.IsAsciiDigit(vencimientoTexto[0]) || !char.IsAsciiDigit(vencimientoTexto[1]) ||
+                !char.IsAsciiDigit(vencimientoTexto[3]) || !char.IsAsciiDigit(vencimientoTexto[4]) ||
+                !int.TryParse(vencimientoTexto.AsSpan(0, 2), out var mes) ||
+                !int.TryParse(vencimientoTexto.AsSpan(3, 2), out var anioCorto) ||
+                mes is < 1 or > 12)
+            {
+                throw new ArgumentException("El vencimiento debe tener el formato MM/YY con un mes entre 01 y 12.", nameof(request.vencimiento));
+            }
+            var vencimiento = new DateTime(2000 + anioCorto, mes, 1);
 
             var sqlConnection = _dbContFactory.GetSqlConnection(servidor, tipoBase);
 
-            var queryCargoEnLineaCorregir = @"SET DATEFORMAT DMY;
-                                        UPDATE  dbCollection..CargosATM
+            var queryCargoEnLineaCorregir = @"UPDATE  dbCollection..CargosATM
                                         SET     Tarjeta = @Tarjeta,
-                                                Vencimiento = CAST(@Vencimiento AS DATE),
+                                                Vencimiento = @Vencimiento,
                                                 Autorización = @Autorización,
                                                 Monto = @Monto,
                                                 Domiciliado = @Recurrente 

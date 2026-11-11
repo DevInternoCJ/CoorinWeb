@@ -114,7 +114,7 @@ namespace Loki.Mark.Administracion.Carteras.DAOs
             }
         }
 
-        public async Task<string?> AsignaEjecutivoCampaña(bool insertar, int idCampaña, int idEjecutivo, string servidor)
+        public async Task<string?> AsignaEjecutivoCampaña(bool insertar, int idCampaña, int idEjecutivo, bool encendida, string servidor)
         {
             if (servidor?.Contains('_') != false)
                 throw new ArgumentException("Servidor inválido.");
@@ -124,20 +124,19 @@ namespace Loki.Mark.Administracion.Carteras.DAOs
         new SqlParameter("@Insertar", SqlDbType.Bit) { Value = insertar },
         new SqlParameter("@idEjecutivo", SqlDbType.Int) { Value = idEjecutivo },
         new SqlParameter("@idCampaña", SqlDbType.SmallInt) { Value = idCampaña },
-        new SqlParameter("@Encendida", SqlDbType.Bit) { Value = true }
+        new SqlParameter("@Encendida", SqlDbType.Bit) { Value = encendida }
     };
             try
             {
-                var resultado = await _daoBase.ExecuteStoredProcedure(
-                    dbContext,
-                    "AMS.AsignaEjecutivoACampaña",
-                    parametros
-                );
-                int filasAfectadas = resultado is int r ? r : 0;
+				await _daoBase.ExecuteStoredProcedure(
+					dbContext,
+					"AMS.AsignaEjecutivoACampaña",
+					parametros
+				);
 
-                return insertar
-                    ? filasAfectadas > 0 ? $"Ejecutivo {idEjecutivo} asignado a campaña {idCampaña}." : $"Ejecutivo {idEjecutivo} se ha asignado."
-                    : filasAfectadas > 0 ? $"Ejecutivo {idEjecutivo} eliminado." : $"Ejecutivo {idEjecutivo} no estaba asignado.";
+				return insertar
+					? $"Ejecutivo {idEjecutivo} asignado a campaña {idCampaña}."
+					: $"Ejecutivo {idEjecutivo} desasignado de campaña {idCampaña}.";
             }
             catch (SqlException ex)
             {

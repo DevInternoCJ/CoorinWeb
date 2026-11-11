@@ -21,9 +21,22 @@
 	// DTO que contendrá la configuración completa de una consulta
 	public class ConsultaConfigDto
 	{
+		public int IdConsulta { get; set; }
+		public int IdCartera { get; set; }
+		public string NombreConsulta { get; set; }
 		public int? IdProducto { get; set; }
 		public DateTime? Desde { get; set; }
 		public List<ConsultaParametroDto> Parametros { get; set; } = [];
 		public List<ConsultaAgruparDto> Agrupaciones { get; set; } = [];
+	}
+
+	/// <summary>Resumen de una consulta guardada visible para la cartera seleccionada.</summary>
+	public class ConsultaResumenDto
+	{
+		public int IdConsulta { get; set; }
+		public int? IdProducto { get; set; }
+		public int IdCartera { get; set; }
+		public string NombreConsulta { get; set; }
+		public DateTime? Desde { get; set; }
 	}
 }

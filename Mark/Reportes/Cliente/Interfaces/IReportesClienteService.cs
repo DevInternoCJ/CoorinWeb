@@ -12,6 +12,6 @@ namespace Loki.Mark.Reportes.Cliente.Services
 		/// <summary>
 		/// Genera un reporte dinámico basado en su ID y los parámetros proporcionados.
 		/// </summary>
-		Task<Dictionary<string, IEnumerable<dynamic>>> GenerarReporteAsync(string servidor, GenerarReporteRequestDto request);
+		Task<Dictionary<string, IEnumerable<dynamic>>> GenerarReporteAsync(string servidor, int idEjecutivo, GenerarReporteRequestDto request);
 	}
 }

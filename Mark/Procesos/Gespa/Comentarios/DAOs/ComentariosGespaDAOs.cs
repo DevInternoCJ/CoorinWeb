@@ -1,11 +1,7 @@
 ﻿using CoorinWeb.Loki.Global;
-using CoorinWeb.Loki.Mark.Auth.DAOs;
 using Dapper;
 using Loki.DTOs.GespaDTOs;
 using Loki.Mark.Procesos.Gespa.Comentarios.Interfaces;
-using Microsoft.Data.SqlClient;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata.Internal;
 
 namespace Loki.Mark.Procesos.Gespa.Comentarios.DAOs
 {
@@ -13,77 +9,79 @@ namespace Loki.Mark.Procesos.Gespa.Comentarios.DAOs
     {
 
         private readonly CustomDbContextFactory _dbContFactory;
-        private readonly DaoBase _daoBase;
 
         public ComentariosGespaDAOs(IServiceProvider serviceProvider)
         {
             _dbContFactory = new CustomDbContextFactory(serviceProvider);
-            _daoBase = new DaoBase();
         }
 
 
         public async Task<dynamic?> ValidateComentario(ComentariosGespacs request)
-        {            
-            var tipoBase = "Collection";
-            var servidor = request.Servidor;           
+        {
+            if (string.IsNullOrWhiteSpace(request.Servidor))
+                throw new ArgumentException("Servidor es obligatorio.", nameof(request.Servidor));
+            if (request.idCartera is null || request.idCartera <= 0)
+                throw new ArgumentException("idCartera debe ser un valor positivo.", nameof(request.idCartera));
+            if (string.IsNullOrWhiteSpace(request.idCuenta))
+                throw new ArgumentException("idCuenta es obligatorio.", nameof(request.idCuenta));
+            if (request.idEjecutivo is null || request.idEjecutivo <= 0)
+                throw new ArgumentException("idEjecutivo debe ser un valor positivo.", nameof(request.idEjecutivo));
+            if (string.IsNullOrWhiteSpace(request.Comentario))
+                throw new ArgumentException("Comentario es obligatorio.", nameof(request.Comentario));
+            if (request.situacion == 1 && request.idSituacion is null)
+                throw new ArgumentException("idSituacion es requerido cuando situacion es 1.", nameof(request.idSituacion));
 
-            var sqlConnectionvalida = _dbContFactory.GetSqlConnection(servidor, tipoBase);
-            var sqlConnection = _dbContFactory.GetSqlConnection(servidor, tipoBase);
-            var sqlConnectionactualiza = _dbContFactory.GetSqlConnection(servidor, tipoBase);
+            const string tipoBase = "Collection";
+            using var connection = _dbContFactory.GetSqlConnection(request.Servidor, tipoBase);
+            await connection.OpenAsync();
+            using var transaction = connection.BeginTransaction();
 
-            //verifica que la cuenta exista
+            const string queryValida = @"
+                SELECT CASE WHEN EXISTS (
+                    SELECT 1 FROM dbCollection..Cuentas
+                    WHERE idCuenta = @Cuenta AND idCartera = @idCartera
+                ) THEN 1 ELSE 0 END";
 
-            var queryvalida = @"SELECT 1 from dbCollection..Cuentas (NOLOCK) WHERE idCuenta = @Cuenta and idCartera = @idCartera";           
-            var cuentaExiste = sqlConnectionvalida.ExecuteScalarAsync<int>(queryvalida, new { Cuenta = request.idCuenta, idCartera = request.idCartera });
+            var cuentaExiste = await connection.ExecuteScalarAsync<int>(
+                queryValida,
+                new { Cuenta = request.idCuenta, request.idCartera },
+                transaction);
 
-            if (cuentaExiste != null)
-            {                
-                var query = @"INSERT INTO dbCollection..Comentarios " +
-                            "(idCartera, idCuenta, Fecha_Insert, Segundo_Insert, idEjecutivo, Comentario) " +
-                            "VALUES( @Cartera," +
-                            "@Cuenta," +
-                            "GETDATE(), " +
-                            "GETDATE(),  " +
-                            "@idEjecutivo, " +
-                            "@Comentario )";                
-
-                var idCartera = new SqlParameter("@Cartera", request.idCartera);
-                var idCuenta = new SqlParameter("@Cuenta", request.idCuenta);
-                var idEjecutivo = new SqlParameter("@idEjecutivo", request.idEjecutivo);
-                var comentario = new SqlParameter("@Comentario", request.Comentario);
-
-                var rowsAffected = await _daoBase.ExecuteNonQueryAsync(
-                    sqlConnection,
-                    query,
-                    idCartera,
-                    idCuenta,
-                    idEjecutivo,
-                    comentario
-                );
-
-                if (request.situacion == 1)
-                {
-                    var queryActualiza = @"UPDATE dbCollection.dbo.Cuentas SET idSituación = @idSituacion, Fecha_Update = GETDATE() WHERE idCartera = @Cartera AND idCuenta = @Cuenta";
-
-                    var idSituacion = new SqlParameter("@idSituacion", request.idSituacion);
-                    var idCarteraAct = new SqlParameter("@Cartera", request.idCartera);
-                    var idCuentaAct = new SqlParameter("@Cuenta", request.idCuenta);
-
-                    var rowsAffectedAct = await _daoBase.ExecuteNonQueryAsync(
-                        sqlConnectionactualiza,
-                        queryActualiza,
-                        idSituacion,
-                        idCarteraAct,
-                        idCuentaAct
-                    );
-                }            
-                return rowsAffected;
-            }
-            else
+            if (cuentaExiste != 1)
             {
-                return 0; // La cuenta no existe
+                transaction.Rollback();
+                return 0;
             }
-           
+
+            const string queryInserta = @"
+                INSERT INTO dbCollection..Comentarios
+                    (idCartera, idCuenta, Fecha_Insert, Segundo_Insert, idEjecutivo, Comentario)
+                VALUES
+                    (@idCartera, @idCuenta, GETDATE(), GETDATE(), @idEjecutivo, @Comentario)";
+
+            var rowsAffected = await connection.ExecuteAsync(
+                queryInserta,
+                new { request.idCartera, request.idCuenta, request.idEjecutivo, request.Comentario },
+                transaction);
+
+            if (request.situacion == 1)
+            {
+                const string queryActualiza = @"
+                    UPDATE dbCollection.dbo.Cuentas
+                    SET idSituación = @idSituacion, Fecha_Update = GETDATE()
+                    WHERE idCartera = @idCartera AND idCuenta = @idCuenta";
+
+                var filasActualizadas = await connection.ExecuteAsync(
+                    queryActualiza,
+                    new { request.idSituacion, request.idCartera, request.idCuenta },
+                    transaction);
+
+                if (filasActualizadas != 1)
+                    throw new InvalidOperationException("No se pudo actualizar la situación de la cuenta.");
+            }
+
+            transaction.Commit();
+            return rowsAffected;
         }
     }
 }

@@ -5,21 +5,20 @@ using Loki.Global.DAOs;
 using System.Collections;
 using System.Data;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Loki.Global
 {
 	public class QueryGeneratorService : IQueryGeneratorService
 	{
-		// En una implementación final, estas listas de validación podrían venir de configuración
-		// para no tenerlas hardcodeadas.
-		private readonly HashSet<string> _allowedColumns = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-		{
-			"Nivel", "RFC", "Bloqueo", "Situación", "Sucursal", "CausaNoPago", "Gestiones", "Visitas", "Pagos", "Saldo", "Expediente", "120" // <-- Añadir aquí TODAS las columnas permitidas
-        };
-
-		private readonly HashSet<string> _allowedOperators = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        private static readonly HashSet<string> AllowedOperators = new(StringComparer.OrdinalIgnoreCase)
 		{
 			"=", ">", "<", ">=", "<=", "<>", "!=", "IN", "NOT IN", "LIKE"
+		};
+
+		private static readonly HashSet<string> AllowedAccountFields = new(StringComparer.OrdinalIgnoreCase)
+		{
+			"Situación", "Nivel", "Sucursal", "CausaNoPago", "RFC", "Bloqueo"
 		};
 
 		private readonly IConsultaConfigDAO _configDAO; // <-- NUEVA DEPENDENCIA
@@ -45,7 +44,7 @@ namespace Loki.Global
 			var tblParámetros = CrearTablaParametros();
 			var tblAgrupar = CrearTablaAgrupar();
 
-			var (dtDesde, idProducto) = await LlenaParametrosConsultaAsync(servidor, options.IdConsulta, tblParámetros, tblAgrupar);
+			var (dtDesde, idProducto) = await LlenaParametrosConsultaAsync(servidor, options.IdConsulta, options.IdCartera, tblParámetros, tblAgrupar);
 
 			var parametros = new DynamicParameters();
 			var columnas = new ArrayList();
@@ -57,6 +56,10 @@ namespace Loki.Global
 			var groupByBuilder = new StringBuilder(); // Este lo usaremos condicionalmente
 
 			parametros.Add("IdCartera", options.IdCartera);
+			// Conteos de consultas guardadas usan la fecha Desde de su configuración.
+			// Se separa del parámetro Desde que usan las funciones principales de
+			// Información para que no colisionen al combinar ambas consultas.
+			parametros.Add("DesdeConsulta", dtDesde);
 
 			// CORRECCIÓN: Añadimos el filtro por idProducto si existes
 			if (idProducto != null)
@@ -100,20 +103,26 @@ namespace Loki.Global
 				string campo = drFila["Campo"].ToString();
 				string valores = drFila["Parámetros"].ToString(); // Contiene operadores y valores (ej. ">= 1", "'val1','val2'")
 				string datoTipo = drFila["Dato"].ToString();
+				if (string.IsNullOrWhiteSpace(concepto) || string.IsNullOrWhiteSpace(campo) || string.IsNullOrWhiteSpace(valores))
+					throw new ArgumentException("La configuración de consulta contiene un filtro sin concepto, campo o valor.");
 				string sNot = valores.Contains('≠') ? "NOT" : "";
 
 				// --- Estandarización de Parámetros ---
 				string dapperParamName = $"p{paramIndex++}"; // Nombre limpio para Dapper (ej. "p0")
 				string sqlParamName = $"@{dapperParamName}"; // Nombre para el SQL (ej. "@p0")
-				string valoresLimpios = valores.Replace("=", "").Replace("≠", "");
-				var listaValores = valoresLimpios.Split(',');
+					string valoresLimpios = valores.Replace("=", "").Replace("≠", "");
+					var listaValores = valoresLimpios.Split(',');
+					// En campos numéricos/fecha/conteos, ≠ debe conservarse como el
+					// operador SQL <>; quitarlo convertía la condición en igualdad.
+					var listaValoresConOperador = valores.Replace("≠", "<>", StringComparison.Ordinal).Split(',');
 				// --- Fin Estandarización ---
 
 				// if (!EsNombreDeColumnaValido(campo)) continue; // Validación
 
-				switch (concepto)
+					switch (concepto)
 				{
 					case "Cuenta":
+						ValidarCampoCuenta(campo);
 						// --- Lógica de "Nivel" ---
 						if (campo.Equals("Nivel", StringComparison.OrdinalIgnoreCase))
 						{
@@ -134,14 +143,14 @@ namespace Loki.Global
 							whereBuilder.Append($" AND RTRIM(LTRIM(C.RFC)) {sNot} IN {sqlParamName} ");
 							parametros.Add(dapperParamName, rfcList);
 						}
-						else if (campo.Equals("Bloqueo", StringComparison.OrdinalIgnoreCase))
+                        else if (campo.Equals("Bloqueo", StringComparison.OrdinalIgnoreCase))
 						{
-							whereBuilder.Append($" AND C.{campo} {sNot} IN {sqlParamName} ");
+                            whereBuilder.Append($" AND C.[{EscapeSqlIdentifier(ValidarIdentificador(campo))}] {sNot} IN {sqlParamName} ");
 							parametros.Add(dapperParamName, listaValores);
 						}
 						else
 						{
-							whereBuilder.Append($" AND C.id{campo} {sNot} IN {sqlParamName} ");
+                            whereBuilder.Append($" AND C.[id{EscapeSqlIdentifier(ValidarIdentificador(campo))}] {sNot} IN {sqlParamName} ");
 							parametros.Add(dapperParamName, listaValores);
 						}
 						break;
@@ -155,54 +164,64 @@ namespace Loki.Global
 						if (datoTipo == "char")
 						{
 							var charList = valoresLimpios.Split(',').Select(s => s.Replace("'", "").Trim());
-							whereBuilder.Append($"\t AND ISNULL(Y.[{campo}], '') {sNot} IN {sqlParamName} \r\n");
+                            campo = ValidarIdentificador(campo);
+                            whereBuilder.Append($"\t AND ISNULL(Y.[{EscapeSqlIdentifier(campo)}], '') {sNot} IN {sqlParamName} \r\n");
 							parametros.Add(dapperParamName, charList);
 						}
 						else if (datoTipo == "int")
 						{
-							foreach (var valorOp in listaValores)
+							foreach (var valorOp in listaValoresConOperador)
 							{
-								string op = new string(valorOp.Where(c => !char.IsDigit(c) && c != '.' && c != '-').ToArray()).Trim();
-								if (string.IsNullOrEmpty(op)) op = "=";
+                                string op = ValidarOperador(new string(valorOp.Where(c => !char.IsDigit(c) && c != '.' && c != '-').ToArray()).Trim());
 								string valNum = new string(valorOp.Where(c => char.IsDigit(c) || c == '.' || c == '-').ToArray());
 
 								if (decimal.TryParse(valNum, out decimal dVal))
 								{
 									string currentDapperParam = $"p{paramIndex++}";
-									whereBuilder.Append($"\t AND CASE WHEN ISNUMERIC(Y.[{campo}]) = 1 THEN CONVERT(MONEY, Y.[{campo}]) ELSE NULL END {op} @{currentDapperParam} \r\n");
+                                    whereBuilder.Append($"\t AND CASE WHEN ISNUMERIC(Y.[{EscapeSqlIdentifier(ValidarIdentificador(campo))}]) = 1 THEN CONVERT(MONEY, Y.[{EscapeSqlIdentifier(ValidarIdentificador(campo))}]) ELSE NULL END {op} @{currentDapperParam} \r\n");
 									parametros.Add(currentDapperParam, dVal);
 								}
+								else
+									throw new ArgumentException($"El valor '{valorOp}' del filtro numérico '{campo}' no es válido.");
 							}
 						}
 						else if (datoTipo == "date")
 						{
-							foreach (var valorOp in listaValores)
+							foreach (var valorOp in listaValoresConOperador)
 							{
-								string op = new string(valorOp.Where(c => c == '=' || c == '<' || c == '>').ToArray());
-								if (string.IsNullOrEmpty(op)) op = "=";
-								string valFecha = valorOp.Split('\'').Length > 1 ? valorOp.Split('\'')[1] : "1900-01-01";
+                                string op = ValidarOperador(new string(valorOp.Where(c => c == '=' || c == '<' || c == '>').ToArray()));
+								var partesFecha = valorOp.Split('\'');
+								if (partesFecha.Length < 2 || string.IsNullOrWhiteSpace(partesFecha[1]))
+									throw new ArgumentException($"El filtro de fecha '{campo}' no contiene una fecha válida.");
+								string valFecha = partesFecha[1];
 
 								if (DateTime.TryParse(valFecha, out DateTime dVal))
 								{
 									string currentDapperParam = $"p{paramIndex++}";
-									whereBuilder.Append($"\t AND CASE WHEN ISDATE(Y.[{campo}]) = 1 THEN CONVERT(DATETIME, Y.[{campo}]) ELSE NULL END {op} @{currentDapperParam} \r\n");
+                                    whereBuilder.Append($"\t AND CASE WHEN ISDATE(Y.[{EscapeSqlIdentifier(ValidarIdentificador(campo))}]) = 1 THEN CONVERT(DATETIME, Y.[{EscapeSqlIdentifier(ValidarIdentificador(campo))}]) ELSE NULL END {op} @{currentDapperParam} \r\n");
 									parametros.Add(currentDapperParam, dVal);
 								}
+								else
+									throw new ArgumentException($"El valor '{valFecha}' del filtro de fecha '{campo}' no es válido.");
 							}
+						}
+						else
+						{
+							throw new ArgumentException($"El filtro de producto '{campo}' tiene un tipo de dato no compatible: '{datoTipo}'.");
 						}
 						break;
 
 					case "Conteos":
 						string nombreTabla = campo;
 						string alias = "";
-						string sFecha = " AND Fecha_Insert >= @Desde ";
+						string sFecha = " AND Fecha_Insert >= @DesdeConsulta ";
 
 						// --- Mapeo de Tablas (replicado de ClasesCoorin.cs) ---
 						switch (campo)
 						{
 							case "Gestiones": nombreTabla = "GestionesTelefónicas"; alias = "G"; break;
-							case "Visitas": nombreTabla = "GestionesDomiciliarias"; alias = "V"; sFecha = " AND Fecha_Visita >= @Desde "; break;
-							case "Comentarios": alias = "M"; break; // 'Comentarios' usa 'GestionesTelefónicas'
+							case "Visitas": nombreTabla = "GestionesDomiciliarias"; alias = "V"; sFecha = " AND Fecha_Visita >= @DesdeConsulta "; break;
+							case "Comentarios": alias = "M"; break; // Legacy conserva la tabla "Comentarios" y usa este alias.
 							case "Chats": nombreTabla = "GestionesChat"; alias = "H"; break;
 							case "Correos": nombreTabla = "CorreosCuentas"; alias = "O"; sFecha = ""; break;
 							case "Emails": nombreTabla = "CorreosEnviados"; alias = "CE"; break;
@@ -212,9 +231,9 @@ namespace Loki.Global
 							case "Telegramas": nombreTabla = "Accionamientos"; alias = "AT"; sFecha += " AND idAcercamiento = 1608 "; break;
 							case "Domicilios": nombreTabla = "Domicilios"; alias = "D"; sFecha = ""; break;
 							case "Teléfonos": nombreTabla = "Teléfonos"; alias = "T"; sFecha = ""; break;
-							case "Pagos": nombreTabla = "Pagos"; alias = "P"; sFecha = " AND FechaPago >= @Desde "; break;
-							case "SumaPagos": nombreTabla = "Pagos"; alias = "SP"; sFecha = " AND FechaPago >= @Desde "; break;
-							default: alias = nombreTabla.Substring(0, 1); break;
+							case "Pagos": nombreTabla = "Pagos"; alias = "P"; sFecha = " AND FechaPago >= @DesdeConsulta "; break;
+							case "SumaPagos": nombreTabla = "Pagos"; alias = "SP"; sFecha = " AND FechaPago >= @DesdeConsulta "; break;
+							default: throw new ArgumentException($"Concepto de conteo no permitido: {campo}");
 						}
 						// --- Fin Mapeo ---
 
@@ -225,9 +244,9 @@ namespace Loki.Global
 							fromBuilder.Append($" LEFT JOIN (SELECT {countOrSum} Conteo, idCuenta FROM dbCollection..{nombreTabla} WITH (NOLOCK) WHERE idCartera = @IdCartera {sFecha} GROUP BY idCuenta) {alias} ON C.idCuenta = {alias}.idCuenta \r\n ");
 						}
 
-						foreach (var valorOp in listaValores)
+						foreach (var valorOp in listaValoresConOperador)
 						{
-							string op = new string(valorOp.Where(c => !char.IsDigit(c) && c != '.').ToArray()).Trim();
+                            string op = ValidarOperador(new string(valorOp.Where(c => !char.IsDigit(c) && c != '.').ToArray()).Trim());
 							string valNum = new string(valorOp.Where(char.IsDigit).ToArray());
 
 							if (string.IsNullOrEmpty(op)) op = "=";
@@ -237,6 +256,8 @@ namespace Loki.Global
 								whereBuilder.Append($"\t AND ISNULL({alias}.Conteo, 0) {op} @{currentDapperParam} \r\n");
 								parametros.Add(currentDapperParam, valNumInt);
 							}
+							else
+								throw new ArgumentException($"El valor '{valorOp}' del conteo '{campo}' no es un entero válido.");
 						}
 
 						break;
@@ -257,10 +278,13 @@ namespace Loki.Global
 
 						if (!string.IsNullOrEmpty(sColumna))
 						{
-							foreach (var valorOp in listaValores)
+							foreach (var valorOp in listaValoresConOperador)
 							{
-								string opFecha = new(valorOp.Where(c => c == '=' || c == '<' || c == '>').ToArray());
-								string valFecha = valorOp.Split('\'').Length > 1 ? valorOp.Split('\'')[1] : "1900-01-01";
+                                string opFecha = ValidarOperador(new(valorOp.Where(c => c == '=' || c == '<' || c == '>').ToArray()));
+								var partesFecha = valorOp.Split('\'');
+								if (partesFecha.Length < 2 || string.IsNullOrWhiteSpace(partesFecha[1]))
+									throw new ArgumentException($"El filtro de fecha '{campo}' no contiene una fecha válida.");
+								string valFecha = partesFecha[1];
 
 								if (DateTime.TryParse(valFecha, out DateTime dVal))
 								{
@@ -268,9 +292,18 @@ namespace Loki.Global
 									whereBuilder.Append($"\t AND C.{sColumna} {opFecha} @{currentDapperParam} \r\n");
 									parametros.Add(currentDapperParam, dVal);
 								}
+								else
+									throw new ArgumentException($"El valor '{valFecha}' del filtro de fecha '{campo}' no es válido.");
 							}
 						}
+						else
+						{
+							throw new ArgumentException($"El campo de fecha no está soportado: '{campo}'.");
+						}
 						break;
+
+					default:
+						throw new ArgumentException($"El concepto de filtro no está soportado: '{concepto}'.");
 				}
 			}
 		}
@@ -356,10 +389,15 @@ namespace Loki.Global
 							groupByBuilder.Append("CASE WHEN C.Bloqueo = 1 THEN 'Sí' ELSE 'No' END, ");
 							columnas.Add("Bloqueo");
 						}
+						else
+						{
+							throw new ArgumentException($"El campo de agrupación de cuenta no está soportado: '{campo}'.");
+						}
 						break;
 
 					case "Producto":
-						selectBuilder.Append($", Y.[{campo}] \r\n ");
+						campo = ValidarIdentificador(campo);
+						selectBuilder.Append($", Y.[{EscapeSqlIdentifier(campo)}] \r\n ");
 						columnas.Add(campo);
 
 						if (idProducto == null && !fromBuilder.ToString().Contains("Y.Cartera_"))
@@ -367,20 +405,20 @@ namespace Loki.Global
 						if (idProducto != null && !fromBuilder.ToString().Contains("Y.Producto_"))
 							fromBuilder.Append($"\t INNER JOIN dbCollection.Y.Producto_{idProducto} Y WITH (NOLOCK) ON C.idCuenta = Y.idcuenta \r\n");
 
-						groupByBuilder.Append($"Y.[{campo}], ");
+						groupByBuilder.Append($"Y.[{EscapeSqlIdentifier(campo)}], ");
 						break;
 
 					case "Conteos":
 						string nombreTabla = campo;
 						string alias = "";
-						string sFecha = " AND Fecha_Insert >= @Desde ";
+						string sFecha = " AND Fecha_Insert >= @DesdeConsulta ";
 
 						// --- Mapeo de Tablas (replicado de ClasesCoorin.cs) ---
 						switch (campo)
 						{
 							case "Gestiones": nombreTabla = "GestionesTelefónicas"; alias = "G"; break;
-							case "Visitas": nombreTabla = "GestionesDomiciliarias"; alias = "V"; sFecha = " AND Fecha_Visita >= @Desde "; break;
-							case "Comentarios": alias = "M"; break; // 'Comentarios' usa 'GestionesTelefónicas'
+							case "Visitas": nombreTabla = "GestionesDomiciliarias"; alias = "V"; sFecha = " AND Fecha_Visita >= @DesdeConsulta "; break;
+							case "Comentarios": alias = "M"; break; // Legacy conserva la tabla "Comentarios" y usa este alias.
 							case "Chats": nombreTabla = "GestionesChat"; alias = "H"; break;
 							case "Correos": nombreTabla = "CorreosCuentas"; alias = "O"; sFecha = ""; break;
 							case "Emails": nombreTabla = "CorreosEnviados"; alias = "CE"; break;
@@ -390,9 +428,9 @@ namespace Loki.Global
 							case "Telegramas": nombreTabla = "Accionamientos"; alias = "AT"; sFecha += " AND idAcercamiento = 1608 "; break;
 							case "Domicilios": nombreTabla = "Domicilios"; alias = "D"; sFecha = ""; break;
 							case "Teléfonos": nombreTabla = "Teléfonos"; alias = "T"; sFecha = ""; break;
-							case "Pagos": nombreTabla = "Pagos"; alias = "P"; sFecha = " AND FechaPago >= @Desde "; break;
-							case "SumaPagos": nombreTabla = "Pagos"; alias = "SP"; sFecha = " AND FechaPago >= @Desde "; break;
-							default: alias = nombreTabla.Substring(0, 1); break;
+							case "Pagos": nombreTabla = "Pagos"; alias = "P"; sFecha = " AND FechaPago >= @DesdeConsulta "; break;
+							case "SumaPagos": nombreTabla = "Pagos"; alias = "SP"; sFecha = " AND FechaPago >= @DesdeConsulta "; break;
+							default: throw new ArgumentException($"Concepto de conteo no permitido: {campo}");
 						}
 						// --- Fin Mapeo ---
 
@@ -478,7 +516,14 @@ namespace Loki.Global
 								}
 							}
 						}
+						else
+						{
+							throw new ArgumentException($"El campo de fecha no está soportado para agrupar: '{campo}'.");
+						}
 						break;
+
+					default:
+						throw new ArgumentException($"El concepto de agrupación no está soportado: '{concepto}'.");
 				}
 			}
 		}
@@ -486,20 +531,36 @@ namespace Loki.Global
 
 		#endregion
 
-		#region Métodos de Seguridad
+        #region Métodos de Seguridad
 
-		private void ValidarNombreDeColumna(string nombreColumna)
+		private static void ValidarCampoCuenta(string campo)
 		{
-			if (!_allowedColumns.Contains(nombreColumna))
-			{
-				// En producción, esto debería ser logueado como un intento de ataque.
-				throw new InvalidOperationException($"Se ha detectado un nombre de columna no permitido: {nombreColumna}");
-			}
+			if (!AllowedAccountFields.Contains(campo))
+				throw new ArgumentException($"El campo de cuenta no está soportado: '{campo}'.");
 		}
 
-		private string ValidarOperador(string operador)
-		{
-			if (!_allowedOperators.Contains(operador))
+        private static string ValidarIdentificador(string nombreColumna)
+        {
+            // Los nombres de columnas vienen de la configuración guardada de
+            // consultas y no se pueden parametrizar en SQL. Admitimos nombres
+            // Unicode usados por Legacy, espacios, guion, % y underscore;
+            // rechazamos separadores, corchetes y control characters. Algunos
+            // esquemas Legacy identifican campos de producto solo con números.
+            if (string.IsNullOrWhiteSpace(nombreColumna) ||
+                !Regex.IsMatch(nombreColumna, @"^[\p{L}\p{N}_][\p{L}\p{N}_ %\-]*$", RegexOptions.CultureInvariant))
+            {
+                throw new InvalidOperationException($"Nombre de columna no permitido en la configuración de consulta: {nombreColumna}");
+            }
+
+            return nombreColumna;
+        }
+
+        private static string EscapeSqlIdentifier(string identificador) => identificador.Replace("]", "]]", StringComparison.Ordinal);
+
+        private static string ValidarOperador(string operador)
+        {
+            if (string.IsNullOrWhiteSpace(operador)) operador = "=";
+            if (!AllowedOperators.Contains(operador))
 			{
 				throw new InvalidOperationException($"Se ha detectado un operador SQL no permitido: {operador}");
 			}
@@ -512,13 +573,13 @@ namespace Loki.Global
 		// Esta sección replica la lógica original para determinar qué filtros y columnas usar.
 		// En una evolución del sistema, esto debería venir de una base de datos de configuración.
 
-		private async Task<(DateTime, int?)> LlenaParametrosConsultaAsync(string servidor, int idConsulta, DataTable tblParámetros, DataTable tblAgrupar)
+		private async Task<(DateTime, int?)> LlenaParametrosConsultaAsync(string servidor, int idConsulta, int idCartera, DataTable tblParámetros, DataTable tblAgrupar)
 		{
-			var config = await _configDAO.GetConsultaConfigAsync(servidor, idConsulta);
+			var config = await _configDAO.GetConsultaConfigAsync(servidor, idConsulta, idCartera);
 
 			if (config == null)
 			{
-				return (DateTime.Today.AddMonths(-1), null);
+				throw new KeyNotFoundException($"La consulta {idConsulta} no existe o no está disponible para la cartera {idCartera}.");
 			}
 
 			tblParámetros.Rows.Clear();

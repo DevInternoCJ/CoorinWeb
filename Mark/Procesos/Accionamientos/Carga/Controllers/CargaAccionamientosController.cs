@@ -38,6 +38,16 @@ namespace Loki.Mark.Procesos.Accionamientos.Carga.Controllers
             if (request.ArchivoExcel == null || request.ArchivoExcel.Length == 0)
                 return BadRequest(new { error = "No se proporcionó ningún archivo." });
 
+            if (!int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivoAutenticado))
+                return Unauthorized(new { error = "El token no contiene un idEjecutivo válido. Inicie sesión nuevamente." });
+
+            // Legacy solo expone la carga/actualización del catálogo SMS Amex
+            // al ejecutivo 21340. No depender únicamente de que el frontend
+            // oculte el control.
+            if (request.EsActualizacion &&
+                idEjecutivoAutenticado != 21340)
+                return Forbid();
+
             try
             {
                 var resultado = await _service.ProcesarCargaAsync(servidorClaim, request, User);
@@ -46,6 +56,10 @@ namespace Loki.Mark.Procesos.Accionamientos.Carga.Controllers
             catch (ArgumentException ex)
             {
                 return BadRequest(new { error = ex.Message });
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Forbid();
             }
             // Otras excepciones serán manejadas por el GlobalErrorHandler
         }

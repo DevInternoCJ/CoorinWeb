@@ -1,6 +1,7 @@
 ﻿// Ubicación: /Mark/Reportes/Cliente/Controllers/ReportesClienteController.cs
 using Loki.DTOs.Reportes.ClienteDTOs;
 using Loki.Mark.Reportes.Cliente.Services;
+using Loki.Mark.Consulta.Informacion.Authorization;
 using Loki.SwaggerExamples.Reportes;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -43,6 +44,7 @@ namespace Loki.Mark.Reportes.Cliente.Controllers
 		}
 
 		[HttpPost("generar")]
+		[TypeFilter(typeof(MinimumExecutiveHierarchyFilter), Arguments = new object[] { 1 })]
         [SwaggerOperation(
                     Summary = "Generar Reporte al Cliente",
                     Description = @"Ejecuta el reporte seleccionado con los parámetros proporcionados y devuelve los resultados (potencialmente múltiples tablas).
@@ -58,15 +60,27 @@ namespace Loki.Mark.Reportes.Cliente.Controllers
 		public async Task<IActionResult> GenerarReporte([FromBody] GenerarReporteRequestDto request)
 		{
 			string? servidorClaim = User.FindFirst("Servidor")?.Value;
-			//string? servidorClaim = "Albaz";
+			if (string.IsNullOrWhiteSpace(servidorClaim) ||
+				!int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivo) ||
+				idEjecutivo <= 0)
+				return Unauthorized(new { error = "El token no contiene los claims 'Servidor' e 'idEjecutivo' válidos." });
 
-			if (string.IsNullOrWhiteSpace(servidorClaim))
-				return Unauthorized(new { error = "Claim 'Servidor' no encontrado." });
+			Dictionary<string, IEnumerable<dynamic>> resultados;
+			try
+			{
+				resultados = await _service.GenerarReporteAsync(servidorClaim, idEjecutivo, request);
+			}
+			catch (UnauthorizedAccessException ex)
+			{
+				return StatusCode(StatusCodes.Status403Forbidden, new { error = ex.Message });
+			}
+			catch (ArgumentException ex)
+			{
+				return BadRequest(new { error = ex.Message });
+			}
 
-
-			var resultados = await _service.GenerarReporteAsync(servidorClaim, request);
-
-			if (resultados == null || resultados.Count == 0 || resultados.All(kvp => !kvp.Value.Any()))
+			// Legacy solo considera generado el reporte si la primera tabla contiene filas.
+			if (resultados == null || resultados.Count == 0 || !resultados.First().Value.Any())
 			{
 				return NotFound(new { message = "El reporte se generó sin registros para los parámetros especificados." });
 			}

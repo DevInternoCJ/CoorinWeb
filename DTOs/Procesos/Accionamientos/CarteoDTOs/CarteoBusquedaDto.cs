@@ -2,6 +2,24 @@
 
 namespace Loki.DTOs.Procesos.Accionamientos.CarteoDTOs
 {
+    /// <summary>
+    /// Filtros de la consulta Legacy frmConsultaCarteoDevuelto.
+    /// IdConsulta=0 indica no aplicar el filtro de una consulta guardada.
+    /// </summary>
+    public class ConsultaCarteoRequestDto
+    {
+        [Required]
+        public int IdCartera { get; set; }
+
+        public int IdConsulta { get; set; }
+
+        [Required]
+        public DateTime FechaDesde { get; set; }
+
+        [Required]
+        public DateTime FechaHasta { get; set; }
+    }
+
     public class CarteoBusquedaDto
     {
         public required string IdCuenta { get; set; }

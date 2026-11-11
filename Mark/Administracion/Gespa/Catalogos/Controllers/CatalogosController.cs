@@ -7,6 +7,7 @@ namespace Loki.Mark.Administracion.Gespa.Catalogos.Controllers
 {
 	[Route("api/[controller]")]
     [Tags("Administración - Catalogos")]
+    [Microsoft.AspNetCore.Authorization.Authorize]
     [ApiController]
 	public class CatalogosController : ControllerBase
 	{
@@ -24,6 +25,7 @@ namespace Loki.Mark.Administracion.Gespa.Catalogos.Controllers
 		[ProducesResponseType(StatusCodes.Status200OK)]
 		[ProducesResponseType(StatusCodes.Status400BadRequest)]
 		[ProducesResponseType(StatusCodes.Status404NotFound)]
+		[ProducesResponseType(StatusCodes.Status401Unauthorized)]
 		public async Task<IActionResult> GetCatalogos()
 		{
 			string? servidorClaim = User.FindFirst("Servidor")?.Value;
@@ -50,6 +52,7 @@ namespace Loki.Mark.Administracion.Gespa.Catalogos.Controllers
 		[ProducesResponseType(StatusCodes.Status200OK)]
 		[ProducesResponseType(StatusCodes.Status400BadRequest)]
 		[ProducesResponseType(StatusCodes.Status404NotFound)]
+		[ProducesResponseType(StatusCodes.Status401Unauthorized)]
 		public async Task<IActionResult> GetValoresCatalogos()
 		{
 			string? servidorClaim = User.FindFirst("Servidor")?.Value;

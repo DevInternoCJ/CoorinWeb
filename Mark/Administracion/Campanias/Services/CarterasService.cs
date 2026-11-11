@@ -16,6 +16,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Internal;
 using Microsoft.Extensions.Configuration;
 using static CoorinWeb.Loki.Global.AccionamientosQueryHelper;
+using Loki.Global.DAOs;
 namespace Loki.Mark.Administracion.Carteras.Services
 {
     public class CarterasService : ICarterasService
@@ -25,14 +26,17 @@ namespace Loki.Mark.Administracion.Carteras.Services
         private readonly DaoBase _daoBase;
         private readonly ICampaniasDao _campaniasDao;
         private readonly ICarterasDAOs _carterasDao;
+        private readonly IConsultaConfigDAO _consultaConfigDAO;
 
-        public CarterasService(IServiceProvider serviceProvider, DaoBase daoBase, ICampaniasDao campaniasDao, ICarterasDAOs carterasDao, ILogger<CarterasService> logger)
+        public CarterasService(IServiceProvider serviceProvider, DaoBase daoBase, ICampaniasDao campaniasDao,
+            ICarterasDAOs carterasDao, ILogger<CarterasService> logger, IConsultaConfigDAO consultaConfigDAO)
         {
             _dbContFactory = new CustomDbContextFactory(serviceProvider);
             _daoBase = daoBase;
             _campaniasDao = campaniasDao;
             _carterasDao = carterasDao;
             _logger = logger;
+            _consultaConfigDAO = consultaConfigDAO;
         }
 
         public async Task<List<object>> GetCarteras(string servidor, string tipobase)
@@ -240,9 +244,9 @@ namespace Loki.Mark.Administracion.Carteras.Services
                 }
                 else if (idConsulta.HasValue)
                 {
-                    var consultaRow = ConsultaGenerador.ObtenerConsulta(idConsulta.Value);
-                    if (consultaRow == null)
-                        throw new Exception($"No se encontró la consulta con ID {idConsulta.Value}");
+                    var config = await _consultaConfigDAO.GetConsultaConfigAsync(servidor, idConsulta.Value, idCartera);
+                    if (config == null)
+                        throw new ArgumentException($"La consulta {idConsulta.Value} no está disponible para la cartera {idCartera}.");
 
                     var parametros = AccionamientosQueryHelper.Ejecutivo1.TablaParámetros;
                     var agrupar = AccionamientosQueryHelper.Ejecutivo1.TablaAgrupar;
@@ -250,20 +254,16 @@ namespace Loki.Mark.Administracion.Carteras.Services
                     parametros.Rows.Clear();
                     agrupar.Rows.Clear();
 
-                    // Agregar parámetros básicos
-                    parametros.Rows.Add("idCartera", "=", idCartera.ToString(), "AND", "int");
+                    foreach (var parametro in config.Parametros)
+                        parametros.Rows.Add(parametro.Concepto, parametro.Campo, parametro.Valores, parametro.Parametros, parametro.Dato);
 
-                    if (incluirUsuario)
-                        agrupar.Rows.Add("Usuario", "Gestiones");
-                    if (incluirTelefono)
-                        agrupar.Rows.Add("Teléfono", "Teléfonos");
+                    foreach (var agrupacion in config.Agrupaciones)
+                        agrupar.Rows.Add(agrupacion.Concepto, agrupacion.Campo, agrupacion.Origen);
 
-                    // Generar el query usando PreparaQueryBúsqueda
-                    int idProducto = Convert.ToInt32(consultaRow["idProducto"]);
-                    DateTime desde = DateTime.Today.AddMonths(-1); 
+                    DateTime desde = config.Desde ?? DateTime.Today.AddMonths(-1);
 
                     string query = ConsultaGenerador.PreparaQueryBúsqueda(
-                        idProducto,
+                        config.IdProducto ?? 0,
                         parametros,
                         agrupar,
                         Resultado.Cuentas,

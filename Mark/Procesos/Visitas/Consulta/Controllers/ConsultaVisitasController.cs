@@ -1,4 +1,5 @@
 ﻿using Loki.DTOs.Procesos.Visitas;
+using Loki.Global;
 using Loki.Mark.Procesos.Visitas.Consulta.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -27,6 +28,16 @@ namespace Loki.Mark.Procesos.Visitas.Consulta.Controllers
         [ProducesResponseType(typeof(IEnumerable<dynamic>), 200)]
         public async Task<IActionResult> Consultar([FromBody] ConsultaVisitasRequestDto request)
         {
+            if (request.IdCartera <= 0)
+                return BadRequest(new { error = "IdCartera es obligatorio y debe ser positivo." });
+            if (request.FechaDesde == default || request.FechaHasta == default)
+                return BadRequest(new { error = "FechaDesde y FechaHasta son obligatorias." });
+            if (request.FechaDesde.Date > request.FechaHasta.Date)
+                return BadRequest(new { error = "FechaDesde debe ser menor o igual a FechaHasta." });
+            var fechaMinima = AccionamientosReportRules.ObtenerFechaMinima(request.IdCartera, DateTime.Today);
+            if (request.FechaDesde.Date < fechaMinima || request.FechaHasta.Date < fechaMinima)
+                return BadRequest(new { error = $"Las fechas no pueden ser anteriores al mínimo de la cartera ({fechaMinima:dd/MM/yyyy})." });
+
             string? servidorClaim = User.FindFirst("Servidor")?.Value;
             if (string.IsNullOrWhiteSpace(servidorClaim)) return Unauthorized(new { error = "Claim 'Servidor' no encontrado." });
 

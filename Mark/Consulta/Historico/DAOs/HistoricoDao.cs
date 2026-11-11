@@ -363,7 +363,8 @@ namespace Loki.Mark.Consulta.Historico.DAOs
                             FROM dbHistory.dbo.Pagos GT
                             INNER JOIN dbComplemento.Temp.{tempTableName} HS
                                 ON GT.idCartera = @idCartera
-                                AND GT.idCuenta = HS.Cuenta";
+                                AND GT.idCuenta = HS.Cuenta
+                            WHERE GT.Fecha_insert >= '2023-04-09'";
 
                         if (parametros.UsarPeriodo)
                             query += " AND FechaPago BETWEEN @Desde AND @Hasta";

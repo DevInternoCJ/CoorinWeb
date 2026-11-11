@@ -4,6 +4,7 @@ using Loki.DTOs.MetasDTOs;
 using Loki.Mark.Procesos.Gestiones.Interfaces;
 using Loki.Mark.Procesos.Procesos.Interfaces;
 using Loki.Mark.Procesos.Procesos.Services;
+using Loki.Global;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Swashbuckle.AspNetCore.Annotations;
@@ -131,21 +132,37 @@ namespace Loki.Mark.Procesos.Gestiones.Controllers
 
         public async Task<IActionResult> RealizaBusqueda([FromQuery] int idCartera,[FromQuery] DateTime fechaInicial,[FromQuery] DateTime fechaFinal,[FromQuery] int jerarquia, [FromQuery] int? idProducto = null)
         {
-           
-            string? servidorClaim = User.FindFirst("Servidor")?.Value;
+            if (idCartera <= 0)
+                return BadRequest(new { error = "idCartera debe ser positivo." });
+            if (fechaInicial == default || fechaFinal == default)
+                return BadRequest(new { error = "fechaInicial y fechaFinal son obligatorias." });
+            if (fechaInicial.Date > fechaFinal.Date)
+                return BadRequest(new { error = "fechaInicial debe ser menor o igual a fechaFinal." });
+            var fechaMinima = AccionamientosReportRules.ObtenerFechaMinima(idCartera, DateTime.Today);
+            if (fechaInicial.Date < fechaMinima || fechaFinal.Date < fechaMinima)
+                return BadRequest(new { error = $"Las fechas no pueden ser anteriores al mínimo de la cartera ({fechaMinima:dd/MM/yyyy})." });
+            if (fechaInicial.Date > DateTime.Today || fechaFinal.Date > DateTime.Today)
+                return BadRequest(new { error = "Las fechas no pueden ser posteriores al día de hoy." });
 
-            if (string.IsNullOrWhiteSpace(servidorClaim))
-                return BadRequest(new { error = "No se encontró el claim 'Servidor' en el token." });
+            string? servidorClaim = User.FindFirst("Servidor")?.Value;
+            if (string.IsNullOrWhiteSpace(servidorClaim) ||
+                !int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivo) ||
+                idEjecutivo <= 0)
+                return Unauthorized(new { error = "El token no contiene los claims Servidor e idEjecutivo requeridos." });
 
             try
             {
-               
+                using var connection = _dbContextFactory.GetSqlConnection(servidorClaim, "Collection");
+                var jerarquiaVigente = await ClasesCoorinMethods.ObtenerJerarquiaEjecutivo(connection, idEjecutivo);
+                if (jerarquiaVigente < 1)
+                    return StatusCode(403, new { message = "Permisos insuficientes", error = "Carece de permisos para consultar las gestiones." });
+
                 var gestiones = await _gestionesService.RealizaBusqueda(
                     servidorClaim,
                     idCartera,
                     fechaInicial,
                     fechaFinal,
-                    jerarquia,
+                    jerarquiaVigente,
                     idProducto
                 );
 
@@ -199,7 +216,8 @@ namespace Loki.Mark.Procesos.Gestiones.Controllers
         public async Task<IActionResult> EditarGestion([FromQuery] int idCartera, [FromQuery] string idCuenta, [FromQuery] DateTime fecha, [FromQuery] TimeSpan hora, [FromQuery] string comentario)
         {
             var servidor = User.FindFirst("Servidor")?.Value;
-            var idEjecutivo = int.Parse(User.FindFirst("idEjecutivo")?.Value ?? "0");
+            if (!int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivo) || idEjecutivo <= 0)
+                return Unauthorized(new { error = "El token no contiene un claim idEjecutivo válido." });
 
             if (string.IsNullOrWhiteSpace(servidor))
                 return BadRequest(new { error = "No se encontró el claim 'Servidor' en el token." });

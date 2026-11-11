@@ -12,6 +12,7 @@ namespace Loki.Mark.Administracion.Campanias.Controllers
 
 	[ApiController]
 	[Route("api/campañas")]
+	[Authorize]
     [Tags("Administración - campanias")]
     public class CampaniasController : ControllerBase
 	{
@@ -89,13 +90,28 @@ namespace Loki.Mark.Administracion.Campanias.Controllers
 			short? idProducto)
 		{
 			string? servidorClaim = User.FindFirst("Servidor")?.Value;
+			if (!int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivoAutenticado) ||
+				idEjecutivoAutenticado <= 0)
+			{
+				return Unauthorized(new { error = "El token no contiene el claim idEjecutivo requerido." });
+			}
 
 			if (string.IsNullOrWhiteSpace(servidorClaim))
 			{
 				return BadRequest(new { error = "No se encontró el claim 'Servidor' en el token." });
 			}
+			if (idEncargado is null || idEncargado <= 0)
+			{
+				return BadRequest("El parámetro 'idEncargado' es obligatorio y debe ser positivo.");
+			}
+			// La ventana Legacy consulta las campañas del ejecutivo autenticado;
+			// no permite elegir otro encargado desde la pantalla.
+			if (idEncargado.Value != idEjecutivoAutenticado)
+			{
+				return Forbid();
+			}
 
-			var campañas = await _campaniasDao.GetCampañasEncargado(servidorClaim, idEncargado, idCartera, idProducto);
+			var campañas = await _campaniasDao.GetCampañasEncargado(servidorClaim, idEjecutivoAutenticado, idCartera, idProducto);
 
 			if (campañas == null || campañas.Count == 0)
 			{
@@ -106,7 +122,7 @@ namespace Loki.Mark.Administracion.Campanias.Controllers
 		}
 
 		[HttpPatch("habilitar-deshabilitar/{idCampaña}")]
-		[AllowAnonymous]
+		[Authorize]
 		[SwaggerOperation(
 			Summary = "Habilitar/Deshabilitar Campañas - Ramón",
 			Description = "Permite elegir qué campañas están activas en el servidor respectivo."
@@ -123,10 +139,22 @@ namespace Loki.Mark.Administracion.Campanias.Controllers
 
 			string? servidorClaim = User.FindFirst("Servidor")?.Value;
 
-			if (string.IsNullOrWhiteSpace(servidorClaim))
+			if (string.IsNullOrWhiteSpace(servidorClaim) ||
+				!int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivoAutenticado) ||
+				idEjecutivoAutenticado <= 0)
 			{
-				return BadRequest(new { error = "No se encontró el claim 'Servidor' en el token." });
+				return Unauthorized(new { error = "El token no contiene los claims Servidor e idEjecutivo requeridos." });
 			}
+			if (idCampaña <= 0) return BadRequest("El parámetro 'idCampaña' es inválido.");
+
+			var campañasDelEncargado = await _campaniasDao.GetCampañasEncargado(
+				servidorClaim, idEjecutivoAutenticado, null, null);
+			bool campañaAdministrable = campañasDelEncargado?
+				.OfType<IDictionary<string, object>>()
+				.Any(fila => fila.TryGetValue("idCampaña", out var id) &&
+					int.TryParse(Convert.ToString(id), out var idDevuelto) &&
+					idDevuelto == idCampaña) == true;
+			if (!campañaAdministrable) return Forbid();
 
 			var resultado = await _campaniasDao.PatchEnciendeApagaCampañas(servidorClaim, idCampaña, dto.Encender);
 

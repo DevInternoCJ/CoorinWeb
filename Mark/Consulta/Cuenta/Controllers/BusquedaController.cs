@@ -1,5 +1,6 @@
 ﻿using Microsoft.AspNetCore.Mvc;
 using Loki.DTOs.BusquedaDTOs; // Asegúrate de que este using sea correcto para tus DTOs de búsqueda
+using Loki.DTOs.Global;
 using Loki.Mark.Consulta.Cuenta.Interfaces; // Asegúrate de que IBusqueda esté aquí
 using Microsoft.AspNetCore.Authorization; // Para el atributo [Authorize]
 using System.IO; // Para Path
@@ -12,7 +13,10 @@ using System.Data;
 using static CoorinWeb.Loki.Global.AccionamientosQueryHelper;
 using CoorinWeb.Loki.Global;
 using Loki.Mark.Administracion.Carteras.Interfaces;
+using Loki.Mark.Administracion.Campanias.Interfaces;
 using System.Collections;
+using System.Globalization;
+using System.Text.RegularExpressions;
 using CoorinWeb.Loki.Common; // Para StatusCodes
 
 namespace Loki.Controllers
@@ -27,13 +31,57 @@ namespace Loki.Controllers
         private readonly IDbContextFactory _dbContextFactory;
         private readonly ILogger<BusquedasController> _logger;
         private readonly ICarterasDAOs _carterasDao;
+        private readonly ICampaniasDao _campaniasDao;
 
-        public BusquedasController(IBusqueda busquedasService, ILogger<BusquedasController> logger, IDbContextFactory dbContextFactory, ICarterasDAOs carterasdao)
+        public BusquedasController(IBusqueda busquedasService, ILogger<BusquedasController> logger, IDbContextFactory dbContextFactory, ICarterasDAOs carterasdao, ICampaniasDao campaniasDao)
         {
             _busquedasService = busquedasService;
             _logger = logger;
             _dbContextFactory = dbContextFactory;
             _carterasDao = carterasdao;
+            _campaniasDao = campaniasDao;
+        }
+
+        /// <summary>Lista las consultas guardadas por el ejecutivo autenticado y disponibles para una cartera.</summary>
+        [HttpGet("consultas")]
+        [Authorize]
+        [SwaggerOperation(Summary = "Listar consultas guardadas", Description = "Devuelve consultas propias asociadas a la cartera seleccionada o a sus productos.")]
+        [ProducesResponseType(typeof(IReadOnlyList<ConsultaResumenDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        public async Task<IActionResult> ListarConsultas([FromQuery] int idCartera)
+        {
+            var servidor = User.FindFirst("Servidor")?.Value;
+            if (string.IsNullOrWhiteSpace(servidor) ||
+                !int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivo) || idEjecutivo <= 0)
+                return Unauthorized(new { error = "El token no contiene los claims Servidor e idEjecutivo requeridos." });
+            if (idCartera <= 0)
+                return BadRequest(new { error = "idCartera debe ser un entero positivo." });
+
+            return Ok(await _busquedasService.ListarConsultasAsync(servidor, idCartera));
+        }
+
+        /// <summary>Obtiene los filtros y agrupaciones de una consulta propia visible para la cartera.</summary>
+        [HttpGet("consultas/{idConsulta:int}")]
+        [Authorize]
+        [SwaggerOperation(Summary = "Obtener detalle de consulta guardada", Description = "Solo devuelve consultas del ejecutivo autenticado disponibles para la cartera.")]
+        [ProducesResponseType(typeof(ConsultaConfigDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> ObtenerConsulta([FromRoute] int idConsulta, [FromQuery] int idCartera)
+        {
+            var servidor = User.FindFirst("Servidor")?.Value;
+            if (string.IsNullOrWhiteSpace(servidor) ||
+                !int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivo) || idEjecutivo <= 0)
+                return Unauthorized(new { error = "El token no contiene los claims Servidor e idEjecutivo requeridos." });
+            if (idConsulta <= 0 || idCartera <= 0)
+                return BadRequest(new { error = "idConsulta e idCartera deben ser enteros positivos." });
+
+            var consulta = await _busquedasService.ObtenerConsultaGuardadaAsync(servidor, idConsulta, idCartera);
+            return consulta == null
+                ? NotFound(new { error = "La consulta no existe, no pertenece al ejecutivo o no está disponible para la cartera." })
+                : Ok(consulta);
         }
 
         /// <summary>
@@ -47,33 +95,54 @@ namespace Loki.Controllers
         [Authorize]
         [SwaggerOperation(
             Summary = "Realizar Busqueda - Irene",
-            Description = "Realiza una búsqueda por medio de idConsulta o parametros y agrupamientos."
+            Description = "Realiza una búsqueda por idConsulta o filtros/agrupaciones. IdProducto=0 consulta la vista general de la cartera."
             )]
         public async Task<IActionResult> RealizarBusqueda([FromBody] SearchCriteriaDto criteria)
         {
             try
             {
-                // Validaciones básicas
-                if (string.IsNullOrWhiteSpace(criteria.Servidor))
-                    return BadRequest(new { error = "Debe proporcionar el nombre del servidor." });
+                // El body conserva Servidor/JerarquiaEjecutivo por compatibilidad,
+                // pero la identidad y el nivel de enmascaramiento salen del JWT
+                // y de la jerarquía vigente en Collection.
+                var servidorClaim = User.FindFirst("Servidor")?.Value;
+                if (string.IsNullOrWhiteSpace(servidorClaim) ||
+                    !int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivo) ||
+                    idEjecutivo <= 0)
+                {
+                    return Unauthorized(new { error = "El token no contiene los claims Servidor e idEjecutivo requeridos." });
+                }
 
-                if (criteria.IdProducto == 0 || criteria.IdCartera == 0)
-                    return BadRequest(new { error = "Debe proporcionar IdProducto y IdCartera." });
+                if (criteria.IdProducto < 0 || criteria.IdCartera <= 0)
+                    return BadRequest(new { error = "Debe proporcionar un IdCartera válido e IdProducto igual o mayor que cero (cero indica consulta general de cartera)." });
+
+                int jerarquiaEjecutivo;
+                using (var connection = _dbContextFactory.GetSqlConnection(servidorClaim, "Collection"))
+                {
+                    jerarquiaEjecutivo = await ClasesCoorinMethods.ObtenerJerarquiaEjecutivo(connection, idEjecutivo);
+                }
+
+                if (jerarquiaEjecutivo <= 0)
+                    return Unauthorized(new { error = "El ejecutivo autenticado no tiene una jerarquía vigente." });
 
                 // Llamada al servicio de búsqueda
                 var result = await _busquedasService.RealizaBusqueda(
                     idProducto: criteria.IdProducto,
                     idCartera: criteria.IdCartera,
-                    servidor: criteria.Servidor,
+                    servidor: servidorClaim,
                     esDetalleResultado: criteria.EsDetalleResultado,
-                    jerarquiaEjecutivo: criteria.JerarquiaEjecutivo,
+                    jerarquiaEjecutivo: jerarquiaEjecutivo,
                     idConsulta: criteria.IdConsulta,
                     parametrosExtra: criteria.Parametros,
                     agruparExtra: criteria.Agrupar,  // ← Pasar las agrupaciones
-                    desdeFecha: criteria.DesdeFecha
+                    desdeFecha: criteria.DesdeFecha,
+                    idEjecutivo: idEjecutivo
                 );
 
                 return Ok(result);
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { error = ex.Message });
             }
             catch (Exception ex)
             {
@@ -88,31 +157,45 @@ namespace Loki.Controllers
         /// </summary>
         /// <param name="filename">El nombre del archivo Excel a descargar (sin ruta, solo el nombre).</param>
         /// <returns>El archivo Excel como un flujo de bytes para descarga.</returns>
-        //[HttpGet("download-excel")]
-        //[Authorize]
-        //[SwaggerOperation(
-        //    Summary = "descargar excel - Ramón",
-        //    Description = "descarga en un excel los datos obtenidos de la busqueda"
-        //    )]
-        //[ProducesResponseType(StatusCodes.Status200OK)]
-        //[ProducesResponseType(StatusCodes.Status404NotFound)]
-        //[ProducesResponseType(StatusCodes.Status400BadRequest)]
-        //public IActionResult DownloadExcel([FromQuery] string filename)
-        //{
-        //    if (string.IsNullOrWhiteSpace(filename))
-        //        return BadRequest("El nombre del archivo es obligatorio.");
+        [HttpGet("download-excel")]
+        [Authorize]
+        [SwaggerOperation(
+            Summary = "Descargar Excel de búsqueda",
+            Description = "Descarga un Excel de detalle generado por el ejecutivo autenticado."
+            )]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        public IActionResult DownloadExcel([FromQuery] string filename)
+        {
+            if (string.IsNullOrWhiteSpace(filename) ||
+                !Regex.IsMatch(filename, @"^Cuentas_[0-9a-fA-F]{32}\.xlsx$", RegexOptions.CultureInvariant))
+                return BadRequest("El nombre del archivo no es válido.");
 
-        //    string filePath = Path.Combine(Directory.GetCurrentDirectory(), "ExcelExports", filename);
+            string? servidorClaim = User.FindFirst("Servidor")?.Value;
+            if (string.IsNullOrWhiteSpace(servidorClaim) ||
+                !int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivo) || idEjecutivo <= 0)
+                return Unauthorized(new { error = "El token no contiene los claims Servidor e idEjecutivo requeridos." });
 
-        //    if (!System.IO.File.Exists(filePath))
-        //        return NotFound("El archivo no existe o ya fue eliminado.");
+            string carpetaExcel = Path.Combine(Directory.GetCurrentDirectory(), "ExcelExports");
+            string rutaArchivo = Path.Combine(carpetaExcel, filename);
+            string rutaPropietario = rutaArchivo + ".owner";
 
-        //    var fileBytes = System.IO.File.ReadAllBytes(filePath);
-        //    return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", filename);
-        //}
+            if (!System.IO.File.Exists(rutaArchivo) || !System.IO.File.Exists(rutaPropietario))
+                return NotFound("El archivo no existe o ya no está disponible.");
+
+            string propietario = System.IO.File.ReadAllText(rutaPropietario).Trim();
+            string propietarioEsperado = $"{servidorClaim.Trim().ToLowerInvariant()}|{idEjecutivo.ToString(CultureInfo.InvariantCulture)}";
+            if (!string.Equals(propietario, propietarioEsperado, StringComparison.Ordinal))
+                return NotFound("El archivo no existe o ya no está disponible.");
+
+            var fileBytes = System.IO.File.ReadAllBytes(rutaArchivo);
+            return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", filename);
+        }
 
         [HttpPost("guardar-consulta")]
-        [AllowAnonymous]
+        [Authorize]
         [SwaggerOperation(
            Summary = "Guardar/eliminar consulta - Irene",
            Description = "Se genera una consulta personalizada para reutilizarla posteriormente."
@@ -123,6 +206,16 @@ namespace Loki.Controllers
             string? servidorClaim = User.FindFirst("Servidor")?.Value;
             if (string.IsNullOrWhiteSpace(servidorClaim))
                 return BadRequest(new { error = "No se encontró el claim 'Servidor' en el token." });
+
+            if (!int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivoAutenticado) ||
+                idEjecutivoAutenticado <= 0)
+            {
+                return Unauthorized(new { error = "El token no contiene un claim idEjecutivo válido." });
+            }
+
+            // Legacy guarda la consulta para el usuario de la sesión actual;
+            // conservar el campo del body, pero no confiar en él como autor.
+            request.IdEjecutivo = idEjecutivoAutenticado;
 
             // Preparar DataTable de parámetros
  
@@ -180,6 +273,69 @@ namespace Loki.Controllers
             return Ok(result);
         }
 
+        [HttpPost("carga-filas-trabajo")]
+        [Authorize]
+        [SwaggerOperation(
+            Summary = "Cargar filas de búsqueda dinámica a campaña",
+            Description = "Genera la consulta de filas de trabajo con los criterios recibidos y la carga en una campaña del ejecutivo autenticado.")]
+        public async Task<IActionResult> CargarFilasDeTrabajo([FromBody] CargaFilasTrabajo request)
+        {
+            var servidor = User.FindFirst("Servidor")?.Value;
+            if (string.IsNullOrWhiteSpace(servidor) ||
+                !int.TryParse(User.FindFirst("idEjecutivo")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var idEjecutivo) ||
+                idEjecutivo <= 0)
+                return Unauthorized(new { error = "El token no contiene los claims Servidor e idEjecutivo requeridos." });
+
+            if (request.IdCampania <= 0 || request.IdCartera <= 0 || request.IdProducto < 0)
+                return BadRequest(new { error = "IdCampania e IdCartera deben ser positivos; IdProducto debe ser cero o positivo." });
+
+            if (request.IdConsulta.HasValue)
+                return BadRequest(new { error = "Para una consulta guardada use POST /api/carteras/cargar-consulta. Esta ruta recibe criterios dinámicos." });
+
+            try
+            {
+                var campañasPermitidas = await _campaniasDao.GetCampañasEncargado(servidor, idEjecutivo);
+                bool campañaAutorizada = campañasPermitidas?
+                    .OfType<IDictionary<string, object>>()
+                    .Any(fila => fila.TryGetValue("idCampaña", out var id) &&
+                        int.TryParse(Convert.ToString(id, CultureInfo.InvariantCulture), NumberStyles.Integer,
+                            CultureInfo.InvariantCulture, out var idCampaniaDevuelta) &&
+                        idCampaniaDevuelta == request.IdCampania) == true;
+
+                if (!campañaAutorizada)
+                    return Forbid();
+
+                var query = await _busquedasService.GenerarQueryFilasTrabajoAsync(
+                    request.IdProducto,
+                    request.IdCartera,
+                    servidor,
+                    request.Parametros,
+                    request.Agrupar,
+                    request.DesdeFecha);
+
+                // El generador siempre selecciona idCuenta; el checkbox Legacy
+                // chkCuenta está marcado y deshabilitado.
+                var resultado = await _carterasDao.CargaFilasConsulta(
+                    request.IdCampania,
+                    query,
+                    request.IncluirUsuario,
+                    request.IncluirTelefono,
+                    servidor);
+
+                return Ok(new { mensaje = "Filas de trabajo cargadas correctamente.", resultado });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { error = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error al cargar filas de trabajo desde búsqueda dinámica.");
+                return StatusCode(500, new { error = "Ocurrió un error al cargar las filas de trabajo." });
+            }
+        }
+
+        // The original unfinished prototype is retained below as historical context.
         //[HttpPost("carga-filas-trabajo")]
         //[SwaggerOperation(
         //      Summary = "cargar filas de trabajo - Irene",

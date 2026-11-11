@@ -1,5 +1,6 @@
 ﻿using Loki.DTOs.Informacion.CorreosDTOs;
 using Loki.Mark.Consulta.Informacion.Correos.Services;
+using Loki.Mark.Consulta.Informacion.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Swashbuckle.AspNetCore.Annotations;
@@ -7,6 +8,7 @@ using Swashbuckle.AspNetCore.Annotations;
 namespace Loki.Mark.Consulta.Informacion.Correos.Controllers
 {
 	[Authorize]
+	[TypeFilter(typeof(MinimumExecutiveHierarchyFilter))]
 	[ApiController]
 	[Route("api/informacion/[controller]")]
     [Tags("Consulta - Correos")]

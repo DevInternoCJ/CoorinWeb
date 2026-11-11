@@ -55,14 +55,18 @@ namespace Loki.Mark.Consulta.Cuenta.Controllers
         [HttpGet("ColumnasProducto")]
         [SwaggerOperation(
             Summary = "Columnas Producto - Irene",
-            Description = "Obtiene la lista de nombres de columnas de un producto específico."
+            Description = "Obtiene columnas de Producto_<idProducto> o, para consulta general, de Cartera_<idCartera>. En modo general envíe idProducto=0 e idCartera."
         )]
-        public async Task<IActionResult> ColumnasProducto([FromQuery] string servidor, [FromQuery] int idProducto)
+        public async Task<IActionResult> ColumnasProducto(
+            [FromQuery] string servidor,
+            [FromQuery] int idProducto,
+            [FromQuery] int? idCartera = null)
         {
-            if (string.IsNullOrWhiteSpace(servidor) || idProducto <= 0)
-                return BadRequest(new { error = "Debe enviar servidor e idProducto válidos" });
+            if (string.IsNullOrWhiteSpace(servidor) || idProducto < 0 ||
+                (idProducto == 0 && (!idCartera.HasValue || idCartera.Value <= 0)))
+                return BadRequest(new { error = "Envíe servidor y un idProducto positivo, o idProducto=0 junto con un idCartera válido." });
 
-            var columnas = await _catalogosService.ColumnasProductoAsync(servidor, idProducto);
+            var columnas = await _catalogosService.ColumnasProductoAsync(servidor, idProducto, idCartera);
             return Ok(columnas);
         }
 

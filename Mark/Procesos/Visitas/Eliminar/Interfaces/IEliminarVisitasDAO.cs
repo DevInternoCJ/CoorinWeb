@@ -6,6 +6,6 @@ namespace Loki.Mark.Procesos.Visitas.Eliminar.DAOs
     {
         Task CrearTablaTemporalAsync(string servidor, int idEjecutivo, DataTable estructura);
         Task RealizarBulkCopyAsync(string servidor, int idEjecutivo, DataTable datos);
-        Task EjecutarEliminacionAsync(string servidor, int idCartera, int idEjecutivo);
+        Task<(bool TieneMensaje, string? Mensaje)> EjecutarEliminacionAsync(string servidor, int idCartera, int idEjecutivo);
     }
 }

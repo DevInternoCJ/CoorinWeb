@@ -1,5 +1,7 @@
 ﻿using Loki.DTOs.Procesos.Accionamientos.CarteoDTOs;
 using Loki.Mark.Procesos.Accionamientos.Carteo.Interfaces;
+using Loki.Mark.Consulta.Informacion.Authorization;
+using Loki.Global;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -8,6 +10,7 @@ using Swashbuckle.AspNetCore.Annotations;
 namespace Loki.Mark.Procesos.Accionamientos.Carteo.Controllers
 {
     [Authorize]
+    [TypeFilter(typeof(MinimumExecutiveHierarchyFilter), Arguments = new object[] { 2 })]
     [ApiController]
     [Route("api/procesos/carteo")]
     [SwaggerTag("Procesos - Carteo Devuelto")]
@@ -18,6 +21,34 @@ namespace Loki.Mark.Procesos.Accionamientos.Carteo.Controllers
         public CarteoController(ICarteoService service)
         {
             _service = service;
+        }
+
+        [HttpPost("consultar")]
+        [SwaggerOperation(
+            Summary = "Consultar Carteo Devuelto",
+            Description = "Replica la consulta de frmConsultaCarteoDevuelto: devuelve los registros del periodo y, opcionalmente, las columnas de la consulta de cuentas indicada. IdConsulta=0 consulta sin filtro de cuentas guardado.")]
+        [ProducesResponseType(typeof(IEnumerable<dynamic>), 200)]
+        [ProducesResponseType(typeof(object), 400)]
+        [ProducesResponseType(typeof(object), 403)]
+        public async Task<IActionResult> Consultar([FromBody] ConsultaCarteoRequestDto request)
+        {
+            if (request.IdCartera <= 0)
+                return BadRequest(new { error = "IdCartera es obligatorio y debe ser positivo." });
+            if (request.IdConsulta < 0)
+                return BadRequest(new { error = "IdConsulta debe ser cero o positivo." });
+            if (request.FechaDesde == default || request.FechaHasta == default)
+                return BadRequest(new { error = "FechaDesde y FechaHasta son obligatorias." });
+            if (request.FechaDesde.Date > request.FechaHasta.Date)
+                return BadRequest(new { error = "FechaDesde debe ser menor o igual a FechaHasta." });
+            var fechaMinima = AccionamientosReportRules.ObtenerFechaMinima(request.IdCartera, DateTime.Today);
+            if (request.FechaDesde.Date < fechaMinima || request.FechaHasta.Date < fechaMinima)
+                return BadRequest(new { error = $"Las fechas no pueden ser anteriores al mínimo de la cartera ({fechaMinima:dd/MM/yyyy})." });
+
+            string? servidor = User.FindFirst("Servidor")?.Value;
+            if (string.IsNullOrWhiteSpace(servidor))
+                return Unauthorized(new { error = "Claim 'Servidor' no encontrado." });
+
+            return Ok(await _service.ConsultarCarteosAsync(servidor, request));
         }
 
         [HttpGet("buscar-cuenta")]

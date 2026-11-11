@@ -4,31 +4,83 @@ using CoorinWeb.Loki.Mark.Auth.DAOs;
 using Dapper;
 using Loki.DTOs.GeneralesDTOs;
 using Loki.Global;
+using Loki.Mark.Consulta.Cuenta.Services;
 using Loki.Mark.Consulta.Generales.Interfaces;
 using System.Collections;
 using System.Data;
 using System.Text.RegularExpressions;
 using static CoorinWeb.Loki.Global.AccionamientosQueryHelper;
+using Loki.Global.DAOs;
 
 namespace Loki.Mark.Consulta.Generales.DAOs
 {
     public class GeneralesDao : IGeneralesDao
     {
+        private static readonly string[] ConceptosGeneralesLegacy =
+        {
+            "Teléfonos", "Gestiones", "Negociaciones", "Seguimientos", "Chats"
+        };
+
+        private static readonly Dictionary<string, HashSet<string>> CamposGeneralesLegacy = new(StringComparer.Ordinal)
+        {
+            ["Teléfonos"] = new(StringComparer.Ordinal)
+            {
+                "Telefonía", "Clase", "Origen", "Confirmado", "EntidadFederativa", "HusoHorario",
+                "Teléfono", "# SinContacto", "# Desconocidos", "# Conocidos", "# Titulares", "Municipio",
+                "# Descolgaron_ViciDial", "# Intentos_ViciDial", "Extensión", "ÚltimaMarcación",
+                "Calificacion", "EstatusNegociación", "Ranking"
+            },
+            ["Gestiones"] = new(StringComparer.Ordinal)
+            {
+                "Contacto", "Situación", "Sucursal", "Modo", "Acercamiento", "Parentesco", "CausaNoPago",
+                "Fecha", "Hora", "Duración", "TiempoEnCuenta", "NombreContacto", "Usuario", "Teléfono",
+                "Extensión", "Comentario"
+            },
+            ["Negociaciones"] = new(StringComparer.Ordinal)
+            {
+                "Estado", "Herramienta", "FechaCreación", "Hora", "Usuario", "Validador", "MontoNegociado",
+                "Plazos", "Fecha_Plazo", "FechaAcordada", "FechaFinNegociación", "CartaConvenio", "Correo",
+                "Pagos", "MontoPagado", "SaldoNegociación", "TipoNegociación", "Modo", "NúmeroTelefónico", "Folio"
+            },
+            ["Seguimientos"] = new(StringComparer.Ordinal)
+            {
+                "FechaCreación", "HoraCreación", "Usuario", "FechaSeguimiento", "HoraSeguimiento", "Teléfono",
+                "Recordatorio", "Realizado"
+            },
+            ["Chats"] = new(StringComparer.Ordinal)
+            {
+                "Salida", "Contacto", "Etapa", "Situación", "Parentesco", "CausaNoPago", "Sucursal", "Fecha",
+                "Hora", "Duración", "Usuario", "Teléfono", "Comentario"
+            }
+        };
+
+        private static readonly Dictionary<string, HashSet<string>> CamposCatalogoLegacy = new(StringComparer.Ordinal)
+        {
+            ["Teléfonos"] = new(StringComparer.Ordinal) { "Clase", "Telefonía", "Origen", "Confirmado", "Municipio" },
+            ["Gestiones"] = new(StringComparer.Ordinal) { "Contacto", "Situación", "Sucursal", "Modo", "Acercamiento", "Parentesco", "CausaNoPago" },
+            ["Negociaciones"] = new(StringComparer.Ordinal) { "Estado", "Herramienta", "CartaConvenio", "TipoNegociación", "Modo", "NúmeroTelefónico", "Folio" },
+            ["Seguimientos"] = new(StringComparer.Ordinal) { "Recordatorio", "Realizado" },
+            ["Chats"] = new(StringComparer.Ordinal) { "Salida", "Contacto", "Etapa", "Situación", "Parentesco", "CausaNoPago", "Sucursal" }
+        };
+
         private readonly IDbContextFactory _dbContFactory;
         private readonly DaoBase _daoBase;
         private readonly EjecutivoDao _ejecutivoDao;
         private readonly AccionamientosQueryHelper _accionamientosQueryHelper;
+        private readonly IConsultaConfigDAO _consultaConfigDAO;
 
         public GeneralesDao(
             IDbContextFactory dbContFactory,
             DaoBase daoBase,
             EjecutivoDao ejecutivoDao,
-            AccionamientosQueryHelper accionamientosQueryHelper)
+            AccionamientosQueryHelper accionamientosQueryHelper,
+            IConsultaConfigDAO consultaConfigDAO)
         {
             _dbContFactory = dbContFactory;
             _daoBase = daoBase;
             _ejecutivoDao = ejecutivoDao;
             _accionamientosQueryHelper = accionamientosQueryHelper;
+            _consultaConfigDAO = consultaConfigDAO;
         }
 
         public async Task<SearchResultDto> RealizaBusqueda(
@@ -44,9 +96,16 @@ namespace Loki.Mark.Consulta.Generales.DAOs
         {
             try
             {
+                if (idConsulta.GetValueOrDefault() > 0 &&
+                    await _consultaConfigDAO.GetConsultaConfigAsync(servidor, idConsulta.Value, idCartera) == null)
+                    return CrearResultadoError($"La consulta {idConsulta.Value} no está disponible para la cartera {idCartera}.");
+
                 await ConsultaGenerador.CargarDesdeBDAsync(_dbContFactory, servidor);
 
                 var (tblParametros, tblAgrupar, fechaDesde) = InicializarTablas(idCartera, idConsulta, desdeFecha);
+                var fechaMinima = AccionamientosReportRules.ObtenerFechaMinima(idCartera, DateTime.Today);
+                if (fechaDesde.Date < fechaMinima)
+                    return CrearResultadoError($"DesdeFecha no puede ser anterior al mínimo de la cartera ({fechaMinima:dd/MM/yyyy}).");
 
                 // Validar y procesar parámetros
                 var errorValidacion = ProcesarYValidarParametros(parametrosExtra, tblParametros);
@@ -64,12 +123,26 @@ namespace Loki.Mark.Consulta.Generales.DAOs
                     modoResultado, fechaDesde, idConsulta, jerarquia);
 
                 var tblCuentas = await EjecutarConsultaAsync(servidor, query);
+                var totalFilasConsulta = tblCuentas.Rows.Count;
+
+                if (modoResultado is Resultado.Contar or Resultado.ContarCuentas or Resultado.Cuentas)
+                {
+                    // frmGenerales en cualquier salida agregada calcula el
+                    // porcentaje de la primera columna y agrega la fila total.
+                    if (tblCuentas.Columns.Count > 0)
+                    {
+                        var columnaConteo = tblCuentas.Columns[0].ColumnName;
+                        BusquedasService.Funciones.ColumnaPorcentaje(ref tblCuentas, columnaConteo);
+                    }
+
+                    BusquedasService.Funciones.FilaTotales(ref tblCuentas);
+                }
 
                 return new SearchResultDto
                 {
                     Mensaje = "Búsqueda terminada",
                     EsError = false,
-                    TotalFilasEncontradas = tblCuentas.Rows.Count,
+                    TotalFilasEncontradas = totalFilasConsulta,
                     Datos = ConvertirTablaRespuesta(tblCuentas, idCartera, jerarquia)
                 };
             }
@@ -87,8 +160,10 @@ namespace Loki.Mark.Consulta.Generales.DAOs
             var tblAgrupar = CrearTablaAgrupar();
             var fechaDesde = desdeFecha ?? DateTime.Today.AddMonths(-1);
 
-            if (idConsulta.HasValue)
-                AplicarConsultaGuardada(idConsulta.Value, ref idCartera, ref fechaDesde);
+            // Legacy usa -1 cuando no se selecciona una consulta guardada;
+            // 0 también es un registro sintético de la lista, no un ID válido.
+            if (idConsulta.GetValueOrDefault() > 0)
+                AplicarConsultaGuardada(idConsulta.Value, ref idCartera, ref fechaDesde, desdeFecha.HasValue);
             else
                 tblParametros.Rows.Add("Cuenta", "idCartera", idCartera.ToString(), "AND", "int");
 
@@ -122,6 +197,8 @@ namespace Loki.Mark.Consulta.Generales.DAOs
 
             foreach (var parametro in parametrosExtra)
             {
+                ValidarCampoGenerales(parametro.Concepto, parametro.Campo);
+                ValidarIdentificadorCatalogo(parametro.Concepto, parametro.Campo, parametro.Parámetros);
                 var (simbolo, valor) = ExtraerSimboloYValor(parametro.Valores);
                 var error = ValidarYAgregarParametro(
                     parametro.Concepto, parametro.Campo, simbolo, valor,
@@ -517,14 +594,16 @@ namespace Loki.Mark.Consulta.Generales.DAOs
         #endregion
 
         #region Métodos de Consulta y Agrupación
-        private void AplicarConsultaGuardada(int idConsulta, ref int idCartera, ref DateTime fechaDesde)
+        private void AplicarConsultaGuardada(int idConsulta, ref int idCartera, ref DateTime fechaDesde, bool fechaDesdeEnviada)
         {
             var consultaRow = ConsultaGenerador.ObtenerConsulta(idConsulta);
             if (consultaRow == null)
                 throw new Exception($"No se encontró la consulta con ID {idConsulta}");
 
             idCartera = Convert.ToInt32(consultaRow["idCartera"]);
-            if (consultaRow["Desde"] != DBNull.Value)
+            // Legacy usa el valor actual del control de fecha; la fecha guardada
+            // solo es el valor inicial cuando el cliente no envía una explícita.
+            if (!fechaDesdeEnviada && consultaRow["Desde"] != DBNull.Value)
                 fechaDesde = Convert.ToDateTime(consultaRow["Desde"]);
         }
 
@@ -534,16 +613,55 @@ namespace Loki.Mark.Consulta.Generales.DAOs
 
             foreach (var agrupacion in agruparExtra)
             {
+                ValidarCampoGenerales(agrupacion.Concepto, agrupacion.Campo);
                 if (!AgrupacionExiste(tblAgrupar, agrupacion.Campo, agrupacion.Concepto))
                     tblAgrupar.Rows.Add(agrupacion.Campo, agrupacion.Concepto);
             }
         }
 
+        private static void ValidarCampoGenerales(string? concepto, string? campo)
+        {
+            var conceptoCanonico = ResolverConceptoLegacy(concepto);
+            if (string.IsNullOrWhiteSpace(campo) ||
+                !CamposGeneralesLegacy[conceptoCanonico].Contains(campo))
+            {
+                throw new ArgumentException($"El campo '{campo}' no está disponible para el concepto '{conceptoCanonico}'.");
+            }
+        }
+
+        private static void ValidarIdentificadorCatalogo(string? concepto, string? campo, string? identificadores)
+        {
+            if (string.IsNullOrWhiteSpace(concepto) || string.IsNullOrWhiteSpace(campo) ||
+                !CamposCatalogoLegacy.TryGetValue(ResolverConceptoLegacy(concepto), out var camposCatalogo) ||
+                !camposCatalogo.Contains(campo))
+                return;
+
+            if (string.Equals(campo, "Municipio", StringComparison.Ordinal))
+            {
+                // Legacy arma Z.Municipio IN ('{lista}'), concatenando los
+                // municipios con "','" entre selecciones. Evitar comillas,
+                // paréntesis y separadores SQL en el valor recibido.
+                var municipios = identificadores?.Split(new[] { "','" }, StringSplitOptions.None) ?? Array.Empty<string>();
+                if (municipios.Length == 0 || municipios.Any(municipio =>
+                        string.IsNullOrWhiteSpace(municipio) ||
+                        !Regex.IsMatch(municipio, @"^[\p{L}\p{N} .-]+$", RegexOptions.CultureInvariant)))
+                    throw new ArgumentException("El municipio contiene caracteres no permitidos.");
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(identificadores) ||
+                identificadores.Split(',').Any(id =>
+                    !int.TryParse(id.Trim(), System.Globalization.NumberStyles.None,
+                        System.Globalization.CultureInfo.InvariantCulture, out _)))
+                throw new ArgumentException($"El identificador de catálogo para '{campo}' debe ser una lista de enteros no negativos.");
+        }
+
         private static Resultado DeterminarModoDeResultado(int tipoResultado) => tipoResultado switch
         {
             2 => Resultado.Detalle,
-            3 => Resultado.Cuentas,
-            4 => Resultado.FilaDeTrabajo,  
+            // frmGenerales.rdoCuentas usa ContarCuentas: COUNT(DISTINCT idCuenta).
+            3 => Resultado.ContarCuentas,
+            4 => Resultado.FilaDeTrabajo,
             _ => Resultado.Contar
         };
 
@@ -563,10 +681,42 @@ namespace Loki.Mark.Consulta.Generales.DAOs
                 row["Campo"].ToString() == campo &&
                 row["Concepto"].ToString() == concepto);
 
-        private string DeterminarConceptoPrincipal(IEnumerable<ParameterDto>? parametrosExtra, IEnumerable<AgruparDTO>? agruparExtra) =>
-            parametrosExtra?.FirstOrDefault()?.Concepto ??
-            agruparExtra?.FirstOrDefault()?.Concepto ??
-            "Cuenta";
+        private string DeterminarConceptoPrincipal(IEnumerable<ParameterDto>? parametrosExtra, IEnumerable<AgruparDTO>? agruparExtra)
+        {
+            var conceptosSolicitados = (parametrosExtra ?? Enumerable.Empty<ParameterDto>())
+                .Select(parametro => parametro.Concepto)
+                .Concat((agruparExtra ?? Enumerable.Empty<AgruparDTO>())
+                    .Select(agrupacion => agrupacion.Concepto))
+                .ToList();
+
+            var conceptoSolicitado = conceptosSolicitados.FirstOrDefault();
+
+            // frmGenerales conserva Teléfonos como primer elemento seleccionado
+            // cuando se inicializa/cambia la cartera. Nunca usar texto libre del
+            // request como nombre de tabla en QueryGeneral.
+            if (string.IsNullOrWhiteSpace(conceptoSolicitado))
+                return ConceptosGeneralesLegacy[0];
+
+            var conceptoPrincipal = ResolverConceptoLegacy(conceptoSolicitado);
+            foreach (var concepto in conceptosSolicitados.Skip(1))
+            {
+                if (!string.Equals(ResolverConceptoLegacy(concepto), conceptoPrincipal, StringComparison.Ordinal))
+                    throw new ArgumentException("Todos los filtros y agrupaciones deben pertenecer al mismo concepto de Consultas Generales.");
+            }
+
+            return conceptoPrincipal;
+        }
+
+        private static string ResolverConceptoLegacy(string? conceptoSolicitado)
+        {
+            if (string.IsNullOrWhiteSpace(conceptoSolicitado))
+                throw new ArgumentException("Cada filtro y agrupación debe indicar un concepto válido.");
+
+            return ConceptosGeneralesLegacy.FirstOrDefault(concepto =>
+                       string.Equals(concepto, conceptoSolicitado.Trim(), StringComparison.OrdinalIgnoreCase))
+                   ?? throw new ArgumentException(
+                       $"El concepto '{conceptoSolicitado}' no está disponible en Consultas Generales.");
+        }
 
         private void ProcesarParametrosExtra(IEnumerable<ParameterDto>? parametrosExtra, DataTable tblParametros)
         {

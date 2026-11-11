@@ -25,21 +25,15 @@ namespace Loki.Mark.Procesos.Gespa.Estados_de_cuenta.DAOs
 
             var sqlConnection = _dbContFactory.GetSqlConnection(servidor, tipoBase);
 
-            var queryEstadosDeCuenta = "WAITFOR DELAY '00:00:00'; SELECT E.* FROM dbCollection.dbo.fn_EstadosDeCuenta(@FechaDesde,@FechaHasta,@idCartera) E";
+            var queryEstadosDeCuenta = "SELECT E.* FROM dbCollection.dbo.fn_EstadosDeCuenta(@FechaDesde,@FechaHasta,@idCartera) E";
 
-            var resultadoBusqueda = await sqlConnection.QueryFirstOrDefaultAsync<ResultadoEstadosDeCuentaGespa>(
+            var resultadoBusqueda = await sqlConnection.QueryAsync<ResultadoEstadosDeCuentaGespa>(
                 queryEstadosDeCuenta,
                 new { FechaDesde = request.fechaDesde, FechaHasta = request.fechaHasta, idCartera = request.idCartera }
             );
-            if ( resultadoBusqueda != null)
-            {
-                return resultadoBusqueda;
-            }
-            else
-            {
-                return null;
-            }
-            
+
+            // Legacy enlaza el resultado completo a un DataGridView; no reducirlo a una sola fila.
+            return resultadoBusqueda;
         }
 
 
@@ -50,7 +44,7 @@ namespace Loki.Mark.Procesos.Gespa.Estados_de_cuenta.DAOs
 
             var sqlConnection = _dbContFactory.GetSqlConnection(servidor, tipoBase);
 
-            var queryEstadosDeCuentaModifica = "WAITFOR DELAY '00:00:00';UPDATE dbCollection..SolicitudesEstadosDeCuenta SET Enviado =  1" +
+            var queryEstadosDeCuentaModifica = "UPDATE dbCollection..SolicitudesEstadosDeCuenta SET Enviado =  1" +
                                                " WHERE idCuenta = @idCuenta AND Fecha_Insert = @Fecha AND Segundo_Insert = @Hora ";
 
             var idCuenta = new SqlParameter("@idCuenta", request.idCuenta);

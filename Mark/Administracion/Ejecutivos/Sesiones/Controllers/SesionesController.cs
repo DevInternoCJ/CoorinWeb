@@ -25,6 +25,19 @@ namespace Loki.Mark.Administracion.Ejecutivos.Sesiones.Controllers
 			_sesionesService = sesionesService;
 		}
 
+		private (string Servidor, int IdEjecutivo, IActionResult? Error) ObtenerIdentidadAutenticada()
+		{
+			string? servidor = User.FindFirst("Servidor")?.Value;
+			if (string.IsNullOrWhiteSpace(servidor) ||
+				!int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivo) ||
+				idEjecutivo <= 0)
+			{
+				return (string.Empty, 0, Unauthorized(new { error = "El token no contiene los claims Servidor e idEjecutivo requeridos." }));
+			}
+
+			return (servidor, idEjecutivo, null);
+		}
+
 		[HttpGet("get-sesiones-ejecutivos/{idEjecutivo}")]
 		[SwaggerOperation(
 			Summary = "Sesiones Ejecutivos",
@@ -37,15 +50,12 @@ namespace Loki.Mark.Administracion.Ejecutivos.Sesiones.Controllers
 				return BadRequest(new { error = "IdEjecutivo es obligatorio." });
 			}
 
-			string? servidorClaim = User.FindFirst("Servidor")?.Value;
+			var identidad = ObtenerIdentidadAutenticada();
+			if (identidad.Error != null) return identidad.Error;
+			if (!await _sesionesService.PuedeGestionarEjecutivoAsync(identidad.Servidor, identidad.IdEjecutivo, idEjecutivo))
+				return Forbid();
 
-			if (string.IsNullOrWhiteSpace(servidorClaim))
-			{
-				return Unauthorized(new { error = "No se encontró el claim 'Servidor' en el token." });
-			}
-
-
-			var sesiones = await _sesionesService.CargaSesionesEjecutivos(servidorClaim, idEjecutivo);
+			var sesiones = await _sesionesService.CargaSesionesEjecutivos(identidad.Servidor, idEjecutivo);
 
 			if (sesiones == null || sesiones.Count == 0)
 			{
@@ -62,20 +72,18 @@ namespace Loki.Mark.Administracion.Ejecutivos.Sesiones.Controllers
 		)]
 		public async Task<IActionResult> ResetearContrasenia([FromBody] UsuarioRequest usuario)
 		{
-			string? servidorClaim = User.FindFirst("Servidor")?.Value;
-			//string? servidorClaim = "Albaz";
-
-			if (string.IsNullOrWhiteSpace(servidorClaim))
-			{
-				return Unauthorized(new { error = "No se encontró el claim 'Servidor' en el token." });
-			}
-
 			if (!ModelState.IsValid)
 			{
 				return BadRequest(ModelState);
 			}
 
-			bool ok = await _sesionesService.ResetearContraseniaAsync(usuario.Usuario, servidorClaim);
+			var identidad = ObtenerIdentidadAutenticada();
+			if (identidad.Error != null) return identidad.Error;
+			var idObjetivo = await _sesionesService.ObtenerIdEjecutivoPorUsuarioAsync(identidad.Servidor, usuario.Usuario);
+			if (!idObjetivo.HasValue || !await _sesionesService.PuedeGestionarEjecutivoAsync(identidad.Servidor, identidad.IdEjecutivo, idObjetivo.Value))
+				return Forbid();
+
+			bool ok = await _sesionesService.ResetearContraseniaAsync(usuario.Usuario, identidad.Servidor);
 			return ok ? Ok("Contraseña reseteada.") : StatusCode(500, "Fallo al resetear la contraseña.");
 		}
 
@@ -86,19 +94,16 @@ namespace Loki.Mark.Administracion.Ejecutivos.Sesiones.Controllers
 		)]
 		public async Task<IActionResult> LogoutEjecutivo(int idEjecutivo)
 		{
-			string? servidorClaim = User.FindFirst("Servidor")?.Value;
-
-			if (string.IsNullOrWhiteSpace(servidorClaim))
-			{
-				return Unauthorized(new { error = "No se encontró el claim 'Servidor' en el token." });
-			}
-
 			if (idEjecutivo <= 0)
 			{
 				return BadRequest(new { error = "El IdEjecutivo es inválido." });
 			}
+			var identidad = ObtenerIdentidadAutenticada();
+			if (identidad.Error != null) return identidad.Error;
+			if (!await _sesionesService.PuedeGestionarEjecutivoAsync(identidad.Servidor, identidad.IdEjecutivo, idEjecutivo))
+				return Forbid();
 
-			bool ok = await _sesionesService.CerrarSesionAsync(idEjecutivo, servidorClaim);
+			bool ok = await _sesionesService.CerrarSesionAsync(idEjecutivo, identidad.Servidor);
 
 			return ok ? Ok(new { mensaje = "Sesión cerrada." }) : StatusCode(500, new { error = "No se cerró la sesión del ejecutivo." });
 		}
@@ -110,19 +115,16 @@ namespace Loki.Mark.Administracion.Ejecutivos.Sesiones.Controllers
 		)]
 		public async Task<IActionResult> UnlockEjecutivo(int idEjecutivo)
 		{
-			string? servidorClaim = User.FindFirst("Servidor")?.Value;
-
-			if (string.IsNullOrWhiteSpace(servidorClaim))
-			{
-				return Unauthorized(new { error = "No se encontró el claim 'Servidor' en el token." });
-			}
-
 			if (idEjecutivo <= 0)
 			{
 				return BadRequest(new { error = "El IdEjecutivo es inválido." });
 			}
+			var identidad = ObtenerIdentidadAutenticada();
+			if (identidad.Error != null) return identidad.Error;
+			if (!await _sesionesService.PuedeGestionarEjecutivoAsync(identidad.Servidor, identidad.IdEjecutivo, idEjecutivo))
+				return Forbid();
 
-			bool ok = await _sesionesService.QuitarBloqueoAsync(idEjecutivo, servidorClaim);
+			bool ok = await _sesionesService.QuitarBloqueoAsync(idEjecutivo, identidad.Servidor);
 
 			return ok ? Ok(new { mensaje = "Bloqueo retirado." }) : StatusCode(500, new { error = "No se removió el bloqueo del ejecutivo." });
 		}

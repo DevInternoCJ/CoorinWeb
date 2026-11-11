@@ -1,6 +1,7 @@
 ﻿using Loki.DTOs.AuditoriaDTOs;
 using Loki.Mark.Administracion.Gespa.CamposPantalla.Services;
-using Loki.Mark.Auditoria.Services;
+using Loki.Mark.Auditoria.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Swashbuckle.AspNetCore.Annotations;
@@ -9,10 +10,11 @@ namespace Loki.Mark.Auditoria.Controllers
 {
     [Route("api/[controller]")]
     [ApiController]
+    [Authorize]
     public class AuditoriaController : ControllerBase
     {
-        private readonly AuditoriaService _auditoriaService;
-        public AuditoriaController(AuditoriaService service)
+        private readonly IAuditoriaService _auditoriaService;
+        public AuditoriaController(IAuditoriaService service)
         {
             _auditoriaService = service;
         }
@@ -23,6 +25,7 @@ namespace Loki.Mark.Auditoria.Controllers
             Summary = "Consulta Auditoría",
             Description = "Obtiene los registros de auditoría dentro del rango de fechas mediante paginación."
         )]
+        [ProducesResponseType(StatusCodes.Status401Unauthorized)]
         public async Task<IActionResult> ObtenerAuditoriaDetalle([FromBody] AuditoriaFilterDto parametros)
         {
             string? servidorClaim = User.FindFirst("Servidor")?.Value;

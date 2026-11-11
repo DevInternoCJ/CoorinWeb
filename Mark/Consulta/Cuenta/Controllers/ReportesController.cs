@@ -7,6 +7,7 @@ using CoorinWeb.Loki.Common;
 
 namespace TuAplicacion.Controllers
 {
+	[Microsoft.AspNetCore.Authorization.Authorize]
 	[ApiController]
 	[Route("api/[controller]")]
     [Tags("Consulta - Reportes")]
@@ -24,7 +25,7 @@ namespace TuAplicacion.Controllers
 		/// Ejemplo de URL: GET /api/Reportes/generar-excel?tipoReporte=cuentas&idConsulta=1&idProducto=101&idCartera=202&desde=2024-01-01
 		/// </summary>
 		[HttpGet("generar-excel")]
-		public IActionResult GenerarReporteExcel(
+		public async Task<IActionResult> GenerarReporteExcel(
 			[FromQuery] string tipoReporte,
 			[FromQuery] int idConsulta,
 			[FromQuery] int idProducto,
@@ -37,6 +38,16 @@ namespace TuAplicacion.Controllers
 			[FromQuery] string sheetName = "Datos"
 		)
 		{
+			tipoReporte = tipoReporte?.Trim() ?? string.Empty;
+			var servidor = User.FindFirst("Servidor")?.Value;
+			if (string.IsNullOrWhiteSpace(servidor))
+				return Unauthorized(new { error = "El token no contiene el claim Servidor requerido." });
+			if (!int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivo) || idEjecutivo <= 0)
+				return Unauthorized(new { error = "El token no contiene un claim idEjecutivo válido." });
+
+			if (!ValidarParametrosReporte(tipoReporte, desde, hasta, conteoValor, baseParam, idAcercamiento, out var errorParametros))
+				return BadRequest(new { error = errorParametros });
+
 			try // ***** INICIO DEL BLOQUE TRY *****
 			{
 				var parametrosConsulta = new Dictionary<string, object>
@@ -71,10 +82,12 @@ namespace TuAplicacion.Controllers
 					parametrosConsulta.Add("IdAcercamiento", idAcercamiento.Value);
 				}
 
-				MemoryStream? excelStream = _reporteGeneradorService.GenerarReporteExcelStream(
+				MemoryStream? excelStream = await _reporteGeneradorService.GenerarReporteExcelStreamAsync(
+					servidor,
 					tipoReporte,
 					parametrosConsulta,
-					sheetName
+					sheetName,
+					idEjecutivo
 				);
 
 				// Esta condición debería ser alcanzada solo si el servicio retorna null sin lanzar excepción,
@@ -88,6 +101,10 @@ namespace TuAplicacion.Controllers
 				string contentType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 				return File(excelStream, contentType, fileName);
+			}
+			catch (ArgumentException argumentEx)
+			{
+				return BadRequest(new { error = argumentEx.Message });
 			}
 			catch (ApplicationException appEx) // ***** CAPTURA EXCEPCIONES DE LA LÓGICA DE NEGOCIO/SERVICIO *****
 			{
@@ -118,8 +135,22 @@ namespace TuAplicacion.Controllers
 		}
 
 		[HttpPost("generar-excel-post")]
-		public IActionResult GenerarReporteExcelPost([FromBody] ReporteRequestModel request)
+		public async Task<IActionResult> GenerarReporteExcelPost([FromBody] ReporteRequestModel request)
 		{
+			if (request == null)
+				return BadRequest(new { error = "El cuerpo de la solicitud es obligatorio." });
+
+			request.TipoReporte = request.TipoReporte?.Trim() ?? string.Empty;
+
+			var servidor = User.FindFirst("Servidor")?.Value;
+			if (string.IsNullOrWhiteSpace(servidor))
+				return Unauthorized(new { error = "El token no contiene el claim Servidor requerido." });
+			if (!int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivo) || idEjecutivo <= 0)
+				return Unauthorized(new { error = "El token no contiene un claim idEjecutivo válido." });
+
+			if (!ValidarParametrosReporte(request.TipoReporte, request.Desde, request.Hasta, request.ConteoValor, request.Base, request.IdAcercamiento, out var errorParametros))
+				return BadRequest(new { error = errorParametros });
+
 			try // ***** INICIO DEL BLOQUE TRY *****
 			{
 				var parametrosConsulta = new Dictionary<string, object>
@@ -154,10 +185,12 @@ namespace TuAplicacion.Controllers
 					parametrosConsulta.Add("IdAcercamiento", request.IdAcercamiento.Value);
 				}
 
-				MemoryStream? excelStream = _reporteGeneradorService.GenerarReporteExcelStream(
+				MemoryStream? excelStream = await _reporteGeneradorService.GenerarReporteExcelStreamAsync(
+					servidor,
 					request.TipoReporte,
 					parametrosConsulta,
-					request.SheetName
+					request.SheetName,
+					idEjecutivo
 				);
 
 				if (excelStream == null)
@@ -170,6 +203,10 @@ namespace TuAplicacion.Controllers
 
 				return File(excelStream, contentType, fileName);
 			}
+			catch (ArgumentException argumentEx)
+			{
+				return BadRequest(new { error = argumentEx.Message });
+			}
 			catch (ApplicationException appEx) // ***** CAPTURA EXCEPCIONES DE LA LÓGICA DE NEGOCIO/SERVICIO *****
 			{
 				Console.Error.WriteLine($"Error de aplicación al generar reporte (POST): {appEx.Message}");
@@ -179,6 +216,51 @@ namespace TuAplicacion.Controllers
 			{
 				Console.Error.WriteLine($"Error inesperado al generar reporte (POST): {ex.Message}");
 				return StatusCode(500, "Ocurrió un error inesperado al generar el reporte. Intente de nuevo más tarde.");
+			}
+		}
+
+		private static bool ValidarParametrosReporte(
+			string tipoReporte,
+			DateTime desde,
+			DateTime? hasta,
+			int? conteoValor,
+			string? baseParam,
+			int? idAcercamiento,
+			out string error)
+		{
+			error = string.Empty;
+			switch (tipoReporte?.Trim().ToLowerInvariant())
+			{
+				case "cuentas":
+					return true;
+				case "pagos":
+					if (!hasta.HasValue)
+					{
+						error = "El parámetro Hasta es obligatorio para reportes de pagos.";
+						return false;
+					}
+					if (hasta.Value.Date < desde.Date)
+					{
+						error = "Hasta debe ser mayor o igual a Desde.";
+						return false;
+					}
+					return true;
+				case "accionamientos":
+					if (!hasta.HasValue || !conteoValor.HasValue ||
+						string.IsNullOrWhiteSpace(baseParam) || !idAcercamiento.HasValue)
+					{
+						error = "Hasta, ConteoValor, Base e IdAcercamiento son obligatorios para reportes de accionamientos.";
+						return false;
+					}
+					if (hasta!.Value.Date < desde.Date)
+					{
+						error = "Hasta debe ser mayor o igual a Desde.";
+						return false;
+					}
+					return true;
+				default:
+					error = "TipoReporte debe ser Cuentas, Pagos o Accionamientos.";
+					return false;
 			}
 		}
 	}

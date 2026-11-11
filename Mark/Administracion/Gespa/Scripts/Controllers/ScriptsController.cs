@@ -91,13 +91,16 @@ namespace Loki.Mark.Administracion.Gespa.Scripts.Controllers
 			if (string.IsNullOrWhiteSpace(servidorClaim))
 				return BadRequest(new { error = "No se encontró el claim 'Servidor' en el token." });
 
+			if (!int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivoAutenticado) || idEjecutivoAutenticado <= 0)
+				return Unauthorized(new { error = "El token no contiene un claim 'idEjecutivo' válido." });
+
 			try
 			{
 				int newScriptId = await _scriptsDao.InsertScript(
 					servidorClaim,
 					request,
 					request.IdProducto,
-					request.IdEjecutivoInsert
+					idEjecutivoAutenticado
 				);
 
 				return StatusCode(201, new
@@ -142,19 +145,17 @@ namespace Loki.Mark.Administracion.Gespa.Scripts.Controllers
 
 			string nombreBaseDatos = "Collection";
 
-			bool exito = await _scriptsDao.DeleteScript(request.IdScript, servidorClaim, nombreBaseDatos);
+			int filasEliminadas = await _scriptsDao.DeleteScript(request.IdScript, servidorClaim, nombreBaseDatos);
 
-			if (exito)
+			if (filasEliminadas > 0)
 			{
 				return Ok(new { mensaje = "Script eliminada correctamente." });
 			}
-			else
-			{
-				return StatusCode(500, new { mensaje = "Error eliminando el script. Intente de nuevo." });
-			}
-		}
 
+			return NotFound(new { mensaje = "No se encontró el script para eliminar." });
+		}
 		[HttpPost("carga-datos-producto")]
+		[Authorize]
 		[SwaggerOperation(
 			Summary = "Carga Datos Producto - Irene",
 			Description = "Retorna plantillas, datos de producto y cuenta.")]

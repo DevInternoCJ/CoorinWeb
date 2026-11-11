@@ -7,7 +7,10 @@ using Loki.Mark.Administracion.Gespa.CamposPantalla.DAOs;
 using Loki.Mark.Administracion.Gespa.CamposPantalla.Interfaces;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using System.Data;
+using System.Globalization;
 using System.Linq.Dynamic.Core;
+using System.Text.Json;
 using static CoorinWeb.Loki.Global.EntityTypeHelper;
 
 namespace Loki.Mark.Administracion.Gespa.CamposPantalla.Services
@@ -127,6 +130,178 @@ namespace Loki.Mark.Administracion.Gespa.CamposPantalla.Services
 		}
 
 		/// <summary>
+		/// Evalúa la configuración de pantalla usando la fila seleccionada por el frontend
+		/// desde el grid de muestra del producto, reproduciendo CampoCalculado de Legacy.
+		/// </summary>
+		public async Task<Dictionary<string, ProductDataResponse>> MostrarCamposPantallaConDatos(
+			string servidor,
+			int idProducto,
+			IReadOnlyDictionary<string, JsonElement> datosProducto)
+		{
+			if (idProducto <= 0)
+				throw new ArgumentOutOfRangeException(nameof(idProducto), "El producto debe ser positivo.");
+			if (datosProducto == null || datosProducto.Count == 0)
+				throw new ArgumentException("DatosProducto debe contener la fila seleccionada del grid.", nameof(datosProducto));
+
+			var valoresProducto = datosProducto.ToDictionary(
+				par => par.Key.Trim(),
+				par => ConvertirValorJsonLegacy(par.Value),
+				StringComparer.Ordinal);
+			var camposPantalla = await GetCamposPantalla(servidor, idProducto);
+			var resultado = new Dictionary<string, ProductDataResponse>(StringComparer.Ordinal);
+
+			foreach (dynamic campo in camposPantalla)
+			{
+				string aliasCampo = Convert.ToString(campo.AliasCampo, CultureInfo.CurrentCulture) ?? string.Empty;
+				if (string.IsNullOrWhiteSpace(aliasCampo))
+					continue;
+
+				string expresion = Convert.ToString(campo.NombreCampo, CultureInfo.CurrentCulture) ?? string.Empty;
+				object formatoId = campo.IdFormatoCampo;
+				var resaltado = campo.Resaltado;
+				var valorCalculado = CalcularCampoLegacy(expresion, valoresProducto);
+				var valorFormateado = FormatoLegacy(valorCalculado, formatoId);
+
+				string campoColor = "F5F5F5";
+				string campoStyle = "font-weight-normal";
+				switch (resaltado?.ToString())
+				{
+					case "1":
+						campoColor = "7FFFD4";
+						break;
+					case "2":
+						campoColor = "ADFF2F";
+						campoStyle = "font-weight-bold";
+						break;
+				}
+
+				resultado[aliasCampo] = new ProductDataResponse
+				{
+					Valor = valorFormateado,
+					FontWeight = campoStyle,
+					Color = campoColor
+				};
+			}
+
+			return resultado;
+		}
+
+		private static string? ConvertirValorJsonLegacy(JsonElement valor)
+		{
+			return valor.ValueKind switch
+			{
+				JsonValueKind.Null or JsonValueKind.Undefined => null,
+				JsonValueKind.String => valor.GetString(),
+				JsonValueKind.Number when valor.TryGetInt64(out var entero) => entero.ToString(CultureInfo.CurrentCulture),
+				JsonValueKind.Number when valor.TryGetDecimal(out var decimalValor) => decimalValor.ToString(CultureInfo.CurrentCulture),
+				JsonValueKind.Number => valor.GetDouble().ToString(CultureInfo.CurrentCulture),
+				JsonValueKind.True => bool.TrueString,
+				JsonValueKind.False => bool.FalseString,
+				_ => valor.GetRawText()
+			};
+		}
+
+		private static object CalcularCampoLegacy(string expresion, IReadOnlyDictionary<string, string?> valoresProducto)
+		{
+			var segmentos = expresion.Split(new[] { '[', ']' }, StringSplitOptions.RemoveEmptyEntries);
+			string resultado = System.Text.RegularExpressions.Regex.Replace(
+				expresion,
+				@"\[([^\]]+)\]",
+				coincidencia => valoresProducto.TryGetValue(coincidencia.Groups[1].Value, out var valor) && valor != null
+					? valor.Trim()
+					: coincidencia.Value);
+
+			if (expresion.StartsWith('#'))
+				return EvaluarFechaLegacy(resultado.Replace("#", string.Empty, StringComparison.Ordinal));
+
+			if (segmentos.Length > 1 && (expresion.Contains('+') || expresion.Contains('-') ||
+				expresion.Contains('*') || expresion.Contains('/') || expresion.Contains('^')))
+				return EvaluarAritmeticaLegacy(resultado);
+
+			return resultado;
+		}
+
+		private static double EvaluarAritmeticaLegacy(string expresion)
+		{
+			if (System.Text.RegularExpressions.Regex.IsMatch(expresion, "[a-zA-Z]"))
+				return 0;
+
+			try
+			{
+				using var tabla = new DataTable();
+				tabla.Columns.Add(new DataColumn("Eval", typeof(double), expresion.Replace("%", "/100", StringComparison.Ordinal)));
+				tabla.Rows.Add(tabla.NewRow());
+				return double.TryParse(tabla.Rows[0]["Eval"].ToString(), out var valor) ? valor : 0;
+			}
+			catch
+			{
+				return 0;
+			}
+		}
+
+		private static object EvaluarFechaLegacy(string expresion)
+		{
+			if (System.Text.RegularExpressions.Regex.IsMatch(expresion, "[a-zA-Z]"))
+				return new DateTime(0);
+
+			var partes = expresion.Trim().Split(' ');
+			if (partes.Length != 3 || !TryParseFechaLegacy(partes[0], out var primeraFecha))
+				return string.Empty;
+
+			if (partes[1] == "+" && int.TryParse(partes[2], out var diasASumar))
+				return primeraFecha.AddDays(diasASumar);
+
+			if (partes[1] == "-")
+			{
+				if (TryParseFechaLegacy(partes[2], out var segundaFecha))
+					return (primeraFecha - segundaFecha).TotalDays;
+				if (int.TryParse(partes[2], out var diasARestar))
+					return primeraFecha.AddDays(-diasARestar);
+			}
+
+			return partes[0];
+		}
+
+		private static bool TryParseFechaLegacy(string texto, out DateTime fecha)
+		{
+			return DateTime.TryParse(texto, out fecha) || DateTime.TryParseExact(
+				texto,
+				new[] { "yyyyMMdd" },
+				null,
+				DateTimeStyles.None,
+				out fecha);
+		}
+
+		private static string FormatoLegacy(object? texto, object formato)
+		{
+			if (texto == null)
+				return string.Empty;
+
+			string resultado = Convert.ToString(texto, CultureInfo.CurrentCulture) ?? string.Empty;
+			switch (formato.ToString())
+			{
+				case "2":
+					resultado = float.TryParse(resultado, out var numero) ? numero.ToString("#,#") : resultado;
+					break;
+				case "3":
+					resultado = double.TryParse(resultado, out var moneda) ? moneda.ToString("$ #,#.00") : resultado;
+					break;
+				case "4":
+					resultado = resultado.Replace("12:00:00 a.m.", string.Empty, StringComparison.Ordinal);
+					if (TryParseFechaLegacy(resultado, out var fecha))
+						resultado = fecha.ToString("dd/MM/yyyy", CultureInfo.CurrentCulture);
+					break;
+				case "5":
+					resultado = float.TryParse(resultado, out var porcentaje)
+						? Math.Round(porcentaje * 100, 0).ToString(CultureInfo.CurrentCulture) + " %"
+						: resultado;
+					break;
+			}
+
+			return resultado;
+		}
+
+		/// <summary>
 		/// Genera un valor de ejemplo basado en el tipo de formato esperado.
 		/// </summary>
 		/// <param name="formatoId">El ID del formato (1:Texto, 2:Número, etc.).</param>
@@ -191,48 +366,52 @@ namespace Loki.Mark.Administracion.Gespa.CamposPantalla.Services
 
 
 		/// <summary>
-		/// Simula una consulta TABLESAMPLE sobre una tabla dinámica Producto_{idProducto}.
+		/// Obtiene una muestra TABLESAMPLE sobre la tabla dinámica Producto_{idProducto}.
 		/// </summary>
 		/// <param name="servidor">Servidor donde se encuentra la base de datos.</param>
 		/// <param name="idProducto">ID del producto (usado en el nombre de la tabla).</param>
-		/// <param name="porcentaje">Porcentaje de registros a seleccionar (ej. 70).</param>
-		/// <param name="maximo">Número máximo de registros a devolver.</param>
-		/// <returns>Lista de registros aleatorios de la tabla dinámica.</returns>
+		/// <param name="porcentaje">Porcentaje TABLESAMPLE, mayor que cero y menor o igual a 100 (Legacy: 70).</param>
+		/// <param name="maximo">Número máximo de filas; debe ser positivo o null.</param>
+		/// <returns>Filas obtenidas mediante TABLESAMPLE, limitadas por maximo.</returns>
 		public async Task<IEnumerable<dynamic>> GridProductoTableSample(
 			string servidor,
 			int idProducto,
 			double porcentaje = 70,
 			int? maximo = 5)
 		{
+			if (idProducto <= 0)
+				throw new ArgumentOutOfRangeException(nameof(idProducto), "El producto debe ser positivo.");
+			if (double.IsNaN(porcentaje) || double.IsInfinity(porcentaje) || porcentaje <= 0 || porcentaje > 100)
+				throw new ArgumentOutOfRangeException(nameof(porcentaje), "El porcentaje debe ser mayor que 0 y menor o igual a 100.");
+			if (maximo is <= 0)
+				throw new ArgumentOutOfRangeException(nameof(maximo), "El máximo de filas debe ser positivo o nulo.");
+
 			// Usamos el factory para obtener una conexión SQL directa
 			using var connection = _dbContFactory.GetSqlConnection(servidor, "Collection");
-
-			// 1. Contamos el total de registros de forma segura
-			var countSql = $"SELECT COUNT(*) FROM Y.Producto_{idProducto};";
-			var total = await connection.ExecuteScalarAsync<int>(countSql);
-
-			if (total == 0)
+			// Legacy aplica TABLESAMPLE sobre páginas y limita la salida con TOP;
+			// no cuenta toda la tabla ni ordena sus registros con NEWID(). SQL Server
+			// no admite parametrizar el porcentaje de TABLESAMPLE, por eso se valida
+			// como número finito y se formatea con cultura invariante antes de incluirlo.
+			var porcentajeSql = porcentaje.ToString("0.################", CultureInfo.InvariantCulture);
+			var topSql = maximo.HasValue ? "TOP (@takeAmount) " : string.Empty;
+			var querySql = $"SELECT {topSql}* FROM Y.Producto_{idProducto} TABLESAMPLE ({porcentajeSql} PERCENT);";
+			var parametros = maximo.HasValue ? new { takeAmount = maximo.Value } : null;
+			var filas = await connection.QueryAsync<dynamic>(querySql, parametros);
+			var resultados = new List<dynamic>();
+			foreach (var fila in filas)
 			{
-				return new List<dynamic>();
+				if (fila is IDictionary<string, object> columnas)
+				{
+					var columnasVisibles = columnas
+						.Where(columna => !columna.Key.Equals("idCuenta", StringComparison.OrdinalIgnoreCase))
+						.ToDictionary(columna => columna.Key, columna => columna.Value, StringComparer.Ordinal);
+					resultados.Add(columnasVisibles);
+				}
+				else
+				{
+					resultados.Add(fila);
+				}
 			}
-
-			// 2. Calculamos la cantidad de filas a obtener
-			var cantidad = (int)Math.Ceiling(total * (porcentaje / 100.0));
-			if (maximo.HasValue && cantidad > maximo)
-			{
-				cantidad = maximo.Value;
-			}
-
-			// 3. Construimos la consulta SQL final de forma dinámica pero segura
-			// OJO: El 'idProducto' es un 'int', por lo que inyectarlo aquí es seguro.
-			// El 'cantidad' lo pasamos como parámetro para máxima seguridad.
-			// La consulta de orden aleatorio varía según el motor de BD. Para SQL Server es NEWID().
-			var querySql = $"SELECT TOP (@takeAmount) * FROM Y.Producto_{idProducto} ORDER BY NEWID();";
-
-			// 4. Ejecutamos la consulta con Dapper
-			// Dapper devuelve una lista de objetos dinámicos (ExpandoObject)
-			// donde cada propiedad coincide EXACTAMENTE con el nombre de la columna en la BD.
-			var resultados = await connection.QueryAsync<dynamic>(querySql, new { takeAmount = cantidad });
 
 			return resultados;
 		}

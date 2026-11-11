@@ -24,5 +24,38 @@ namespace Loki.Mark.Reportes.Productividad.DAOs
 				commandType: CommandType.StoredProcedure
 			);
 		}
+
+		public async Task<bool> ProductoPerteneceACarteraAsync(string servidor, int idCartera, int idProducto)
+		{
+			const string sql = @"
+				SELECT CASE WHEN EXISTS (
+					SELECT 1
+					FROM dbCollection..vw_CarterasProductos
+					WHERE idCartera = @IdCartera AND idProducto = @IdProducto
+				) THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END;";
+
+			using var connection = _dbContextFactory.GetSqlConnection(servidor, "Collection");
+			return await connection.ExecuteScalarAsync<bool>(sql, new { IdCartera = idCartera, IdProducto = idProducto });
+		}
+
+		public async Task<bool> EjecutivoTieneAlcanceAsync(string servidor, int idEjecutivo, int idCartera, int? idProducto)
+		{
+			const string sql = @"
+				SELECT CASE WHEN EXISTS (
+					SELECT 1
+					FROM dbCollection..Ejecutivos
+					WHERE idEjecutivo = @IdEjecutivo
+					  AND (idCartera IS NULL OR idCartera = @IdCartera)
+					  AND (idProducto IS NULL OR (@IdProducto IS NOT NULL AND idProducto = @IdProducto))
+				) THEN CAST(1 AS bit) ELSE CAST(0 AS bit) END;";
+
+			using var connection = _dbContextFactory.GetSqlConnection(servidor, "Collection");
+			return await connection.ExecuteScalarAsync<bool>(sql, new
+			{
+				IdEjecutivo = idEjecutivo,
+				IdCartera = idCartera,
+				IdProducto = idProducto
+			});
+		}
 	}
 }

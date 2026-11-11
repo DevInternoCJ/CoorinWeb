@@ -15,6 +15,6 @@ namespace Loki.Mark.Reportes.Cliente.DAOs
 		/// <summary>
 		/// Ejecuta dinámicamente un reporte (SP o Función) y devuelve sus resultados.
 		/// </summary>
-		Task<Dictionary<string, IEnumerable<dynamic>>> GenerarReporteAsync(string servidor, dynamic definicion, GenerarReporteRequestDto parametros);
+		Task<Dictionary<string, IEnumerable<dynamic>>> GenerarReporteAsync(string servidor, int idEjecutivo, dynamic definicion, GenerarReporteRequestDto parametros);
 	}
 }

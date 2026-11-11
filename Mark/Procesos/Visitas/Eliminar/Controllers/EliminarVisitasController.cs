@@ -1,4 +1,5 @@
 ﻿using Loki.DTOs.Procesos.Visitas;
+using Loki.Mark.Consulta.Informacion.Authorization;
 using Loki.Mark.Procesos.Visitas.Eliminar.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -10,6 +11,7 @@ namespace Loki.Mark.Procesos.Visitas.Eliminar.Controllers
     /// Controlador para la eliminación masiva de visitas mediante carga de archivo.
     /// </summary>
     [Authorize]
+    [TypeFilter(typeof(MinimumExecutiveHierarchyFilter), Arguments = new object[] { 2 })]
     [ApiController]
     [Route("api/procesos/visitas/eliminar")]
     [SwaggerTag("Procesos - Eliminar Visitas")]
@@ -55,6 +57,12 @@ namespace Loki.Mark.Procesos.Visitas.Eliminar.Controllers
             string? servidorClaim = User.FindFirst("Servidor")?.Value;
             if (string.IsNullOrWhiteSpace(servidorClaim)) return Unauthorized(new { error = "Claim 'Servidor' no encontrado." });
 
+            if (!int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivo) || idEjecutivo <= 0)
+                return Unauthorized(new { error = "Claim 'idEjecutivo' no encontrado o inválido." });
+
+            if (request.IdCartera <= 0)
+                return BadRequest(new { error = "IdCartera debe ser un entero positivo." });
+
             if (request.ArchivoExcel == null || request.ArchivoExcel.Length == 0)
                 return BadRequest(new { error = "Archivo no proporcionado." });
 
@@ -66,6 +74,10 @@ namespace Loki.Mark.Procesos.Visitas.Eliminar.Controllers
             catch (ArgumentException ex)
             {
                 return BadRequest(new { error = ex.Message });
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Unauthorized(new { error = "No se pudo identificar al ejecutivo autenticado." });
             }
             catch (Exception ex)
             {

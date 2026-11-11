@@ -16,7 +16,7 @@ namespace Loki.Mark.Consulta.Cuenta.Interfaces
         List<CatalogosService.VersionamientoDto> Versiones { get; }
 
         Task CargarCatalogosAsync(string servidor);
-        Task<List<string>> ColumnasProductoAsync(string servidor, int idProducto);
+        Task<List<string>> ColumnasProductoAsync(string servidor, int idProducto, int? idCartera = null);
         Task<List<CatalogosService.UsuarioRHDto>> CargarUsuariosRHAsync(string servidor, string tipoBase, string usuarioRH);
         Task<bool> CargarVersionamientoAsync(string servidor, string tipoBase);
     

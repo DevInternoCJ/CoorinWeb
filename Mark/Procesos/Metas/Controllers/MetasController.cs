@@ -35,11 +35,13 @@ namespace Loki.Mark.Procesos.Metas.Controllers
         public async Task<IActionResult> Bloqueo(string usuario)
         {
             string? servidorClaim = User.FindFirst("Servidor")?.Value;
-            if (string.IsNullOrWhiteSpace(servidorClaim))
-                return BadRequest(new { error = "No se encontró el claim 'Servidor' en el token." });           
+            string? usuarioClaim = User.FindFirst("Usuario")?.Value;
+            if (string.IsNullOrWhiteSpace(servidorClaim) || string.IsNullOrWhiteSpace(usuarioClaim))
+                return Unauthorized(new { error = "No se encontraron los claims 'Servidor' y 'Usuario' en el token." });
             try
             {
-                var bloqueoData = await _metasDao.Bloqueo(usuario, servidorClaim);
+                // Se mantiene el query param requerido por compatibilidad; el usuario efectivo viene del JWT.
+                var bloqueoData = await _metasDao.Bloqueo(usuarioClaim, servidorClaim);
 
                 if (bloqueoData.MinDate == DateTime.MinValue)
                 {
@@ -63,8 +65,9 @@ namespace Loki.Mark.Procesos.Metas.Controllers
         public async Task<IActionResult> CargarMetas([FromForm] CargarMetasRequest request)
         {
             string? servidorClaim = User.FindFirst("Servidor")?.Value;
-            if (string.IsNullOrWhiteSpace(servidorClaim))
-                return BadRequest(new { error = "No se encontró el claim 'Servidor' en el token." });
+            if (string.IsNullOrWhiteSpace(servidorClaim) ||
+                !int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivoClaim) || idEjecutivoClaim <= 0)
+                return Unauthorized(new { error = "El token no contiene los claims 'Servidor' e 'idEjecutivo' válidos." });
 
             if (request.Archivo == null || request.Archivo.Length == 0)
                 return BadRequest("Debe subir un archivo válido.");
@@ -85,7 +88,7 @@ namespace Loki.Mark.Procesos.Metas.Controllers
                     FechaMeta = request.FechaMeta,
                     DatosMetas = listaMetas
                 },
-                request.IdEjecutivo,
+                idEjecutivoClaim,
                 servidorClaim
             );
 

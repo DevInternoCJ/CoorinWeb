@@ -32,7 +32,7 @@ namespace Loki.Mark.Procesos.Visitas.Eliminar.DAOs
 
                 foreach (DataColumn col in estructura.Columns)
                 {
-                    string colName = col.ColumnName;
+                    string colName = col.ColumnName.Replace("]", "]]", StringComparison.Ordinal);
                     string sqlType = "VARCHAR(8000)";
 
                     if (colName == "FechaVisita" || colName == "HoraVisita")
@@ -62,7 +62,7 @@ namespace Loki.Mark.Procesos.Visitas.Eliminar.DAOs
             }
         }
 
-        public async Task EjecutarEliminacionAsync(string servidor, int idCartera, int idEjecutivo)
+        public async Task<(bool TieneMensaje, string? Mensaje)> EjecutarEliminacionAsync(string servidor, int idCartera, int idEjecutivo)
         {
             // SP que realiza el borrado cruzando la tabla temporal con la real
             string sp = "dbComplemento.dbo.[1.6.EliminaVisitas]";
@@ -70,11 +70,21 @@ namespace Loki.Mark.Procesos.Visitas.Eliminar.DAOs
 
             using (var connection = _dbContextFactory.GetSqlConnection(servidor, "Collection"))
             {
-                await connection.ExecuteAsync(sp, new
+                var resultado = await connection.QueryFirstOrDefaultAsync(sp, new
                 {
                     idCartera,
                     idEjecutivo
                 }, commandType: CommandType.StoredProcedure, commandTimeout: 600);
+
+                if (resultado is IDictionary<string, object> columnas)
+                {
+                    var columnaMensaje = columnas.Keys.FirstOrDefault(nombre =>
+                        string.Equals(nombre, "Mensaje", StringComparison.OrdinalIgnoreCase));
+                    if (columnaMensaje != null)
+                        return (true, Convert.ToString(columnas[columnaMensaje]));
+                }
+
+                return (false, null);
             }
         }
     }

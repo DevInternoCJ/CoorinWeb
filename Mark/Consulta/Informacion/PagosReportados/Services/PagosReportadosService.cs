@@ -45,6 +45,7 @@ namespace Loki.Mark.Consulta.Informacion.PagosReportados.Services
                 FROM dbo.PagosReportados P
                 INNER JOIN dbo.Carteras C ON C.idCartera = P.idCartera
                 INNER JOIN dbo.Ejecutivos E ON E.idEjecutivo = P.idEjecutivo
+                INNER JOIN dbo.ValoresCatálogo V ON V.idValor = P.idEtapa
                 WHERE P.idCartera = @IdCartera AND P.FechaPago BETWEEN @Desde AND @Hasta";
 
 			string columnasDinamicas = subQueryResult.Columns.Cast<string>().Aggregate("", (c, n) => c + $", CC.[{n}]");

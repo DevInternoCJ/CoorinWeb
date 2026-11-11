@@ -7,6 +7,7 @@ using Loki.Mark.Procesos.Procesos.Interfaces;
 using System.Collections;
 using System.Data;
 using static CoorinWeb.Loki.Global.AccionamientosQueryHelper;
+using Loki.Global.DAOs;
 
 namespace Loki.Mark.Procesos.Procesos.DAOs
 {
@@ -14,11 +15,14 @@ namespace Loki.Mark.Procesos.Procesos.DAOs
     {
         private readonly IDbContextFactory _dbContFactory;
         private readonly AccionamientosQueryHelper _accionamientosQueryHelper;
+        private readonly IConsultaConfigDAO _consultaConfigDAO;
 
-        public SupervisorDao(IDbContextFactory dbContFactory, AccionamientosQueryHelper accionamientosQueryHelper)
+        public SupervisorDao(IDbContextFactory dbContFactory, AccionamientosQueryHelper accionamientosQueryHelper,
+            IConsultaConfigDAO consultaConfigDAO)
         {
             _dbContFactory = dbContFactory;
             _accionamientosQueryHelper = accionamientosQueryHelper;
+            _consultaConfigDAO = consultaConfigDAO;
         }
 
         /// <summary>
@@ -26,18 +30,19 @@ namespace Loki.Mark.Procesos.Procesos.DAOs
         /// </summary>
         public async Task<(bool Success, string Message)> InsertarCuentas(InsertarCuentasRequest request, string servidor)
         {
-            var consultaRow = AccionamientosQueryHelper.ConsultaGenerador.ObtenerConsulta(request.idConsulta);
-            if (consultaRow == null)
+            var configVisible = await _consultaConfigDAO.GetConsultaConfigAsync(servidor, request.idConsulta, request.idCartera);
+            if (configVisible == null)
+                return (false, $"La consulta {request.idConsulta} no está disponible para la cartera {request.idCartera}.");
+
+            System.Data.DataRow? consultaRow;
+            try
             {
-                try
-                {
-                    await AccionamientosQueryHelper.ConsultaGenerador.CargarDesdeBDAsync(_dbContFactory, servidor);
-                    consultaRow = AccionamientosQueryHelper.ConsultaGenerador.ObtenerConsulta(request.idConsulta);
-                }
-                catch (Exception ex)
-                {
-                    return (false, $"Error crítico al cargar configuraciones: {ex.Message}");
-                }
+                await AccionamientosQueryHelper.ConsultaGenerador.CargarDesdeBDAsync(_dbContFactory, servidor);
+                consultaRow = AccionamientosQueryHelper.ConsultaGenerador.ObtenerConsulta(request.idConsulta);
+            }
+            catch (Exception ex)
+            {
+                return (false, $"Error crítico al cargar configuraciones: {ex.Message}");
             }
 
             if (consultaRow == null) return (false, $"El idConsulta {request.idConsulta} no existe.");

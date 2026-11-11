@@ -16,6 +16,12 @@ namespace Loki.Mark.Procesos.Accionamientos.Carteo.DAOs
             _dbContextFactory = dbContextFactory;
         }
 
+        public async Task<IEnumerable<dynamic>> ConsultarCarteosAsync(string servidor, string sql, object parametros)
+        {
+            using var connection = _dbContextFactory.GetSqlConnection(servidor, "Collection");
+            return await connection.QueryAsync<dynamic>(sql, parametros, commandTimeout: 3600);
+        }
+
         public async Task<CarteoBusquedaDto?> BuscarCuentaAsync(string servidor, int idCartera, string cuentaOrExpediente, bool esExpediente)
         {
             string sql;
@@ -56,6 +62,19 @@ namespace Loki.Mark.Procesos.Accionamientos.Carteo.DAOs
             return await connection.QueryAsync<DomicilioCarteoDto>(sql, new { idCuenta, idCartera });
         }
 
+        public async Task<bool> ExisteCausaDevolucionAsync(string servidor, int idRechazo)
+        {
+            const string sql = @"
+                SELECT CAST(CASE WHEN EXISTS (
+                    SELECT 1
+                    FROM dbo.[ValoresCatálogo]
+                    WHERE [idCatálogo] = @IdCatalogo AND idValor = @IdRechazo
+                ) THEN 1 ELSE 0 END AS bit);";
+
+            using var connection = _dbContextFactory.GetSqlConnection(servidor, "Collection");
+            return await connection.QuerySingleAsync<bool>(sql, new { IdCatalogo = 30, IdRechazo = idRechazo });
+        }
+
         public async Task<bool> InsertarCarteoManualAsync(string servidor, GuardarCarteoManualRequestDto request, int idEjecutivo)
         {
             string spName = "dbCollection.dbo.InsertaCarteoDevuelto";
@@ -71,11 +90,10 @@ namespace Loki.Mark.Procesos.Accionamientos.Carteo.DAOs
             p.Add("@CódigoPostal", request.CodigoPostal);
             p.Add("@idRechazo", request.IdRechazo);
 
-            // Execute devuelve el número de filas afectadas. Si es > 0, fue exitoso.
-            int rows = await connection.ExecuteAsync(spName, p, commandType: CommandType.StoredProcedure);
-            return rows > 0; // Ojo: A veces los SPs tienen SET NOCOUNT ON, en cuyo caso esto podría retornar -1.
-                             // Si el SP original hace un SELECT al final o return, habría que ajustar.
-                             // Basado en el código original: DataBaseConn.Execute devuelve bool.
+            // Legacy DataBaseConn.Execute reporta si la ejecución terminó sin excepción;
+            // no condiciona el éxito al contador de filas (que puede ser -1 con SET NOCOUNT ON).
+            await connection.ExecuteAsync(spName, p, commandType: CommandType.StoredProcedure);
+            return true;
         }
 
         // --- Métodos de Carga Masiva ---

@@ -1,6 +1,7 @@
 ﻿// En: /Mark/Captura/Visitas/Controllers/CapturaVisitasController.cs
 using Loki.DTOs.Captura.VisitasDTOs;
 using Loki.Mark.Captura.Visitas.Services;
+using Loki.Mark.Consulta.Informacion.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Swashbuckle.AspNetCore.Annotations;
@@ -8,6 +9,7 @@ using Swashbuckle.AspNetCore.Annotations;
 namespace Loki.Mark.Captura.Visitas.Controllers
 {
     [Authorize]
+    [TypeFilter(typeof(MinimumExecutiveHierarchyFilter), Arguments = new object[] { 2 })]
     [ApiController]
     [Route("api/procesos/visitas/captura")]
     [SwaggerTag("Captura de Visitas")]
@@ -63,6 +65,12 @@ namespace Loki.Mark.Captura.Visitas.Controllers
             string? servidorClaim = User.FindFirst("Servidor")?.Value;
             if (string.IsNullOrWhiteSpace(servidorClaim))
                 return Unauthorized(new { error = "Claim 'Servidor' no encontrado." });
+
+            if (!int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivoClaim) || idEjecutivoClaim <= 0)
+                return Unauthorized(new { error = "Claim 'idEjecutivo' no encontrado o inválido." });
+
+            // El campo permanece en el body por compatibilidad; la identidad de captura viene del JWT.
+            request.IdEjecutivo = idEjecutivoClaim;
 
             var (exitoso, mensaje) = await _service.GuardarVisitaAsync(servidorClaim, request);
 

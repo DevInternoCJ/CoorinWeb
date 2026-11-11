@@ -32,8 +32,11 @@ namespace Loki.Mark.Procesos.Visitas.Carga.Services
 
         public async Task<CargaVisitasResponseDto> ProcesarCargaAsync(string servidor, CargaVisitasRequestDto request, ClaimsPrincipal user)
         {
+            if (request.IdCartera <= 0)
+                throw new ArgumentException("IdCartera debe ser un entero positivo.", nameof(request));
+
             var idEjecutivoClaim = user.FindFirst("idEjecutivo")?.Value;
-            if (!int.TryParse(idEjecutivoClaim, out int idEjecutivo))
+            if (!int.TryParse(idEjecutivoClaim, out int idEjecutivo) || idEjecutivo <= 0)
                 throw new UnauthorizedAccessException("No se pudo identificar al ejecutivo.");
 
             // 1. Leer Excel
@@ -83,6 +86,22 @@ namespace Loki.Mark.Procesos.Visitas.Carga.Services
             var errores = await _dao.ObtenerErroresAsync(servidor, request.IdCartera, idEjecutivo);
             var listaErrores = errores.ToList();
 
+            // frmCargaVisitas trata una columna "Mensaje" como fallo global
+            // del procedimiento y detiene el flujo; no es una fila rechazada
+            // más del archivo. Evita responder éxito si el SP reportó error.
+            if (listaErrores.FirstOrDefault() is IDictionary<string, object> primeraFila)
+            {
+                var columnaMensaje = primeraFila.Keys.FirstOrDefault(nombre =>
+                    string.Equals(nombre, "Mensaje", StringComparison.OrdinalIgnoreCase));
+                if (columnaMensaje != null)
+                {
+                    var mensaje = Convert.ToString(primeraFila[columnaMensaje]);
+                    throw new ArgumentException(string.IsNullOrWhiteSpace(mensaje)
+                        ? "El procedimiento reportó un error al cargar visitas."
+                        : mensaje);
+                }
+            }
+
             int insertados = datosExcel.Rows.Count - listaErrores.Count;
 
             return new CargaVisitasResponseDto
@@ -96,22 +115,35 @@ namespace Loki.Mark.Procesos.Visitas.Carga.Services
 
         private void ValidarFormatosFecha(DataTable dt)
         {
-            string[] colFechas = { "FechaVisita", "HoraVisita", "FechaPagoNegociación", "FechaPagoNegociacion" };
+            // frmCargaVisitas.validaFechas valida FechaVisita y HoraVisita
+            // en todas las filas (también rechaza celdas vacías). La fecha de
+            // pago de negociación, en cambio, solo se valida cuando trae valor.
+            string[] colFechasRequeridas = { "FechaVisita", "HoraVisita" };
+            string[] colFechasOpcionales = { "FechaPagoNegociación", "FechaPagoNegociacion" };
 
             foreach (DataRow row in dt.Rows)
             {
-                foreach (string col in colFechas)
+                foreach (string col in colFechasRequeridas)
                 {
-                    if (dt.Columns.Contains(col))
+                    if (!dt.Columns.Contains(col))
+                        continue;
+
+                    string valor = row[col]?.ToString()?.Trim();
+                    if (string.IsNullOrEmpty(valor) || !DateTime.TryParse(valor, out _))
                     {
-                        string valor = row[col]?.ToString()?.Trim();
-                        if (!string.IsNullOrEmpty(valor))
-                        {
-                            if (!DateTime.TryParse(valor, out _))
-                            {
-                                throw new ArgumentException($"Error de formato de fecha en la columna '{col}' para la cuenta '{row["Cuenta"]}'. Valor: '{valor}'");
-                            }
-                        }
+                        throw new ArgumentException($"Error de formato de fecha en la columna '{col}' para la cuenta '{row["Cuenta"]}'. Valor: '{valor}'");
+                    }
+                }
+
+                foreach (string col in colFechasOpcionales)
+                {
+                    if (!dt.Columns.Contains(col))
+                        continue;
+
+                    string valor = row[col]?.ToString()?.Trim();
+                    if (!string.IsNullOrEmpty(valor) && !DateTime.TryParse(valor, out _))
+                    {
+                        throw new ArgumentException($"Error de formato de fecha en la columna '{col}' para la cuenta '{row["Cuenta"]}'. Valor: '{valor}'");
                     }
                 }
             }

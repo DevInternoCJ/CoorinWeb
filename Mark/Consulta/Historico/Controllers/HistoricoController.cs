@@ -49,24 +49,6 @@ namespace Loki.Mark.Consulta.Historico.Controllers
                 if (request == null)
                     return BadRequest(new { error = "La solicitud no puede ser nula" });
 
-                if (!request.IncluirCuenta && !request.IncluirNegociaciones && !request.IncluirGestiones &&
-                    !request.IncluirVisitas && !request.IncluirAccionamientos && !request.IncluirPagos)
-                {
-                    return BadRequest(new { error = "Debe seleccionar al menos un concepto a consultar" });
-                }
-
-                if (request.UsarPeriodo)
-                {
-                    if (!request.FechaDesde.HasValue || !request.FechaHasta.HasValue)
-                        return BadRequest(new { error = "Debe especificar fechas cuando usa periodo" });
-
-                    if (request.FechaDesde > request.FechaHasta)
-                        return BadRequest(new { error = "La fecha desde no puede ser mayor que la fecha hasta" });
-
-                    if (request.FechaHasta > DateTime.Now)
-                        return BadRequest(new { error = "La fecha hasta no puede ser mayor a la fecha actual" });
-                }
-
                 string? servidorClaim = User.FindFirst("Servidor")?.Value;
                 if (string.IsNullOrWhiteSpace(servidorClaim))
                     return BadRequest(new { error = "No se encontró el claim 'Servidor' en el token." });

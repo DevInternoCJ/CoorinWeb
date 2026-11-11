@@ -60,6 +60,15 @@ namespace Loki.Mark.Captura.Visitas.Services
                 return (false, "No se pudo obtener el ID del ejecutivo.");
             }
 
+            // La pantalla Legacy aplica reglas adicionales al domicilio elegido
+            // en la cartera 7/productos 2 y 3. Se revalidan en servidor para
+            // evitar que una llamada directa omita las restricciones de la UI.
+            string? errorDomicilio = await ValidarDomicilioSeleccionadoAsync(servidor, request);
+            if (errorDomicilio != null)
+            {
+                return (false, errorDomicilio);
+            }
+
             // --- 2. Guardar Gestión Domiciliaria Principal ---
             _logger.LogInformation("Guardando gestión domiciliaria para cuenta {IdCuenta}...", request.IdCuenta);
 
@@ -105,15 +114,12 @@ namespace Loki.Mark.Captura.Visitas.Services
             // --- 4. Guardar Datos CFE (si aplica) ---
             if (request.IdCartera == 14 || request.IdCartera == 24)
             {
-                if (request.NumeroMedidor != null || request.Latitud != null || request.Longitud != null)
+                _logger.LogInformation("Guardando datos CFE para cuenta {IdCuenta}...", request.IdCuenta);
+                bool cfeGuardado = await _dao.GuardarDatosVisitaCFEAsync(servidor, request);
+                if (!cfeGuardado)
                 {
-                    _logger.LogInformation("Guardando datos CFE para cuenta {IdCuenta}...", request.IdCuenta);
-                    bool cfeGuardado = await _dao.GuardarDatosVisitaCFEAsync(servidor, request);
-                    if (!cfeGuardado)
-                    {
-                        _logger.LogWarning("Falló al guardar los datos CFE para la cuenta {IdCuenta}.", request.IdCuenta);
-                        // No lo consideramos un error fatal, solo una advertencia.
-                    }
+                    _logger.LogWarning("Falló al guardar los datos CFE para la cuenta {IdCuenta}.", request.IdCuenta);
+                    // No lo consideramos un error fatal, solo una advertencia.
                 }
             }
 
@@ -127,6 +133,35 @@ namespace Loki.Mark.Captura.Visitas.Services
             return (true, mensajeFinal);
         }
 
+        private async Task<string?> ValidarDomicilioSeleccionadoAsync(string servidor, CapturaVisitaRequestDto request)
+        {
+            var domicilios = await _dao.ObtenerDomiciliosAsync(servidor, request.IdCartera, request.IdCuenta);
+            var domicilio = domicilios.FirstOrDefault(d => d.IdDomicilio == request.IdDomicilio);
+            if (domicilio == null)
+                return "El domicilio seleccionado no pertenece a la cuenta.";
+
+            if (request.IdCartera != 7 || (domicilio.IdProducto != 2 && domicilio.IdProducto != 3))
+                return null;
+
+            if (domicilio.Ilocalizable.HasValue && domicilio.Ilocalizable.Value != 0)
+                return "El domicilio seleccionado cuenta con visita clasificada como 'Ilocalizable'.";
+
+            if (domicilio.UltimaCaptura?.Date == DateTime.Today)
+                return "Ya se cuenta con visita capturada el día de hoy para ese domicilio.";
+
+            if (domicilio.Localizable.HasValue && domicilio.Localizable.Value != 0 && request.IdHabitacion == 2805)
+                return "El mapeo seleccionado no está permitido para un domicilio localizable.";
+
+            if (domicilio.UltimaVisita?.Date is DateTime ultimaVisita &&
+                ultimaVisita >= DateTime.Today.AddDays(-30) &&
+                request.FechaVisita.Date < ultimaVisita.AddDays(1))
+            {
+                return $"La fecha de visita debe ser posterior a la última visita registrada ({ultimaVisita:dd/MM/yyyy}).";
+            }
+
+            return null;
+        }
+
         // --- Método de Validación Auxiliar ---
         private string? ValidarDatosVisita(CapturaVisitaRequestDto request)
         {
@@ -134,16 +169,27 @@ namespace Loki.Mark.Captura.Visitas.Services
             const int ID_CONTACTO_TITULAR = 1101;
             const int ID_CONTACTO_LE_CONOCE = 1102;
 
+            if (request.IdCartera <= 0) return "IdCartera debe ser un entero positivo.";
+            if (string.IsNullOrWhiteSpace(request.IdCuenta)) return "IdCuenta es obligatorio.";
+            if (request.IdDomicilio <= 0) return "Seleccione un domicilio válido.";
+            if (request.FechaVisita == default) return "FechaVisita es obligatoria.";
             if (request.FechaVisita.Date > DateTime.Today.Date) return "La fecha de la visita no debe ser mayor al día actual.";
+            if (request.FechaVisita.Date < DateTime.Today.AddDays(-30)) return "La fecha de la visita no puede ser anterior a los últimos 30 días.";
             if (request.IdHabitacion <= 0) return "Seleccione el mapeo de la visita.";
             if (request.IdContacto <= 0) return "Seleccione el contacto de la visita.";
-            if (string.IsNullOrWhiteSpace(request.UsuarioVisitador) || request.UsuarioVisitador.Length != 4) return "La clave de visitador debe ser de 4 caracteres.";
-            if (string.IsNullOrWhiteSpace(request.Comentario) || request.Comentario.Length < 5) return "Escriba una observación más extensa.";
-            if (request.HoraVisita.Hours < 7 || request.HoraVisita.Hours >= 22) return "La hora de la visita debe ser entre 7:00 y 21:59.";
+            if (string.IsNullOrWhiteSpace(request.UsuarioVisitador) || request.UsuarioVisitador.Trim().Length < 4) return "La clave de visitador debe contener al menos 4 caracteres.";
+            if (string.IsNullOrWhiteSpace(request.Comentario) || request.Comentario.Trim().Length < 5) return "Escriba una observación más extensa.";
+            if (request.HoraVisita < TimeSpan.FromHours(7) || request.HoraVisita >= TimeSpan.FromHours(22)) return "La hora de la visita debe ser entre 7:00 y 21:59.";
+
+            if (request.TelefonosCapturados != null && request.TelefonosCapturados.Any(
+                telefono => telefono == null || telefono.Length != 10 || telefono.Any(caracter => caracter < '0' || caracter > '9')))
+                return "Cada teléfono capturado debe contener exactamente 10 dígitos.";
 
             // Validación Condicional
             if (request.IdContacto == ID_CONTACTO_TITULAR && !request.IdSituacion.HasValue)
                 return "Seleccione la situación de la visita (requerido para 'Titular').";
+            if (request.IdContacto == ID_CONTACTO_TITULAR && request.IdSituacion.HasValue && !request.IdCausaNoPago.HasValue)
+                return "Seleccione la causa de no pago (requerido para 'Titular').";
             if (request.IdContacto == ID_CONTACTO_LE_CONOCE && !request.IdParentesco.HasValue)
                 return "Seleccione el parentesco (requerido para 'Le conoce').";
 

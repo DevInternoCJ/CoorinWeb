@@ -1,4 +1,5 @@
 ﻿using CoorinWeb.Loki.Global;
+using Loki.Global;
 using Loki.DTOs.CampaniasDTOs;
 using Loki.DTOs.EjecutivosDTO;
 
@@ -45,16 +46,16 @@ namespace Loki.Mark.Administracion.Metas.Controllers
 				return BadRequest(new { error = "La lista de IDs de ejecutivos no puede estar vacía." });
 			}
 
-			string? servidorClaim = User.FindFirst("Servidor")?.Value;
-
-			if (string.IsNullOrWhiteSpace(servidorClaim))
-			{
-				return BadRequest(new { error = "No se encontró el claim 'Servidor' en el token." });
-			}
+			var alcance = await ObtenerAlcanceEjecutivosAsync();
+			if (alcance.Error != null) return alcance.Error;
+			if (ejecutivoIdsPropios.Any(id => id <= 0))
+				return BadRequest(new { error = "Todos los IDs de ejecutivos deben ser positivos." });
+			if (ejecutivoIdsPropios.Any(id => !alcance.IdsPermitidos!.Contains(id)))
+				return Forbid();
 
 			try
 			{
-				var resultados = await _metasService.ObtenerMetasEjecutivos(servidorClaim, ejecutivoIdsPropios);
+				var resultados = await _metasService.ObtenerMetasEjecutivos(alcance.Servidor!, ejecutivoIdsPropios);
 
 				if (resultados == null || !resultados.Any())
 				{
@@ -94,13 +95,14 @@ namespace Loki.Mark.Administracion.Metas.Controllers
 				return BadRequest(new { errors = "Datos de entrada inválidos." });
 			}
 
-			string? servidorClaim = User.FindFirst("Servidor")?.Value;
-			if (string.IsNullOrWhiteSpace(servidorClaim))
-			{
-				return BadRequest(new { errors = "No se encontró el claim 'Servidor' en el token." });
-			}
+			var alcance = await ObtenerAlcanceEjecutivosAsync();
+			if (alcance.Error != null) return alcance.Error;
+			if (model.IdEjecutivo <= 0)
+				return BadRequest(new { errors = "IdEjecutivo debe ser positivo." });
+			if (!alcance.IdsPermitidos!.Contains(model.IdEjecutivo))
+				return Forbid();
 
-			var result = await _metasDao.EstableceMetaEjecutivo(model, servidorClaim);
+			var result = await _metasDao.EstableceMetaEjecutivo(model, alcance.Servidor!);
 
 			if (result.Result is NotFoundObjectResult notFoundResult)
 			{
@@ -123,6 +125,22 @@ namespace Loki.Mark.Administracion.Metas.Controllers
 			}
 
 			return StatusCode(500, new { errors = "Error al guardar la meta del ejecutivo." });
+		}
+
+		private async Task<(string? Servidor, HashSet<int>? IdsPermitidos, ActionResult? Error)> ObtenerAlcanceEjecutivosAsync()
+		{
+			string? servidor = User.FindFirst("Servidor")?.Value;
+			if (string.IsNullOrWhiteSpace(servidor) ||
+				!int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivoAutenticado) ||
+				idEjecutivoAutenticado <= 0)
+			{
+				return (null, null, Unauthorized(new { error = "El token no contiene los claims Servidor e idEjecutivo requeridos." }));
+			}
+
+			using var connection = _dbContFactory.GetSqlConnection(servidor, "Collection");
+			var idsPermitidos = await ClasesCoorinMethods.GetIdEjecutivosPropiosAsync(
+				connection, idEjecutivoAutenticado, soloDescendientes: false);
+			return (servidor, idsPermitidos.ToHashSet(), null);
 		}
 	}
 }

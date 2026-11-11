@@ -3,6 +3,7 @@ using CoorinWeb.Loki.Mark.Auth.DAOs;
 using Loki.DTOs.SesionesDTOs;
 using Loki.Global;
 using Loki.Mark.Administracion.Ejecutivos.Sesiones.Interfaces;
+using Dapper;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using System.Data;
@@ -23,6 +24,28 @@ namespace Loki.Mark.Administracion.Ejecutivos.Sesiones.Services
 			_dbContFactory = new CustomDbContextFactory(serviceProvider);
 			_daoBaseSesiones = new DaoBase();
 
+		}
+
+		/// <summary>
+		/// Calcula en cada solicitud el conjunto dinámico del ejecutivo autenticado
+		/// y sus dependientes, siguiendo el alcance de Ejecutivo.idEjecutivosPropios(false)
+		/// utilizado por frmSesiones en Legacy.
+		/// </summary>
+		public async Task<bool> PuedeGestionarEjecutivoAsync(string servidor, int idEjecutivoActor, int idEjecutivoObjetivo)
+		{
+			using var connection = _dbContFactory.GetSqlConnection(servidor, "Collection");
+			var idsPermitidos = await ClasesCoorinMethods.GetIdEjecutivosPropiosAsync(
+				connection, idEjecutivoActor, soloDescendientes: false);
+			return idsPermitidos.Contains(idEjecutivoObjetivo);
+		}
+
+		/// <summary>Resuelve el ID objetivo para aplicar al reset por usuario el mismo alcance de Legacy.</summary>
+		public async Task<int?> ObtenerIdEjecutivoPorUsuarioAsync(string servidor, string usuario)
+		{
+			using var connection = _dbContFactory.GetSqlConnection(servidor, "Collection");
+			return await connection.QueryFirstOrDefaultAsync<int?>(
+				"SELECT TOP (1) idEjecutivo FROM dbCollection..Ejecutivos WHERE Usuario = @usuario",
+				new { usuario });
 		}
 
 		/// <summary>

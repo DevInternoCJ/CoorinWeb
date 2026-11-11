@@ -6,19 +6,24 @@ using Microsoft.AspNetCore.Mvc;
 using Swashbuckle.AspNetCore.Annotations;
 using Loki.Mark.Administracion.Gespa.CamposPantalla.Interfaces;
 using Microsoft.AspNetCore.Authorization;
+using CoorinWeb.Loki.Global;
+using Loki.Global;
 
 namespace Loki.Mark.Administracion.Gespa.CamposPantalla.Controllers
 {
 	[Route("api/[controller]")]
     [Tags("Administración - CamposPantalla")]
     [ApiController]
+	[Authorize]
 	[SwaggerTag("Operaciones relacionadas con Campos Pantalla. Recuerda llenar antes los dropdowns llamando los endpoints de Cartera y Producto.")]
 	public class CamposPantallaController : ControllerBase
 	{
 		private readonly ICamposPantallaService _campService;
-		public CamposPantallaController(ICamposPantallaService service)
+		private readonly IDbContextFactory _dbContextFactory;
+		public CamposPantallaController(ICamposPantallaService service, IDbContextFactory dbContextFactory)
 		{
 			_campService = service;
+			_dbContextFactory = dbContextFactory;
 		}
 
 
@@ -37,6 +42,8 @@ namespace Loki.Mark.Administracion.Gespa.CamposPantalla.Controllers
 			{
 				return BadRequest(new { error = "No se encontró el claim 'Servidor' en el token." });
 			}
+			if (idProducto <= 0)
+				return BadRequest(new { error = "idProducto debe ser positivo." });
 
 			var existe = await _campService.ObtenerObjectIdProductoAsync(servidorClaim, idProducto);
 			return Ok(existe.HasValue);
@@ -65,7 +72,7 @@ namespace Loki.Mark.Administracion.Gespa.CamposPantalla.Controllers
 		[HttpGet("mostrar/{idProducto}")]
 		[SwaggerOperation(
 			Summary = "Muestra Campos Pantalla - Yoshi",
-			Description = "Muestra los campos traducidos con la información del producto escogido."
+			Description = "Compatibilidad con el GET anterior, que usa valores de ejemplo. Para calcular los campos con una fila real seleccionada del grid, usar POST mostrar/{idProducto} enviando DatosProducto."
 		)]
 		public async Task<IActionResult> GetProductData(int idProducto)
 		{
@@ -81,14 +88,59 @@ namespace Loki.Mark.Administracion.Gespa.CamposPantalla.Controllers
 			return Ok(datos);
 		}
 
+		[HttpPost("mostrar/{idProducto}")]
+		[SwaggerOperation(
+			Summary = "Previsualizar Campos Pantalla con fila seleccionada",
+			Description = "Evalúa los campos configurados con la fila elegida por el usuario desde grid-producto-sample. Requiere jerarquía >= 3 según el ejecutivo autenticado. El body debe incluir DatosProducto como objeto de columnas y valores de esa fila. No consulta ni guarda datos de producto enviados en el body."
+		)]
+		[ProducesResponseType(typeof(Dictionary<string, ProductDataResponse>), 200)]
+		[ProducesResponseType(400)]
+		[ProducesResponseType(403)]
+		public async Task<IActionResult> PrevisualizarProductData(
+			int idProducto,
+			[FromBody] CampoPantallaPreviewRequest request)
+		{
+			string? servidorClaim = User.FindFirst("Servidor")?.Value;
+			if (string.IsNullOrWhiteSpace(servidorClaim))
+				return Unauthorized(new { error = "No se encontró el claim 'Servidor' en el token." });
+			if (!int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivo) || idEjecutivo <= 0)
+				return Unauthorized(new { error = "El token no contiene un claim idEjecutivo válido." });
+			if (idProducto <= 0)
+				return BadRequest(new { error = "idProducto debe ser positivo." });
+			if (request?.DatosProducto == null || request.DatosProducto.Count == 0)
+				return BadRequest(new { error = "El body debe incluir DatosProducto con la fila seleccionada." });
+
+			int jerarquia;
+			try
+			{
+				using var connection = _dbContextFactory.GetSqlConnection(servidorClaim, "Collection");
+				jerarquia = await ClasesCoorinMethods.ObtenerJerarquiaEjecutivo(connection, idEjecutivo);
+			}
+			catch (Exception)
+			{
+				return StatusCode(StatusCodes.Status500InternalServerError,
+					new { error = "No fue posible validar la jerarquía del ejecutivo autenticado." });
+			}
+			if (jerarquia < 3)
+				return Forbid();
+
+			var datos = await _campService.MostrarCamposPantallaConDatos(
+				servidorClaim,
+				idProducto,
+				request.DatosProducto);
+			return Ok(datos);
+		}
+
 
 		[HttpGet("grid-producto-sample/{idProducto}/{porcentaje}/{maximo}")]
 		[SwaggerOperation(
 			Summary = "Grid de Producto - Yoshi",
-			Description = "Devuelve la info. para el grid del producto mediante una muestra aleatoria de registros de la tabla Producto_{idProducto} usando porcentaje y/o máximo."
+			Description = "Devuelve una muestra SQL Server TABLESAMPLE de Producto_{idProducto}, limitada por maximo. Requiere jerarquía >= 3 según el ejecutivo autenticado. porcentaje debe ser > 0 y <= 100; maximo debe ser positivo (segmento requerido en esta ruta). Replica la muestra del formulario Legacy."
 		)]
 		[ProducesResponseType(typeof(List<object>), 200)]
 		[ProducesResponseType(404)]
+		[ProducesResponseType(400)]
+		[ProducesResponseType(403)]
 		public async Task<IActionResult> GridProductoSample(int idProducto, double porcentaje = 70, int? maximo = 5)
 		{
 			string? servidorClaim = User.FindFirst("Servidor")?.Value;
@@ -98,6 +150,28 @@ namespace Loki.Mark.Administracion.Gespa.CamposPantalla.Controllers
 			{
 				return BadRequest(new { error = "No se encontró el claim 'Servidor' en el token." });
 			}
+			if (!int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivo) || idEjecutivo <= 0)
+				return Unauthorized(new { error = "El token no contiene un claim idEjecutivo válido." });
+			if (idProducto <= 0)
+				return BadRequest(new { error = "idProducto debe ser positivo." });
+			if (double.IsNaN(porcentaje) || double.IsInfinity(porcentaje) || porcentaje <= 0 || porcentaje > 100)
+				return BadRequest(new { error = "porcentaje debe ser finito, mayor que 0 y menor o igual a 100." });
+			if (maximo is <= 0)
+				return BadRequest(new { error = "maximo debe ser positivo o nulo." });
+
+			int jerarquia;
+			try
+			{
+				using var connection = _dbContextFactory.GetSqlConnection(servidorClaim, "Collection");
+				jerarquia = await ClasesCoorinMethods.ObtenerJerarquiaEjecutivo(connection, idEjecutivo);
+			}
+			catch (Exception)
+			{
+				return StatusCode(StatusCodes.Status500InternalServerError,
+					new { error = "No fue posible validar la jerarquía del ejecutivo autenticado." });
+			}
+			if (jerarquia < 3)
+				return Forbid();
 
 			var existe = await _campService.ObtenerObjectIdProductoAsync(servidorClaim, idProducto);
 			if (!existe.HasValue)
@@ -119,14 +193,15 @@ namespace Loki.Mark.Administracion.Gespa.CamposPantalla.Controllers
 		)]
 		[ProducesResponseType(typeof(bool), 200)]
 		[ProducesResponseType(400)]
+		[ProducesResponseType(403)]
 		public async Task<IActionResult> GuardarCamposPantalla([FromBody] CampoPantallaRequest request)
 		{
 			string? servidorClaim = User.FindFirst("Servidor")?.Value;
-			//string? servidorClaim = "Albaz";
-
-			if (string.IsNullOrWhiteSpace(servidorClaim))
+			if (string.IsNullOrWhiteSpace(servidorClaim) ||
+				!int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivo) ||
+				idEjecutivo <= 0)
 			{
-				return BadRequest(new { error = "No se encontró el claim 'Servidor' en el token." });
+				return Unauthorized(new { error = "El token no contiene los claims Servidor e idEjecutivo requeridos." });
 			}
 
 			if (request == null || request.Campos == null || request.Campos.Count == 0)
@@ -134,10 +209,20 @@ namespace Loki.Mark.Administracion.Gespa.CamposPantalla.Controllers
 				return BadRequest("No se recibieron campos para guardar.");
 			}
 
-			if (request.Jerarquia < 2)
+			int jerarquia;
+			try
 			{
-				return BadRequest(new { Mensaje = "Permisos insuficientes" });
+				using var connection = _dbContextFactory.GetSqlConnection(servidorClaim, "Collection");
+				jerarquia = await ClasesCoorinMethods.ObtenerJerarquiaEjecutivo(connection, idEjecutivo);
 			}
+			catch (Exception)
+			{
+				return StatusCode(StatusCodes.Status500InternalServerError,
+					new { error = "No fue posible validar la jerarquía del ejecutivo autenticado." });
+			}
+
+			if (jerarquia < 3)
+				return StatusCode(StatusCodes.Status403Forbidden, new { Mensaje = "Permisos insuficientes" });
 
 			foreach (var (item, index) in request.Campos.Select((val, i) => (val, i + 1)))
 			{
@@ -148,6 +233,8 @@ namespace Loki.Mark.Administracion.Gespa.CamposPantalla.Controllers
 					return BadRequest($"El campo {index} debe tener un campo asociado.");
 			}
 
+			// La autoría de los registros sigue al usuario autenticado, nunca al ID del body.
+			request.IdEjecutivo = idEjecutivo;
 			var resultado = await _campService.InsertaActualizaCamposPantalla(servidorClaim, request);
 			return Ok(resultado);
 		}

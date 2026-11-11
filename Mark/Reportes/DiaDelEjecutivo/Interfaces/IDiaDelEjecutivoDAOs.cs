@@ -3,7 +3,8 @@ namespace Loki.Mark.Reportes.DiaDelEjecutivo.Interfaces
 {
     public interface IDiaDelEjecutivoDAOs
     {
-        Task<dynamic?> ValidateDiaDelEjecutivo(DiaDelEjecutivoDTOs request);
+        Task<IEnumerable<DiaDelEjecutivoResultado>> ValidateDiaDelEjecutivo(
+            DiaDelEjecutivoDTOs request, int idEjecutivoAutenticado);
 
 
 

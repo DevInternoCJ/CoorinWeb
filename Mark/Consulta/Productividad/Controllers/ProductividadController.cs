@@ -43,17 +43,14 @@ namespace Loki.Mark.Consulta.Productividad.Controllers
                 return BadRequest(new { error = "El IdEjecutivoPrincipal es requerido y debe ser positivo." });
             }
 
-            if (request.IdsEjecutivos == null || request.IdsEjecutivos.Count == 0)
-            {
-                return BadRequest(new { error = "Se requiere al menos un ID de ejecutivo" });
-            }
-
             int idEjecutivoPrincipal = request.IdEjecutivoPrincipal.Value;
 
             string? servidorClaim = User.FindFirst("Servidor")?.Value;
-            if (string.IsNullOrWhiteSpace(servidorClaim))
+            if (string.IsNullOrWhiteSpace(servidorClaim) ||
+                !int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivoAutenticado) ||
+                idEjecutivoAutenticado <= 0)
             {
-                return BadRequest(new { error = "No se encontró el claim 'Servidor' en el token." });
+                return Unauthorized(new { error = "El token no contiene los claims Servidor e idEjecutivo requeridos." });
             }
 
             try
@@ -62,12 +59,14 @@ namespace Loki.Mark.Consulta.Productividad.Controllers
                 var productividad = await _productividadService.ObtieneProductividad(
                     request.Indicador,
                     idEjecutivoPrincipal,
+                    request.IdsEjecutivos,
                     servidorClaim,
+                    idEjecutivoAutenticado,
                     request.EsModoHora
                 );
 
                 // Consolida el resultado (ya formateado si es Sesiones)
-                var resultadosList = (productividad as System.Collections.IEnumerable)?.Cast<object>().ToList() ?? new List<object>();
+                var resultadosList = (productividad.Datos as System.Collections.IEnumerable)?.Cast<object>().ToList() ?? new List<object>();
 
                 // --- 3. Construcción de la Respuesta ---
                 var response = new ProductividadResponse
@@ -75,7 +74,9 @@ namespace Loki.Mark.Consulta.Productividad.Controllers
                     Datos = resultadosList,
                     Modo = request.EsModoHora ? "Hora" : "Dia",
                     Indicador = request.Indicador,
-                    TotalRegistros = resultadosList.Count
+                    // Replica el contador "Ejecutivos" Legacy: un nodo hoja
+                    // cuenta como 1 aunque se complete a 17 renglones por hora.
+                    TotalRegistros = productividad.TotalRegistros
                 };
 
                 return Ok(response);
@@ -83,6 +84,10 @@ namespace Loki.Mark.Consulta.Productividad.Controllers
             catch (ArgumentException ex)
             {
                 return BadRequest(new { error = ex.Message });
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return StatusCode(403, new { error = ex.Message });
             }
             catch (Exception ex)
             {

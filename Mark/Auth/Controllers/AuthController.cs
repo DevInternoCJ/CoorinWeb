@@ -9,6 +9,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 using Swashbuckle.AspNetCore.Annotations;
 using System.IdentityModel.Tokens.Jwt;
+using System.Globalization;
 using System.Security.Claims;
 using System.Text;
 
@@ -85,8 +86,15 @@ namespace Loki.Mark.Auth.Controllers
 			// Si se obtuvo un idEjecutivo válido, se considera un inicio de sesión exitoso
 			if (loginResult.idEjecutivo != null)
 			{
-				// Genera un JWT usando la información del usuario (incluyendo el campo Servidor)
-				var token = GenerateJwtToken(request);
+				// El claim se obtiene de la respuesta autenticada de la base, no del
+				// body del login, para que los endpoints puedan identificar al usuario.
+				object idEjecutivoRaw = loginResult.idEjecutivo;
+				var idEjecutivoTexto = Convert.ToString(idEjecutivoRaw, CultureInfo.InvariantCulture);
+				if (!int.TryParse(idEjecutivoTexto, NumberStyles.Integer, CultureInfo.InvariantCulture, out var idEjecutivo) || idEjecutivo <= 0)
+					return Unauthorized(new { Mensaje = "No se pudo obtener un identificador válido del ejecutivo." });
+
+				// Genera un JWT usando la información del usuario (Servidor e ID autenticado).
+				var token = GenerateJwtToken(request, idEjecutivo);
 
 				// Asigna el token al objeto de respuesta
 				loginResult.Token = token;
@@ -222,7 +230,7 @@ namespace Loki.Mark.Auth.Controllers
 		/// <summary>
 		/// Genera un token JWT para un usuario autenticado con base en su información y configuración de seguridad.
 		/// </summary>
-		private string GenerateJwtToken(AuthRequest user)
+		private string GenerateJwtToken(AuthRequest user, int idEjecutivo)
 		{
 			if (string.IsNullOrEmpty(_secretKey))
 			{
@@ -237,7 +245,8 @@ namespace Loki.Mark.Auth.Controllers
 				   new (JwtRegisteredClaimNames.Sub, user.Usuario!),
 				   new (JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
 				   new ("Usuario", user.Usuario ?? string.Empty),
-				   new ("Servidor", user.Servidor ?? string.Empty) // Agregar el campo "Servidor" a los claims
+				   new ("Servidor", user.Servidor ?? string.Empty),
+				   new ("idEjecutivo", idEjecutivo.ToString(CultureInfo.InvariantCulture))
                };
 
 			var tokenBody = new JwtSecurityToken(
@@ -260,23 +269,28 @@ namespace Loki.Mark.Auth.Controllers
 		public async Task<IActionResult> Logout([FromBody] logout request)
 		{
 
-			// Validación individual para IdEjecutivo
-			if (request.IdEjecutivo == null)
+			// Se conserva el campo del body, pero solo puede cerrar la sesión del titular del JWT.
+			if (request.IdEjecutivo == null || request.IdEjecutivo <= 0)
 			{
-				return BadRequest(new { error = "El parámetro IdEjecutivo es requerido" });
+				return BadRequest(new { error = "El parámetro IdEjecutivo debe ser un entero positivo." });
 			}
 
 			// Validación individual para IdLogIngreso
-			if (request.IdLogIngreso == null)
+			if (request.IdLogIngreso == null || request.IdLogIngreso <= 0)
 			{
-				return BadRequest(new { error = "El parámetro IdLogIngreso es requerido" });
+				return BadRequest(new { error = "El parámetro IdLogIngreso debe ser un entero positivo." });
 			}
 
 			string? servidor = User.FindFirst("Servidor")?.Value;
-			if (string.IsNullOrWhiteSpace(servidor))
+			if (string.IsNullOrWhiteSpace(servidor) ||
+				!int.TryParse(User.FindFirst("idEjecutivo")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var idEjecutivoAutenticado) ||
+				idEjecutivoAutenticado <= 0)
 			{
-				return BadRequest(new { error = "No se encontró el claim 'Servidor' en el token." });
+				return Unauthorized(new { error = "El token no contiene los claims 'Servidor' e 'idEjecutivo' válidos." });
 			}
+
+			if (request.IdEjecutivo.Value != idEjecutivoAutenticado)
+				return Forbid();
 
 			var result = await _authService.Logout(request, servidor);
 

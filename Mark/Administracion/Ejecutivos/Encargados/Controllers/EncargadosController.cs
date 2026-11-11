@@ -11,6 +11,7 @@ namespace Loki.Mark.Administracion.Ejecutivos.Encargados.Controllers
 {
 	[Route("api/[controller]")]
     [Tags("Administración - Encargados")]
+    [Authorize]
     [ApiController]
 	public class EncargadosController : ControllerBase
 	{
@@ -30,6 +31,7 @@ namespace Loki.Mark.Administracion.Ejecutivos.Encargados.Controllers
 		[ProducesResponseType(StatusCodes.Status200OK)]
 		[ProducesResponseType(StatusCodes.Status400BadRequest)]
 		[ProducesResponseType(StatusCodes.Status404NotFound)]
+		[ProducesResponseType(StatusCodes.Status401Unauthorized)]
 		public async Task<IActionResult> AllEncargados()
 		{
 			string? servidorClaim = User.FindFirst("Servidor")?.Value;
@@ -55,6 +57,7 @@ namespace Loki.Mark.Administracion.Ejecutivos.Encargados.Controllers
 		[ProducesResponseType(StatusCodes.Status200OK)]
 		[ProducesResponseType(StatusCodes.Status400BadRequest)]
 		[ProducesResponseType(StatusCodes.Status404NotFound)]
+		[ProducesResponseType(StatusCodes.Status401Unauthorized)]
 		public async Task<IActionResult> EjecutivosPropios(int idEjecutivo)
 		{
 			string? servidorClaim = User.FindFirst("Servidor")?.Value;
@@ -80,6 +83,7 @@ namespace Loki.Mark.Administracion.Ejecutivos.Encargados.Controllers
 		)]
 		[ProducesResponseType(typeof(List<ResultadoAsignacionDto>), StatusCodes.Status200OK)]
 		[ProducesResponseType(typeof(object), StatusCodes.Status400BadRequest)]
+		[ProducesResponseType(StatusCodes.Status401Unauthorized)]
 		public async Task<IActionResult> CambiaEncargadoEjecutivo([FromBody] List<CambiaEncargadoDto> listaEjecutivo)
 		{
 			var servidorClaim = User.FindFirst("Servidor")?.Value;

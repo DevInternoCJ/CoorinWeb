@@ -33,7 +33,7 @@ namespace Loki.Mark.Procesos.Visitas.Carga.DAOs
 
                 foreach (DataColumn col in estructura.Columns)
                 {
-                    string colName = col.ColumnName;
+                    string colName = col.ColumnName.Replace("]", "]]", StringComparison.Ordinal);
                     string sqlType = "VARCHAR(8000)"; // Default
 
                     // Columnas específicas que deben ser DATETIME según el código original

@@ -3,7 +3,6 @@ using CoorinWeb.Loki.Global;
 using Microsoft.Data.SqlClient;
 using CoorinWeb.Loki.Mark.Auth.DAOs;
 using Loki.Mark.Administracion.Gespa.Scripts.Interfaces;
-using Microsoft.EntityFrameworkCore;
 using System.Data;
 
 
@@ -36,92 +35,142 @@ namespace Loki.Mark.Administracion.Gespa.Scripts.DAOs
 			{
 				throw new ArgumentException("El nombre y el script no pueden estar vacíos.");
 			}
+			var nombre = request.Nombre.Trim();
+			var descripcion = request.Descripción?.Trim();
 
 			const string tipoBase = "Collection";
 			// Obtiene la conexión SQL. Asegúrate de que _dbContFactory.GetSqlConnection la abra.
 			using (var sqlConnection = _dbContFactory.GetSqlConnection(servidor, tipoBase))
 			{
-				// El nuevo query para insertar el script
-				var sqlQuery = "INSERT INTO dbCollection..Scripts (idProducto, Nombre, Descripción, Script, Fecha_Insert, idEjecutivo_Insert) " +
-							   "VALUES(@idProducto, @Nombre, @Descripcion, @Script, GETDATE(), @idEjecutivo); " +
-							   "SELECT SCOPE_IDENTITY();"; // Usamos SCOPE_IDENTITY() para obtener el ID recién insertado.
-
-				var parameters = new SqlParameter[]
+				await sqlConnection.OpenAsync();
+				using var transaction = sqlConnection.BeginTransaction(IsolationLevel.Serializable);
+				try
 				{
-			new SqlParameter("@idProducto", idProducto),
-			new SqlParameter("@Nombre", request.Nombre ?? (object)DBNull.Value),
-			new SqlParameter("@Descripcion", request.Descripción ?? (object)DBNull.Value),
-			new SqlParameter("@Script", request.Script1 ?? (object)DBNull.Value),
-			new SqlParameter("@idEjecutivo", idEjecutivo)
-				};
+					// Legacy carga los scripts del producto activo y rechaza un nombre
+					// ya existente antes de insertar. El bloqueo serializable evita
+					// que dos requests simultáneos creen el mismo nombre para producto.
+					using (var duplicateCommand = new SqlCommand(
+						"SELECT TOP (1) 1 FROM dbCollection..Scripts WITH (UPDLOCK, HOLDLOCK) WHERE idProducto = @idProducto AND Nombre = @Nombre;",
+						sqlConnection,
+						transaction))
+					{
+						duplicateCommand.Parameters.AddWithValue("@idProducto", idProducto);
+						duplicateCommand.Parameters.AddWithValue("@Nombre", nombre);
+						var existe = await duplicateCommand.ExecuteScalarAsync();
+						if (existe != null && existe != DBNull.Value)
+							throw new ArgumentException("Script ya existente.", nameof(request.Nombre));
+					}
 
-				// ExecuteScalarAsync se usa para obtener el valor de la primera columna de la primera fila,
-				// que en este caso será el ID recién insertado.
-				var newId = await _daoBase.ExecuteScalarAsync<int>(
-					sqlConnection,
-					sqlQuery,
-					parameters
-				);
+					const string sqlQuery = "INSERT INTO dbCollection..Scripts (idProducto, Nombre, Descripción, Script, Fecha_Insert, idEjecutivo_Insert) " +
+						"VALUES(@idProducto, @Nombre, @Descripcion, @Script, GETDATE(), @idEjecutivo); " +
+						"SELECT SCOPE_IDENTITY();";
 
-				return newId; // Retorna el ID del script recién insertado.
+					using var insertCommand = new SqlCommand(sqlQuery, sqlConnection, transaction);
+					insertCommand.Parameters.AddWithValue("@idProducto", idProducto);
+					insertCommand.Parameters.AddWithValue("@Nombre", nombre);
+					insertCommand.Parameters.AddWithValue("@Descripcion", (object?)descripcion ?? DBNull.Value);
+					insertCommand.Parameters.AddWithValue("@Script", request.Script1);
+					insertCommand.Parameters.AddWithValue("@idEjecutivo", idEjecutivo);
+
+					var identity = await insertCommand.ExecuteScalarAsync();
+					var newId = Convert.ToInt32(identity);
+					await transaction.CommitAsync();
+					return newId;
+				}
+				catch
+				{
+					await transaction.RollbackAsync();
+					throw;
+				}
 			}
 		}
-
 		public async Task<int> UpdateScript(string servidor, actualizarScriptDTO request)
 		{
-			// 1. Validaciones básicas (opcional pero recomendado)
-			if (request.IdScript <= 0)
+			if (!request.IdScript.HasValue || request.IdScript.Value <= 0)
 			{
 				throw new ArgumentException("El IdScript debe ser un valor válido para actualizar.", nameof(request.IdScript));
 			}
+			if (request.IdProducto <= 0)
+			{
+				throw new ArgumentException("El IdProducto debe ser un valor válido.", nameof(request.IdProducto));
+			}
+			if (string.IsNullOrWhiteSpace(request.Nombre) || string.IsNullOrWhiteSpace(request.Script1))
+			{
+				throw new ArgumentException("El nombre y el script no pueden estar vacíos.");
+			}
+
+			var nombre = request.Nombre.Trim();
+			var descripcion = request.Descripción?.Trim();
 
 			const string tipoBase = "Collection";
-			// Obtiene la conexión SQL. Asegúrate de que _dbContFactory.GetSqlConnection la abra.
 			using (var sqlConnection = _dbContFactory.GetSqlConnection(servidor, tipoBase))
 			{
-				var sqlQuery = "UPDATE dbCollection..Scripts SET Script = @Script, Nombre = @Nombre, Descripción = @Descripción WHERE idScript = @idScript";
-				var parameters = new SqlParameter[]
+				await sqlConnection.OpenAsync();
+				using var transaction = sqlConnection.BeginTransaction(IsolationLevel.Serializable);
+				try
 				{
-				new SqlParameter("@Script", request.Script1 ?? (object)DBNull.Value),
-				new SqlParameter("@Nombre", request.Nombre ?? (object)DBNull.Value),
-				new SqlParameter("@Descripción", request.Descripción ?? (object)DBNull.Value),
-                new SqlParameter("@idScript", request.IdScript)
-				};
-				var rowsAffected = await _daoBase.ExecuteNonQueryAsync(
-				sqlConnection,
-				sqlQuery,
-				parameters
-				);
+					using (var scriptCommand = new SqlCommand(
+						"SELECT TOP (1) 1 FROM dbCollection..Scripts WITH (UPDLOCK, HOLDLOCK) WHERE idScript = @IdScript AND idProducto = @IdProducto;",
+						sqlConnection,
+						transaction))
+					{
+						scriptCommand.Parameters.AddWithValue("@IdScript", request.IdScript.Value);
+						scriptCommand.Parameters.AddWithValue("@IdProducto", request.IdProducto);
+						var perteneceAlProducto = await scriptCommand.ExecuteScalarAsync();
+						if (perteneceAlProducto == null || perteneceAlProducto == DBNull.Value)
+						{
+							await transaction.RollbackAsync();
+							return 0;
+						}
+					}
 
-				return rowsAffected;
+					using (var duplicateCommand = new SqlCommand(
+						"SELECT TOP (1) 1 FROM dbCollection..Scripts WITH (UPDLOCK, HOLDLOCK) WHERE idProducto = @IdProducto AND Nombre = @Nombre AND idScript <> @IdScript;",
+						sqlConnection,
+						transaction))
+					{
+						duplicateCommand.Parameters.AddWithValue("@IdProducto", request.IdProducto);
+						duplicateCommand.Parameters.AddWithValue("@Nombre", nombre);
+						duplicateCommand.Parameters.AddWithValue("@IdScript", request.IdScript.Value);
+						var existe = await duplicateCommand.ExecuteScalarAsync();
+						if (existe != null && existe != DBNull.Value)
+							throw new ArgumentException("Script ya existente.", nameof(request.Nombre));
+					}
+
+					const string sqlQuery = @"
+						UPDATE dbCollection..Scripts
+						SET Script = @Script, Nombre = @Nombre, Descripción = @Descripción
+						WHERE idScript = @IdScript AND idProducto = @IdProducto";
+					using var updateCommand = new SqlCommand(sqlQuery, sqlConnection, transaction);
+					updateCommand.Parameters.AddWithValue("@Script", request.Script1);
+					updateCommand.Parameters.AddWithValue("@Nombre", nombre);
+					updateCommand.Parameters.AddWithValue("@Descripción", (object?)descripcion ?? DBNull.Value);
+					updateCommand.Parameters.AddWithValue("@IdScript", request.IdScript.Value);
+					updateCommand.Parameters.AddWithValue("@IdProducto", request.IdProducto);
+
+					var rowsAffected = await updateCommand.ExecuteNonQueryAsync();
+					await transaction.CommitAsync();
+					return rowsAffected;
+				}
+				catch
+				{
+					await transaction.RollbackAsync();
+					throw;
+				}
 			}
 		}
-        public async Task<bool> DeleteScript(int idScript, string servidor, string nombreBaseDatos)
+        public async Task<int> DeleteScript(int idScript, string servidor, string nombreBaseDatos)
         {
-            try
-            {
-                string sEliminaPlantilla = "DELETE FROM Scripts WHERE idScript = @idScript";
+            using var connection = _dbContFactory.GetSqlConnection(servidor, nombreBaseDatos);
+            await connection.OpenAsync();
 
-                var dbContext = _dbContFactory.GetDbContext(servidor, nombreBaseDatos);
-                var connection = dbContext.Database.GetDbConnection();
+            const string sql = "DELETE FROM dbCollection..Scripts WHERE idScript = @idScript";
+            using var command = new SqlCommand(sql, connection);
+            command.Parameters.Add(new SqlParameter("@idScript", idScript));
 
-                using var command = connection.CreateCommand();
-                command.CommandText = sEliminaPlantilla;
-                command.CommandType = CommandType.Text;
-                command.Parameters.Add(new SqlParameter("@idScript", idScript));
-
-                if (connection.State != ConnectionState.Open)
-                    await connection.OpenAsync();
-
-                int rowsAffected = await command.ExecuteNonQueryAsync();
-
-                return rowsAffected > 0;
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Error eliminando plantilla: {ex.Message}");
-                return false;
-            }
+            // Propagar errores de SQL para no confundirlos con “ID no existe”.
+            // El controller usa 0 filas para responder NotFound.
+            return await command.ExecuteNonQueryAsync();
         }
 
     }

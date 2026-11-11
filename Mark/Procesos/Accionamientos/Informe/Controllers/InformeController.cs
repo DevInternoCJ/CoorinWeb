@@ -1,4 +1,5 @@
 ﻿using Loki.DTOs.Procesos.Accionamientos.InformeDTOs;
+using Loki.Mark.Consulta.Informacion.Authorization;
 using Loki.Mark.Procesos.Accionamientos.Informe.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -7,6 +8,7 @@ using Swashbuckle.AspNetCore.Annotations;
 namespace Loki.Mark.Procesos.Accionamientos.Informe.Controllers
 {
     [Authorize]
+    [TypeFilter(typeof(MinimumExecutiveHierarchyFilter), Arguments = new object[] { 2 })]
     [ApiController]
     [Route("api/procesos/accionamientos/[controller]")] // Ruta anidada
     [SwaggerTag("Procesos - Accionamientos")] // Tag descriptivo
@@ -26,6 +28,7 @@ namespace Loki.Mark.Procesos.Accionamientos.Informe.Controllers
         )]
         [ProducesResponseType(typeof(IEnumerable<dynamic>), 200)]
         [ProducesResponseType(typeof(object), 404)]
+        [ProducesResponseType(typeof(object), 403)]
         public async Task<IActionResult> ConsultarInforme([FromBody] InformeRequestDto request)
         {
             string? servidorClaim = User.FindFirst("Servidor")?.Value;

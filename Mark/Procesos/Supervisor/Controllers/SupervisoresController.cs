@@ -1,5 +1,6 @@
 ﻿using CoorinWeb.Loki.Global;
 using Loki.DTOs.SupervisorDTO;
+using Loki.Global;
 using Loki.Mark.Consulta.Generales.Interfaces;
 using Loki.Mark.Procesos.Procesos.Interfaces;
 using Microsoft.AspNetCore.Authorization;
@@ -57,6 +58,18 @@ namespace Loki.Mark.Procesos.Procesos.Controllers
          [FromQuery] DateTime fechaDesde,
          [FromQuery] DateTime fechaHasta)
         {
+            if (idCartera <= 0)
+                return BadRequest(new { error = "idCartera debe ser positivo." });
+            if (fechaDesde == default || fechaHasta == default)
+                return BadRequest(new { error = "fechaDesde y fechaHasta son obligatorias." });
+            if (fechaDesde.Date > fechaHasta.Date)
+                return BadRequest(new { error = "fechaDesde debe ser menor o igual a fechaHasta." });
+            var fechaMinima = AccionamientosReportRules.ObtenerFechaMinima(idCartera, DateTime.Today);
+            if (fechaDesde.Date < fechaMinima || fechaHasta.Date < fechaMinima)
+                return BadRequest(new { error = $"Las fechas no pueden ser anteriores al mínimo de la cartera ({fechaMinima:dd/MM/yyyy})." });
+            if (fechaDesde.Date > DateTime.Today || fechaHasta.Date > DateTime.Today)
+                return BadRequest(new { error = "Las fechas no pueden ser posteriores al día de hoy." });
+
             string? servidorClaim = User.FindFirst("Servidor")?.Value;
             if (string.IsNullOrWhiteSpace(servidorClaim))
                 return BadRequest(new { error = "No se encontró el claim 'Servidor' en el token." });

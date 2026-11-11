@@ -45,6 +45,9 @@ namespace Loki.Mark.Consulta.Historico.Services
 
         public void ValidarRequest(ConsultaBaseRequest request)
         {
+            if (request.IdCartera <= 0)
+                throw new ArgumentException("IdCartera es obligatorio y debe ser positivo.");
+
             if (!request.IncluirCuenta && !request.IncluirNegociaciones && !request.IncluirGestiones &&
                 !request.IncluirVisitas && !request.IncluirAccionamientos && !request.IncluirPagos)
             {
@@ -59,8 +62,17 @@ namespace Loki.Mark.Consulta.Historico.Services
                 if (request.FechaDesde > request.FechaHasta)
                     throw new ArgumentException("La fecha desde no puede ser mayor que la fecha hasta");
 
-                if (request.FechaHasta > DateTime.Now)
-                    throw new ArgumentException("La fecha hasta no puede ser mayor a la fecha actual");
+                var fechaMinima = request.IdCartera is 1 or 31
+                    ? new DateTime(2016, 1, 1)
+                    : AccionamientosReportRules.ObtenerFechaMinima(request.IdCartera, DateTime.Today);
+                if (request.FechaDesde.Value.Date < fechaMinima || request.FechaHasta.Value.Date < fechaMinima)
+                    throw new ArgumentException($"Las fechas del periodo no pueden ser anteriores al mínimo de la cartera ({fechaMinima:dd/MM/yyyy}).");
+
+                // frmHistórico fija MaxDate al día anterior tanto para la
+                // búsqueda individual como para la búsqueda por archivo.
+                // Comparar por Date conserva cualquier hora dentro del día permitido.
+                if (request.FechaHasta.Value.Date > DateTime.Today.AddDays(-1))
+                    throw new ArgumentException("La fecha hasta no puede ser posterior al día de ayer.");
             }
         }
 
@@ -95,9 +107,7 @@ namespace Loki.Mark.Consulta.Historico.Services
             if (request.Archivo == null || request.Archivo.Length == 0)
                 throw new ArgumentException("Archivo inválido");
 
-            if (!request.IncluirCuenta && !request.IncluirNegociaciones && !request.IncluirGestiones &&
-                !request.IncluirVisitas && !request.IncluirAccionamientos && !request.IncluirPagos)
-                throw new ArgumentException("Debe seleccionar al menos un concepto a consultar");
+            ValidarRequest(request);
 
             DataTable cuentas;
 

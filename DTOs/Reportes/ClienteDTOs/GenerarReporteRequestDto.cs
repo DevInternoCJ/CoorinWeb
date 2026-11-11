@@ -8,6 +8,7 @@ namespace Loki.DTOs.Reportes.ClienteDTOs
 	public class GenerarReporteRequestDto
 	{
 		[Required]
+		[Range(1, short.MaxValue)]
 		public short IdReporte { get; set; }
 
 		// Parámetros opcionales (el servicio validará si son requeridos por el IdReporte)

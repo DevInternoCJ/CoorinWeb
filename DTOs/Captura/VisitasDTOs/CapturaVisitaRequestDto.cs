@@ -10,6 +10,9 @@ namespace Loki.DTOs.Captura.VisitasDTOs
 	/// </summary>
 	public class CapturaVisitaRequestDto
 	{
+        /// <summary>
+        /// Se conserva en el JSON por compatibilidad; el backend lo reemplaza con el ejecutivo autenticado del JWT.
+        /// </summary>
         [Required]
         public int IdEjecutivo { get; set; }
         [Required]

@@ -3,6 +3,9 @@ using CoorinWeb.Loki.Global;
 using CoorinWeb.Loki.Mark.Auth.DAOs;
 using CoorinWeb.Loki.Mark.Auth.DAOs.AuthDAOs;
 using CoorinWeb.Loki.Mark.Auth.Interfaces;
+using Loki.Mark.Auditoria.DAOs;
+using Loki.Mark.Auditoria.Interfaces;
+using Loki.Mark.Auditoria.Services;
 using GaiaLibrary.ModelsDbAllocation;
 using GaiaLibrary.ModelsDbCollection;
 using GaiaLibrary.ModelsDbHistory;
@@ -137,11 +140,15 @@ using Loki.Mark.Procesos.Visitas.Eliminar.Interfaces;
 using Loki.Mark.Procesos.Visitas.Eliminar.Services;
 using Loki.Mark.Reportes.Cliente.DAOs;
 using Loki.Mark.Reportes.Cliente.Services;
+using Loki.Mark.Reportes.Calidad.DAOs;
+using Loki.Mark.Reportes.Calidad.Interfaces;
+using Loki.Mark.Reportes.Calidad.Services;
 using Loki.Mark.Reportes.DiaDelEjecutivo.DAOs;
 using Loki.Mark.Reportes.DiaDelEjecutivo.Interfaces;
 using Loki.Mark.Reportes.Ejecutivos.DAOs;
 using Loki.Mark.Reportes.Ejecutivos.Services;
 using Loki.Mark.Reportes.Productividad.DAOs;
+using Loki.Mark.Reportes.Productividad.Services;
 using Loki.Middleware;
 // This file is part Mictlan
 using Loki.ModelsDbAllocationMictlan;
@@ -316,6 +323,7 @@ builder.Services.AddSwaggerGen(options =>
     "Reportes - DiaDelEjecutivo",
     "Reportes - ReporteEjecutivos",
     "Reportes - ProductividadInfo",
+    "Reportes - Calidad",
 
     "Auditoria"
 });
@@ -377,10 +385,12 @@ builder.Services.AddDbContext<DbMemoryContextAlbaz>(o => o.UseSqlServer(builder.
 builder.Services.AddScoped<DaoBase>();
 builder.Services.AddScoped<AuthDAOs>();
 builder.Services.AddScoped<IDbContextFactory, CustomDbContextFactory>();
+builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IAuthInterfaces, AuthDAOs>();
 builder.Services.AddScoped<CustomDbContextFactory>();
 builder.Services.AddScoped<IQueryGeneratorService, QueryGeneratorService>();
 builder.Services.AddScoped<IConsultaConfigDAO, ConsultaConfigDAO>();
+builder.Services.AddScoped<TuAplicacion.Services.ReporteGeneradorService>();
 #endregion
 
 #region Administración
@@ -430,9 +440,6 @@ builder.Services.AddScoped<IFrasesService, FrasesServices>();
 builder.Services.AddScoped<IBusqueda, BusquedasService>();
 builder.Services.AddScoped<ICatalogosService, CatalogosService>();
 builder.Services.AddScoped<ICatalogosServiceRe, Loki.Mark.Consulta.Cuenta.Services.CatalogosService>();
-builder.Services.AddScoped<Loki.Mark.Consulta.Cuenta.Interfaces.ICatalogosServiceRe,
-                   Loki.Mark.Consulta.Cuenta.Services.CatalogosService>();
-builder.Services.AddScoped<ICatalogosService, CatalogosService>();
 //generales
 builder.Services.AddScoped<IGeneralesService, GeneralesServices>();
 builder.Services.AddScoped<IGeneralesDao, GeneralesDao>();
@@ -455,6 +462,8 @@ builder.Services.AddScoped<ICorreosDAO, CorreosDAO>();
 
 builder.Services.AddScoped<IBusquedasInfoService, Loki.Mark.Consulta.Informacion.Busquedas.Services.BusquedasInfoService>();
 builder.Services.AddScoped<IBusquedasInfoDAO, BusquedasInfoDAO>();
+builder.Services.AddScoped<Loki.Mark.Consulta.Informacion.Busquedas.Interfaces.IVgpService, Loki.Mark.Consulta.Informacion.Busquedas.Services.VgpService>();
+builder.Services.AddScoped<Loki.Mark.Consulta.Informacion.Busquedas.Interfaces.IVgpDAO, Loki.Mark.Consulta.Informacion.Busquedas.DAOs.VgpDAO>();
 
 builder.Services.AddScoped<IOfrecimientosService, OfrecimientosService>();
 builder.Services.AddScoped<IOfrecimientosDAO, OfrecimientosDAO>();
@@ -467,11 +476,9 @@ builder.Services.AddScoped<IComentariosInfoDAO, ComentariosInfoDAO>();
 #region Historico
 builder.Services.AddScoped<IHistoricoService, HistoricoService>();
 builder.Services.AddScoped<IHistoricoDao, HistoricoDao>();
-builder.Services.AddScoped<IHistoricoService, HistoricoService>();
 #endregion
 
 //productividad
-builder.Services.AddScoped<IProductividadService, ProductividadService>();
 builder.Services.AddScoped<IProductividadService, ProductividadService>();
 
 #region Lista Negra
@@ -480,7 +487,6 @@ builder.Services.AddScoped<IListaNegraService, ListaNegraService>();
 #endregion
 
 #region Arrepentimientos
-builder.Services.AddScoped<IArrepentimientosService, ArrepentimientosService>();
 builder.Services.AddScoped<IArrepentimientosService, ArrepentimientosService>();
 #endregion
 
@@ -543,8 +549,13 @@ builder.Services.AddScoped<ICarteoDAO, CarteoDAO>();
 
 builder.Services.AddScoped<IReportesClienteService, ReportesClienteService>();
 builder.Services.AddScoped<IReportesClienteDAO, ReportesClienteDAO>();
+builder.Services.AddScoped<IReporteCalidadService, ReporteCalidadService>();
+builder.Services.AddScoped<IReporteCalidadDAO, ReporteCalidadDAO>();
 
-builder.Services.AddScoped<IProductividadService, ProductividadService>();
+builder.Services.AddScoped<IAuditoriaService, AuditoriaService>();
+builder.Services.AddScoped<IAuditoriaDao, AuditoriaDao>();
+
+builder.Services.AddScoped<IProductividadInfoService, ProductividadInfoService>();
 builder.Services.AddScoped<IProductividadInfoDAO, ProductividadInfoDAO>();
 
 builder.Services.AddScoped<IReporteEjecutivosService, ReporteEjecutivosService>();

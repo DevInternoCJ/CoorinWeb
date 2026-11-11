@@ -25,10 +25,43 @@ namespace Loki.Mark.Administracion.Gespa.Scripts.Services
         {
             try
             {
-                var dbContext = _dbContFactory.GetDbContext(servidor, nombreBaseDatos);
+                if (idCartera <= 0 || idProducto <= 0)
+                {
+                    return new cargaDatosDTO.ResultadoCargaProductoDto
+                    {
+                        Exitoso = false,
+                        Mensaje = "La cartera y el producto deben ser válidos."
+                    };
+                }
+
+                using var dbContext = _dbContFactory.GetDbContext(servidor, nombreBaseDatos);
                 var connection = dbContext.Database.GetDbConnection();
 
                 var resultado = new cargaDatosDTO.ResultadoCargaProductoDto();
+
+                // Legacy filtra el catálogo de productos por la cartera activa.
+                // Rechazar también en el backend combinaciones manipuladas en query.
+                await using (var validarProducto = connection.CreateCommand())
+                {
+                    validarProducto.CommandText = @"
+                SELECT TOP (1) 1
+                FROM dbCollection..vw_CarterasProductos
+                WHERE idCartera = @IdCartera AND idProducto = @IdProducto";
+                    validarProducto.CommandType = CommandType.Text;
+                    validarProducto.Parameters.Add(new SqlParameter("@IdCartera", idCartera));
+                    validarProducto.Parameters.Add(new SqlParameter("@IdProducto", idProducto));
+
+                    if (connection.State != ConnectionState.Open)
+                        await connection.OpenAsync();
+
+                    var relacionExiste = await validarProducto.ExecuteScalarAsync();
+                    if (relacionExiste == null || relacionExiste == DBNull.Value)
+                    {
+                        resultado.Mensaje = "El producto no pertenece a la cartera seleccionada.";
+                        resultado.Exitoso = false;
+                        return resultado;
+                    }
+                }
 
                 // 1. Obtener scripts del producto
                 string queryScripts = @"

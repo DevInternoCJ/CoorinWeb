@@ -4,8 +4,8 @@
     {
         public TimeSpan? horaInicio { get; set; }
         public TimeSpan? horaFin { get; set; }
-        public string? duracion { get; set; }
-        public string? tiempoEnCuenta { get; set; }
+        public TimeSpan? duracion { get; set; }
+        public TimeSpan? tiempoEnCuenta { get; set; }
         public string? acción { get; set; }
         public string? modo { get; set; }
         public string? resultado { get; set; }

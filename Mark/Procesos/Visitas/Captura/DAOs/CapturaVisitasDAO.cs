@@ -90,7 +90,7 @@ namespace Loki.Mark.Captura.Visitas.DAOs
 				parametros.Add("idSituación", visita.IdSituacion);
 				parametros.Add("idCausaNoPago", visita.IdCausaNoPago);
 				parametros.Add("idSucursal", visita.IdSucursal);
-				parametros.Add("UsuarioVisitador", visita.UsuarioVisitador);
+				parametros.Add("UsuarioVisitador", visita.UsuarioVisitador?.Trim().ToUpperInvariant());
 				parametros.Add("Comentario", visita.Comentario);
 				parametros.Add("MontoNegociación", visita.MontoNegociacion);
 				parametros.Add("FechaPagoNegociación", visita.FechaPagoNegociacion);
@@ -146,8 +146,8 @@ namespace Loki.Mark.Captura.Visitas.DAOs
 					Latitud = visita.Latitud,
 					Longitud = visita.Longitud
 				};
-				int affectedRows = await connection.ExecuteAsync(spName, parametros, commandType: CommandType.StoredProcedure);
-				return affectedRows > 0;
+				await connection.ExecuteAsync(spName, parametros, commandType: CommandType.StoredProcedure);
+				return true;
 			}
 		}
 	}

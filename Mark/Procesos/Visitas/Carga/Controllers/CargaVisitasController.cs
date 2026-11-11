@@ -54,6 +54,12 @@ namespace Loki.Mark.Procesos.Visitas.Carga.Controllers
                 return Unauthorized(new { error = "Claim 'Servidor' no encontrado." });
             }
 
+            if (!int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivo) || idEjecutivo <= 0)
+                return Unauthorized(new { error = "Claim 'idEjecutivo' no encontrado o inválido." });
+
+            if (request.IdCartera <= 0)
+                return BadRequest(new { error = "IdCartera debe ser un entero positivo." });
+
             if (request.ArchivoExcel == null || request.ArchivoExcel.Length == 0)
             {
                 return BadRequest(new { error = "Archivo no proporcionado." });
@@ -67,6 +73,10 @@ namespace Loki.Mark.Procesos.Visitas.Carga.Controllers
             catch (ArgumentException ex)
             {
                 return BadRequest(new { error = ex.Message });
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return Unauthorized(new { error = "No se pudo identificar al ejecutivo autenticado." });
             }
             catch (Exception ex)
             {

@@ -68,19 +68,19 @@ namespace Loki.DTOs.Reportes.EjecutivosDTOs
 		public double PorcentajeSaldoSolucionado { get; set; }
 
 		// Tiempos
-		public TimeSpan TiempoConTitulares { get; set; }
-		public TimeSpan TiempoConConocidos { get; set; }
-		public TimeSpan TiempoConDesconocidos { get; set; }
-		public TimeSpan TiempoSinContacto { get; set; }
-		public TimeSpan TiempoEnCuenta { get; set; }
-		public TimeSpan TiempoEnCuentasChat { get; set; }
-		public TimeSpan TiempoEnBusqueda { get; set; }
+		public TimeSpan? TiempoConTitulares { get; set; }
+		public TimeSpan? TiempoConConocidos { get; set; }
+		public TimeSpan? TiempoConDesconocidos { get; set; }
+		public TimeSpan? TiempoSinContacto { get; set; }
+		public TimeSpan? TiempoEnCuenta { get; set; }
+		public TimeSpan? TiempoEnCuentasChat { get; set; }
+		public TimeSpan? TiempoEnBusqueda { get; set; }
 
 		// Pausas
-		public TimeSpan TiempoPermiso { get; set; }
-		public TimeSpan TiempoComida { get; set; }
-		public TimeSpan TiempoBaño { get; set; }
-		public TimeSpan TiempoCalidad { get; set; }
-		public TimeSpan TiempoFallaTecnica { get; set; }
+		public TimeSpan? TiempoPermiso { get; set; }
+		public TimeSpan? TiempoComida { get; set; }
+		public TimeSpan? TiempoBaño { get; set; }
+		public TimeSpan? TiempoCalidad { get; set; }
+		public TimeSpan? TiempoFallaTecnica { get; set; }
 	}
 }

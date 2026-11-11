@@ -59,14 +59,19 @@ namespace Loki.Mark.Procesos.Gespa.Cargo_en_linea.Controllers
             {
                 return BadRequest(new { error = "Servidor es obligatorio." });
             }
-            var resultadoCargoEnLineaAutorizar = await _cargoEnLineaGespaInterfaces.ValidateCargoEnLineaAutorizar(request);
-            if (resultadoCargoEnLineaAutorizar != null)
+            try
             {
-                return Ok(new {Mensaje = "Proceso correcto"});
-            }
-            else
-            {
+                var resultadoCargoEnLineaAutorizar = await _cargoEnLineaGespaInterfaces.ValidateCargoEnLineaAutorizar(request);
+                if (resultadoCargoEnLineaAutorizar != null)
+                {
+                    return Ok(new {Mensaje = "Proceso correcto"});
+                }
+
                 return BadRequest(new { error = "No se encontró información con los parámetros proporcionados." });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { error = ex.Message });
             }
         }
 
@@ -109,13 +114,20 @@ namespace Loki.Mark.Procesos.Gespa.Cargo_en_linea.Controllers
             {
                 return BadRequest(new { error = "Servidor es obligatorio." });
             }
-            var resultadoCargoEnLineaCorregir = await _cargoEnLineaGespaInterfaces.ValidateCargoEnLineaCorregir(request);
-            if (resultadoCargoEnLineaCorregir == 1)
+            try
             {
-                return Ok(new { Mensaje = "Actualizacion realizada con éxito." });
-            }
+                var resultadoCargoEnLineaCorregir = await _cargoEnLineaGespaInterfaces.ValidateCargoEnLineaCorregir(request);
+                if (resultadoCargoEnLineaCorregir == 1)
+                {
+                    return Ok(new { Mensaje = "Actualizacion realizada con éxito." });
+                }
 
-            return BadRequest(new { Mensaje = "La cuenta no existe." });
+                return BadRequest(new { Mensaje = "La cuenta no existe." });
+            }
+            catch (ArgumentException ex)
+            {
+                return BadRequest(new { error = ex.Message });
+            }
 
 
 

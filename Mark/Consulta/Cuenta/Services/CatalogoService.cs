@@ -40,15 +40,18 @@ namespace Loki.Mark.Consulta.Cuenta.Services
                 "SELECT * FROM [dbo].[fn_CatalogosConsultas]()")).ToList(); 
         }
 
-        public async Task<List<string>> ColumnasProductoAsync(string servidor, int idProducto)
+        public async Task<List<string>> ColumnasProductoAsync(string servidor, int idProducto, int? idCartera = null)
         {
+            if (idProducto < 0 || (idProducto == 0 && (!idCartera.HasValue || idCartera.Value <= 0)))
+                throw new ArgumentException("Se requiere idProducto positivo o idProducto=0 con una cartera válida.");
+
             using var conn = _dbContFactory.GetSqlConnection(servidor, "Collection");
             await conn.OpenAsync();
-            string tableName = $"Producto_{idProducto}";
+            string tableName = idProducto == 0 ? $"Cartera_{idCartera}" : $"Producto_{idProducto}";
             var query = @"SELECT LOWER(name) 
                           FROM dbCollection.sys.columns 
-                          WHERE object_id = OBJECT_ID('Y.' + @TableName) 
-                            AND name <> 'idcuenta'
+                          WHERE object_id = OBJECT_ID(QUOTENAME(N'Y') + N'.' + QUOTENAME(@TableName))
+                            AND LOWER(name) <> N'idcuenta'
                           ORDER BY name";
             return (await conn.QueryAsync<string>(query, new { TableName = tableName })).ToList();
         }

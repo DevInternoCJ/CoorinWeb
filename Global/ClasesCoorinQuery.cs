@@ -1,7 +1,10 @@
 ﻿using System;
 using System.Collections;
 using System.Data;
+using System.Globalization;
 using System.Linq; // Necesario para Linq si usas .Any() o similar
+using System.Text.RegularExpressions;
+using System.Threading;
 using CoorinWeb.Loki.Common;
 using CoorinWeb.Loki.Global;
 using CoorinWeb.Loki.Mark.Auth.DAOs;
@@ -75,39 +78,51 @@ namespace CoorinWeb.Loki.Global
         // lo cual podría necesitar una refactorización si la lógica es más general.
         public static class Ejecutivo1
         {
-            public static DataTable TablaParámetros { get; private set; }
-            public static DataTable TablaAgrupar { get; private set; }
+            // Mantener los nombres históricos, pero no compartir tablas mutables entre peticiones.
+            public static DataTable TablaParámetros => CrearTablaParametros();
+            public static DataTable TablaAgrupar => CrearTablaAgrupar();
 
-            static Ejecutivo1()
+            public static DataTable CrearTablaParametros()
             {
-                // Actualizar para que coincida con la estructura de la BD
-                TablaParámetros = new DataTable("Parametros");
-                TablaParámetros.Columns.Add("Concepto", typeof(string));
-                TablaParámetros.Columns.Add("Campo", typeof(string));
-                TablaParámetros.Columns.Add("Valores", typeof(string));
-                TablaParámetros.Columns.Add("Parámetros", typeof(string));
-                TablaParámetros.Columns.Add("Dato", typeof(string));
+                var tabla = new DataTable("Parametros");
+                tabla.Columns.Add("Concepto", typeof(string));
+                tabla.Columns.Add("Campo", typeof(string));
+                tabla.Columns.Add("Valores", typeof(string));
+                tabla.Columns.Add("Parámetros", typeof(string));
+                tabla.Columns.Add("Dato", typeof(string));
+                return tabla;
+            }
 
-                // CORREGIR: Agregar la columna "Origen" que espera el método
-                TablaAgrupar = new DataTable("Agrupar");
-                TablaAgrupar.Columns.Add("Concepto", typeof(string));
-                TablaAgrupar.Columns.Add("Campo", typeof(string));
-                TablaAgrupar.Columns.Add("Origen", typeof(string)); // ← Esta es la columna faltante
+            public static DataTable CrearTablaAgrupar()
+            {
+                var tabla = new DataTable("Agrupar");
+                tabla.Columns.Add("Concepto", typeof(string));
+                tabla.Columns.Add("Campo", typeof(string));
+                tabla.Columns.Add("Origen", typeof(string));
+                return tabla;
             }
         }
 
         // Clase principal para la generación de consultas dinámicas.
         public class ConsultaGenerador
         {
-            private static DataSet _Consultas = new DataSet();
+            // El estado debe acompañar el flujo async de la petición y no ser global al proceso:
+            // distintos servidores pueden reutilizar el mismo idConsulta.
+            private static readonly AsyncLocal<DataSet?> _consultasPorFlujo = new();
+            private static DataSet _Consultas
+            {
+                get => _consultasPorFlujo.Value ??= CrearDataSetConsultas();
+                set => _consultasPorFlujo.Value = value;
+            }
             private readonly IDbContextFactory _dbContextFactory;
 
             public ConsultaGenerador(IDbContextFactory dbContextFactory)
             {
                 _dbContextFactory = dbContextFactory;
             }
-            static ConsultaGenerador()
+            private static DataSet CrearDataSetConsultas()
             {
+                var dataset = new DataSet();
                 DataTable dtConsultas = new DataTable("Consultas");
                 dtConsultas.Columns.Add("idConsulta", typeof(int));
                 dtConsultas.Columns.Add("idProducto", typeof(int));
@@ -121,20 +136,27 @@ namespace CoorinWeb.Loki.Global
                 //dtConsultas.Rows.Add(1, 101, 1);
                 //dtConsultas.Rows.Add(2, 102, 24);
 
-                _Consultas.Tables.Add(dtConsultas);
+                dataset.Tables.Add(dtConsultas);
+                return dataset;
             }
 
-            // Método estático async para cargar consultas desde la BD usando Dapper
-            // En tu ConsultaGenerador, verifica que la conexión sea correcta
-            public static async Task CargarDesdeBDAsync(IDbContextFactory dbContextFactory, string servidor)
+            // Este wrapper no debe ser async: asigna el snapshot al contexto del caller antes
+            // de iniciar la carga, para que la referencia fluya a toda la continuación async.
+            public static Task CargarDesdeBDAsync(IDbContextFactory dbContextFactory, string servidor)
+            {
+                // La carga crea las tres tablas desde la BD; empezar vacío evita
+                // agregar una segunda tabla "Consultas" sobre el snapshot inicial.
+                var consultas = new DataSet();
+                _Consultas = consultas;
+                return CargarDesdeBDCoreAsync(dbContextFactory, servidor, consultas);
+            }
+
+            private static async Task CargarDesdeBDCoreAsync(
+                IDbContextFactory dbContextFactory, string servidor, DataSet consultasActuales)
             {
                 try
                 {
-                    // Reiniciar el DataSet
-                    _Consultas = new DataSet();
-
-                    // NO usar using aquí - dejar que el caller maneje el ciclo de vida
-                    var dbContext = dbContextFactory.GetDbContext(servidor, "Collection");
+                    using var dbContext = dbContextFactory.GetDbContext(servidor, "Collection");
                     var conn = dbContext.Database.GetDbConnection();
 
                     if (conn.State != System.Data.ConnectionState.Open)
@@ -147,16 +169,17 @@ namespace CoorinWeb.Loki.Global
                     dtConsultas.Columns.Add("idCartera", typeof(int));
                     dtConsultas.Columns.Add("NombreConsulta", typeof(string)); // Agregar esta columna
                     dtConsultas.Columns.Add("Desde", typeof(DateTime)); // Agregar esta columna
+                    dtConsultas.Columns.Add("idEjecutivo_Insert", typeof(int));
                     dtConsultas.PrimaryKey = new DataColumn[] { dtConsultas.Columns["idConsulta"] };
 
                     var consultas = await conn.QueryAsync(
-                        "SELECT idConsulta, idProducto, idCartera, NombreConsulta, Desde FROM Consultas");
+                        "SELECT idConsulta, idProducto, idCartera, NombreConsulta, Desde, idEjecutivo_Insert FROM Consultas");
 
                     foreach (var c in consultas)
                     {
-                        dtConsultas.Rows.Add(c.idConsulta, c.idProducto, c.idCartera, c.NombreConsulta, c.Desde);
+                        dtConsultas.Rows.Add(c.idConsulta, c.idProducto, c.idCartera, c.NombreConsulta, c.Desde, c.idEjecutivo_Insert);
                     }
-                    _Consultas.Tables.Add(dtConsultas);
+                    consultasActuales.Tables.Add(dtConsultas);
 
                     // 2. Cargar tabla ConsultaParámetros
                     DataTable dtParametros = new DataTable("Parámetros");
@@ -174,7 +197,7 @@ namespace CoorinWeb.Loki.Global
                     {
                         dtParametros.Rows.Add(p.idConsulta, p.Concepto, p.Campo, p.Valores, p.Parámetros, p.Dato);
                     }
-                    _Consultas.Tables.Add(dtParametros);
+                    consultasActuales.Tables.Add(dtParametros);
 
                     // 3. Cargar tabla ConsultaAgrupar
                     DataTable dtAgrupar = new DataTable("Agrupar");
@@ -189,20 +212,20 @@ namespace CoorinWeb.Loki.Global
                     {
                         dtAgrupar.Rows.Add(a.idConsulta, a.Concepto, a.Campo);
                     }
-                    _Consultas.Tables.Add(dtAgrupar);
+                    consultasActuales.Tables.Add(dtAgrupar);
 
                     // 4. Crear relaciones
-                    _Consultas.Relations.Add("FK_Parámetros",
-                        _Consultas.Tables["Consultas"].Columns["idConsulta"],
-                        _Consultas.Tables["Parámetros"].Columns["idConsulta"], true);
+                    consultasActuales.Relations.Add("FK_Parámetros",
+                        consultasActuales.Tables["Consultas"].Columns["idConsulta"],
+                        consultasActuales.Tables["Parámetros"].Columns["idConsulta"], true);
 
-                    _Consultas.Relations.Add("FK_Agrupar",
-                        _Consultas.Tables["Consultas"].Columns["idConsulta"],
-                        _Consultas.Tables["Agrupar"].Columns["idConsulta"], true);
+                    consultasActuales.Relations.Add("FK_Agrupar",
+                        consultasActuales.Tables["Consultas"].Columns["idConsulta"],
+                        consultasActuales.Tables["Agrupar"].Columns["idConsulta"], true);
 
                     Console.WriteLine($"Se cargaron {dtConsultas.Rows.Count} consultas, {dtParametros.Rows.Count} parámetros, {dtAgrupar.Rows.Count} agrupaciones desde la BD");
 
-                    // Cerrar la conexión pero no disponer el contexto
+                    // Cerrar explícitamente; using también garantiza la liberación si falla una lectura.
                     await conn.CloseAsync();
                 }
                 catch (Exception ex)
@@ -223,8 +246,8 @@ namespace CoorinWeb.Loki.Global
             {
                 Columnas = new ArrayList();
 
-                DataTable tblParámetros = Ejecutivo1.TablaParámetros;
-                DataTable tblAgrupar = Ejecutivo1.TablaAgrupar;
+                DataTable tblParámetros = Ejecutivo1.CrearTablaParametros();
+                DataTable tblAgrupar = Ejecutivo1.CrearTablaAgrupar();
 
                 DataRow drConsulta = _Consultas.Tables["Consultas"].Rows.Find(idConsulta);
                 if (drConsulta == null || idConsulta <= 0)
@@ -233,8 +256,12 @@ namespace CoorinWeb.Loki.Global
                 DateTime dtDesde;
                 LlenaConsulta(idConsulta, tblParámetros, tblAgrupar, out dtDesde);
 
+                object? idProducto = drConsulta.IsNull("idProducto")
+                    ? null
+                    : Convert.ToInt32(drConsulta["idProducto"]);
+
                 return GeneraQueryCuentas(
-                    Convert.ToInt32(drConsulta["idProducto"]),
+                    idProducto,
                     tblParámetros,
                     tblAgrupar,
                     Resultado.Cuentas,
@@ -367,118 +394,113 @@ namespace CoorinWeb.Loki.Global
                     var tblConsultas = _Consultas.Tables["Consultas"];
                     var tblParametros = _Consultas.Tables["Parámetros"];
                     var tblAgrupar = _Consultas.Tables["Agrupar"];
+                    if (!tblConsultas.Columns.Contains("idEjecutivo_Insert"))
+                        tblConsultas.Columns.Add("idEjecutivo_Insert", typeof(int));
 
-                    // Verificar si ya existe por nombre
-                    var drExist = tblConsultas.Select($"NombreConsulta = '{sNombreConsulta}'");
-                    if (drExist.Length == 1)
-                        idConsulta = Convert.ToInt32(drExist[0]["idConsulta"]);
+                    if (!parametros.Columns.Contains("idConsulta"))
+                        parametros.Columns.Add("idConsulta", typeof(int));
+                    if (!agrupar.Columns.Contains("idConsulta"))
+                        agrupar.Columns.Add("idConsulta", typeof(int));
 
-                    // DELETE 
-                    if (idConsulta != 0 && string.IsNullOrWhiteSpace(sNombreConsulta))
+                    using var transaction = conn.BeginTransaction(IsolationLevel.Serializable);
+                    int targetId = idConsulta;
+                    bool updating = false;
+                    if (targetId > 0)
                     {
-                        await conn.ExecuteAsync("DELETE FROM Consultas WHERE idConsulta = @idConsulta;", new { idConsulta });
-                        var rowToDelete = tblConsultas.Rows.Find(idConsulta);
-                        rowToDelete?.Delete();
+                        updating = await conn.ExecuteScalarAsync<int>(
+                            "SELECT COUNT(1) FROM Consultas WITH (UPDLOCK, HOLDLOCK) WHERE idConsulta = @idConsulta AND idEjecutivo_Insert = @idEjecutivo;",
+                            new { idConsulta = targetId, idEjecutivo }, transaction) == 1;
+                        if (!updating)
+                        {
+                            transaction.Rollback();
+                            return OperacionConsulta.Error;
+                        }
+                    }
+                    else if (!string.IsNullOrWhiteSpace(sNombreConsulta))
+                    {
+                        targetId = await conn.ExecuteScalarAsync<int?>(
+                            "SELECT TOP (1) idConsulta FROM Consultas WITH (UPDLOCK, HOLDLOCK) WHERE idEjecutivo_Insert = @idEjecutivo AND NombreConsulta = @Nombre ORDER BY idConsulta;",
+                            new { idEjecutivo, Nombre = sNombreConsulta }, transaction) ?? 0;
+                        updating = targetId > 0;
+                    }
+
+                    if (targetId > 0 && string.IsNullOrWhiteSpace(sNombreConsulta))
+                    {
+                        await conn.ExecuteAsync("DELETE FROM ConsultaAgrupar WHERE idConsulta = @idConsulta; DELETE FROM ConsultaParámetros WHERE idConsulta = @idConsulta; DELETE FROM Consultas WHERE idConsulta = @idConsulta AND idEjecutivo_Insert = @idEjecutivo;",
+                            new { idConsulta = targetId, idEjecutivo }, transaction);
+                        transaction.Commit();
+                        foreach (DataRow row in tblParametros.Select($"idConsulta = {targetId}")) row.Delete();
+                        foreach (DataRow row in tblAgrupar.Select($"idConsulta = {targetId}")) row.Delete();
+                        tblParametros.AcceptChanges(); tblAgrupar.AcceptChanges();
+                        tblConsultas.Rows.Find(targetId)?.Delete();
                         tblConsultas.AcceptChanges();
                         return OperacionConsulta.Delete;
                     }
 
-                    // INSERT
-                    if (!string.IsNullOrEmpty(sNombreConsulta))
+                    if (string.IsNullOrWhiteSpace(sNombreConsulta))
                     {
-                        if (!parametros.Columns.Contains("idConsulta"))
-                            parametros.Columns.Add("idConsulta", typeof(int));
-                        if (!agrupar.Columns.Contains("idConsulta"))
-                            agrupar.Columns.Add("idConsulta", typeof(int));
-
-                        string sQuery = @"
-                        INSERT INTO Consultas (idEjecutivo_Insert, NombreConsulta, idProducto, idCartera, Desde)
-                        VALUES (@idEjecutivo, @Nombre, @idProducto, @idCartera, @Desde);
-                        DECLARE @idConsulta INT = SCOPE_IDENTITY();";
-
-                        // INSERT Agrupar
-                        if (agrupar.Rows.Count > 0)
-                        {
-                            sQuery += "\nINSERT INTO ConsultaAgrupar (idConsulta, Campo, Concepto) VALUES ";
-                            for (int i = 0; i < agrupar.Rows.Count; i++)
-                            {
-                                sQuery += $"(@idConsulta, '{agrupar.Rows[i]["Campo"]?.ToString().Replace("'", "''")}', '{agrupar.Rows[i]["Concepto"]?.ToString().Replace("'", "''")}')";
-                                if (i < agrupar.Rows.Count - 1) sQuery += ",";
-                            }
-                            sQuery += ";";
-                        }
-
-                        // INSERT Parámetros
-                        if (parametros.Rows.Count > 0)
-                        {
-                            sQuery += "\nINSERT INTO ConsultaParámetros (idConsulta, Concepto, Campo, Valores, Parámetros, Dato) VALUES ";
-                            for (int i = 0; i < parametros.Rows.Count; i++)
-                            {
-                                sQuery += $"(@idConsulta, " +
-                                          $"'{parametros.Rows[i]["Concepto"]?.ToString().Replace("'", "''")}', " +
-                                          $"'{parametros.Rows[i]["Campo"]?.ToString().Replace("'", "''")}', " +
-                                          $"N'{parametros.Rows[i]["Valores"]?.ToString().Replace("'", "''")}', " +
-                                          $"N'{parametros.Rows[i]["Parámetros"]?.ToString().Replace("'", "''")}', " +
-                                          $"'{parametros.Rows[i]["Dato"]?.ToString().Replace("'", "''")}')";
-                                if (i < parametros.Rows.Count - 1) sQuery += ",";
-                            }
-                            sQuery += ";";
-                        }
-
-                        sQuery += "\nSELECT @idConsulta;";
-
-                        var paramInsert = new
-                        {
-                            idEjecutivo,
-                            Nombre = sNombreConsulta,
-                            idProducto = idProducto ?? DBNull.Value,
-                            idCartera = idCartera ?? DBNull.Value,
-                            Desde = desde
-                        };
-
-                        int newId = await conn.ExecuteScalarAsync<int>(sQuery, paramInsert);
-
-                        // Actualizar DataTables locales
-                        foreach (DataRow row in agrupar.Rows)
-                            row["idConsulta"] = newId;
-                        foreach (DataRow row in parametros.Rows)
-                            row["idConsulta"] = newId;
-
-                        tblAgrupar.Clear();
-                        tblParametros.Clear();
-                        foreach (DataRow row in agrupar.Rows)
-                            tblAgrupar.ImportRow(row);
-                        foreach (DataRow row in parametros.Rows)
-                            tblParametros.ImportRow(row);
-
-                        // Agregar o actualizar consulta
-                        var existingRow = tblConsultas.Rows.Find(newId);
-                        if (existingRow != null)
-                        {
-                            existingRow["idProducto"] = idProducto ?? DBNull.Value;
-                            existingRow["idCartera"] = idCartera ?? DBNull.Value;
-                            existingRow["NombreConsulta"] = sNombreConsulta;
-                            existingRow["Desde"] = desde;
-                            existingRow["idEjecutivo_Insert"] = idEjecutivo;
-                            tblConsultas.AcceptChanges();
-                            return OperacionConsulta.Update;
-                        }
-                        else
-                        {
-                            var newRow = tblConsultas.NewRow();
-                            newRow["idConsulta"] = newId;
-                            newRow["idProducto"] = idProducto ?? DBNull.Value;
-                            newRow["idCartera"] = idCartera ?? DBNull.Value;
-                            newRow["NombreConsulta"] = sNombreConsulta;
-                            newRow["Desde"] = desde;
-                            newRow["idEjecutivo_Insert"] = idEjecutivo;
-                            tblConsultas.Rows.Add(newRow);
-                            tblConsultas.AcceptChanges();
-                            return OperacionConsulta.Insert;
-                        }
+                        transaction.Rollback();
+                        return OperacionConsulta.Error;
                     }
 
-                    return OperacionConsulta.Error;
+                    if (updating)
+                    {
+                        await conn.ExecuteAsync("UPDATE Consultas SET NombreConsulta = @Nombre, idProducto = @idProducto, idCartera = @idCartera, Desde = @Desde WHERE idConsulta = @idConsulta AND idEjecutivo_Insert = @idEjecutivo; DELETE FROM ConsultaAgrupar WHERE idConsulta = @idConsulta; DELETE FROM ConsultaParámetros WHERE idConsulta = @idConsulta;",
+                            new { idConsulta = targetId, idEjecutivo, Nombre = sNombreConsulta, idProducto = idProducto ?? DBNull.Value, idCartera = idCartera ?? DBNull.Value, Desde = desde }, transaction);
+                    }
+                    else
+                    {
+                        targetId = await conn.ExecuteScalarAsync<int>("INSERT INTO Consultas (idEjecutivo_Insert, NombreConsulta, idProducto, idCartera, Desde) VALUES (@idEjecutivo, @Nombre, @idProducto, @idCartera, @Desde); SELECT CAST(SCOPE_IDENTITY() AS int);",
+                            new { idEjecutivo, Nombre = sNombreConsulta, idProducto = idProducto ?? DBNull.Value, idCartera = idCartera ?? DBNull.Value, Desde = desde }, transaction);
+                    }
+
+                    var sqlAgrupar = new System.Text.StringBuilder();
+                    var sqlParametros = new System.Text.StringBuilder();
+                    var values = new DynamicParameters();
+                    values.Add("idConsulta", targetId);
+                    for (int i = 0; i < agrupar.Rows.Count; i++)
+                    {
+                        if (i > 0) sqlAgrupar.Append(",");
+                        sqlAgrupar.Append($"(@idConsulta, @CampoA{i}, @ConceptoA{i})");
+                        values.Add($"CampoA{i}", agrupar.Rows[i]["Campo"]?.ToString());
+                        values.Add($"ConceptoA{i}", agrupar.Rows[i]["Concepto"]?.ToString());
+                    }
+                    if (agrupar.Rows.Count > 0)
+                        await conn.ExecuteAsync("INSERT INTO ConsultaAgrupar (idConsulta, Campo, Concepto) VALUES " + sqlAgrupar, values, transaction);
+
+                    for (int i = 0; i < parametros.Rows.Count; i++)
+                    {
+                        if (i > 0) sqlParametros.Append(",");
+                        sqlParametros.Append($"(@idConsulta, @ConceptoP{i}, @CampoP{i}, @ValoresP{i}, @ParametrosP{i}, @DatoP{i})");
+                        values.Add($"ConceptoP{i}", parametros.Rows[i]["Concepto"]?.ToString());
+                        values.Add($"CampoP{i}", parametros.Rows[i]["Campo"]?.ToString());
+                        values.Add($"ValoresP{i}", parametros.Rows[i]["Valores"]?.ToString());
+                        values.Add($"ParametrosP{i}", parametros.Columns.Contains("Parámetros") ? parametros.Rows[i]["Parámetros"]?.ToString() : null);
+                        values.Add($"DatoP{i}", parametros.Columns.Contains("Dato") ? parametros.Rows[i]["Dato"]?.ToString() : null);
+                    }
+                    if (parametros.Rows.Count > 0)
+                        await conn.ExecuteAsync("INSERT INTO ConsultaParámetros (idConsulta, Concepto, Campo, Valores, Parámetros, Dato) VALUES " + sqlParametros, values, transaction);
+
+                    transaction.Commit();
+
+                    foreach (DataRow row in agrupar.Rows) row["idConsulta"] = targetId;
+                    foreach (DataRow row in parametros.Rows) row["idConsulta"] = targetId;
+                    foreach (DataRow row in tblParametros.Select($"idConsulta = {targetId}")) row.Delete();
+                    foreach (DataRow row in tblAgrupar.Select($"idConsulta = {targetId}")) row.Delete();
+                    foreach (DataRow row in tblConsultas.Select($"idConsulta = {targetId}")) row.Delete();
+                    tblParametros.AcceptChanges(); tblAgrupar.AcceptChanges(); tblConsultas.AcceptChanges();
+                    foreach (DataRow row in agrupar.Rows) tblAgrupar.ImportRow(row);
+                    foreach (DataRow row in parametros.Rows) tblParametros.ImportRow(row);
+                    var newRow = tblConsultas.NewRow();
+                    newRow["idConsulta"] = targetId;
+                    newRow["idProducto"] = idProducto ?? DBNull.Value;
+                    newRow["idCartera"] = idCartera ?? DBNull.Value;
+                    newRow["NombreConsulta"] = sNombreConsulta;
+                    newRow["Desde"] = desde;
+                    newRow["idEjecutivo_Insert"] = idEjecutivo;
+                    tblConsultas.Rows.Add(newRow);
+                    tblConsultas.AcceptChanges();
+                    return updating ? OperacionConsulta.Update : OperacionConsulta.Insert;
                 }
                 catch (Exception ex)
                 {
@@ -1048,6 +1070,164 @@ namespace CoorinWeb.Loki.Global
 
             //    return new SqlQueryData(sQuery, alColumnas); // Se devuelve el objeto completo
             //}
+            private static readonly HashSet<string> CamposCuentaPermitidos = new(StringComparer.OrdinalIgnoreCase)
+            {
+                "Situación", "Nivel", "Sucursal", "CausaNoPago", "RFC", "Bloqueo"
+            };
+
+            private static readonly HashSet<string> CamposConteoPermitidos = new(StringComparer.Ordinal)
+            {
+                "Gestiones", "Visitas", "Comentarios", "Chats", "Correos", "Emails", "Cartas",
+                "Blasters", "SMSs", "Telegramas", "Domicilios", "Teléfonos", "Pagos", "SumaPagos"
+            };
+
+            private static readonly HashSet<string> CamposFechaPermitidos = new(StringComparer.Ordinal)
+            {
+                "Activación", "Última gestión", "Última visita", "Último pago", "Última negociación", "Próximo seguimiento"
+            };
+
+            private static string NormalizarCampoFiltroCuentas(string concepto, string campo)
+            {
+                if (concepto == "Cuenta")
+                {
+                    var campoCuenta = CamposCuentaPermitidos.FirstOrDefault(
+                        campoPermitido => string.Equals(campoPermitido, campo, StringComparison.OrdinalIgnoreCase));
+                    if (campoCuenta != null)
+                        return campoCuenta;
+                }
+
+                bool valido = concepto switch
+                {
+                    "Cuenta" => false,
+                    "Producto" => !string.IsNullOrWhiteSpace(campo) && campo.Length <= 128 &&
+                        Regex.IsMatch(campo, @"^[\p{L}\p{N}_#][\p{L}\p{N}_# %\-]*$", RegexOptions.CultureInvariant),
+                    "Conteos" => CamposConteoPermitidos.Contains(campo),
+                    "Fechas" => CamposFechaPermitidos.Contains(campo),
+                    _ => false
+                };
+
+                if (!valido)
+                    throw new ArgumentException($"El campo '{campo}' no está permitido para el concepto '{concepto}'.");
+
+                return campo;
+            }
+
+            private static string NormalizarListaEnteros(string valores)
+            {
+                var ids = valores.Split(',')
+                    .Select(valor => valor.Trim().TrimStart('=', '≠').Trim())
+                    .ToArray();
+                if (ids.Length == 0 || ids.Any(id =>
+                        !int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out _)))
+                    throw new ArgumentException("El filtro de catálogo debe contener únicamente IDs enteros no negativos.");
+
+                return string.Join(",", ids.Select(id => int.Parse(id, NumberStyles.None, CultureInfo.InvariantCulture)
+                    .ToString(CultureInfo.InvariantCulture)));
+            }
+
+            private static string NormalizarListaTextoSql(string valores)
+            {
+                string limpio = valores.Trim();
+                if (limpio.StartsWith("≠", StringComparison.Ordinal) || limpio.StartsWith("=", StringComparison.Ordinal))
+                    limpio = limpio.Substring(1).Trim();
+
+                var valoresTexto = new List<string>();
+                bool esListaSqlFormateada = Regex.IsMatch(
+                    limpio,
+                    @"^\s*'(?:''|[^'])*'(?:\s*,\s*'(?:''|[^'])*')*\s*$",
+                    RegexOptions.CultureInvariant);
+                if (esListaSqlFormateada)
+                {
+                    int posicion = 0;
+                    while (posicion < limpio.Length)
+                    {
+                        while (posicion < limpio.Length && (char.IsWhiteSpace(limpio[posicion]) || limpio[posicion] == ',')) posicion++;
+                        if (posicion == limpio.Length) break;
+                        if (limpio[posicion++] != '\'')
+                            throw new ArgumentException("La lista de texto contiene comillas con formato inválido.");
+
+                        var valor = new System.Text.StringBuilder();
+                        bool cerrado = false;
+                        while (posicion < limpio.Length)
+                        {
+                            if (limpio[posicion] != '\'')
+                            {
+                                valor.Append(limpio[posicion++]);
+                                continue;
+                            }
+
+                            if (posicion + 1 < limpio.Length && limpio[posicion + 1] == '\'')
+                            {
+                                valor.Append('\'');
+                                posicion += 2;
+                                continue;
+                            }
+
+                            posicion++;
+                            cerrado = true;
+                            break;
+                        }
+
+                        if (!cerrado)
+                            throw new ArgumentException("La lista de texto contiene una comilla sin cerrar.");
+                        valoresTexto.Add(valor.ToString());
+                        while (posicion < limpio.Length && char.IsWhiteSpace(limpio[posicion])) posicion++;
+                        if (posicion < limpio.Length && limpio[posicion] != ',')
+                            throw new ArgumentException("La lista de texto contiene sintaxis no permitida.");
+                    }
+                }
+                else
+                {
+                    // Si no coincide exactamente con una lista de literales SQL,
+                    // se interpreta íntegramente como dato y se escapa abajo.
+                    valoresTexto.AddRange(limpio.Split(',').Select(valor => valor.Trim().TrimStart('=', '≠')));
+                }
+
+                if (valoresTexto.Count == 0)
+                    throw new ArgumentException("El filtro de texto requiere al menos un valor.");
+
+                return string.Join(",", valoresTexto.Select(valor => "'" + valor.Replace("'", "''", StringComparison.Ordinal) + "'"));
+            }
+
+            private static string[] NormalizarComparacionesNumericas(string valores) =>
+                valores.Split(',').Select(NormalizarComparacionNumerica).ToArray();
+
+            private static string NormalizarComparacionNumerica(string valor)
+            {
+                var (operador, literal) = SepararOperadorYLiteral(valor);
+                if (!decimal.TryParse(literal, NumberStyles.Number, CultureInfo.InvariantCulture, out var numero) &&
+                    !decimal.TryParse(literal, NumberStyles.Number, CultureInfo.CurrentCulture, out numero))
+                    throw new ArgumentException($"El valor numérico '{literal}' no es válido.");
+                return operador + " " + numero.ToString(CultureInfo.InvariantCulture);
+            }
+
+            private static string[] NormalizarComparacionesFecha(string valores) =>
+                valores.Split(',').Select(valor =>
+                {
+                    var (operador, literal) = SepararOperadorYLiteral(valor);
+                    literal = literal.Trim().Trim('\'');
+                    if (!DateTime.TryParse(literal, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out var fecha) &&
+                        !DateTime.TryParse(literal, CultureInfo.CurrentCulture, DateTimeStyles.AllowWhiteSpaces, out fecha))
+                        throw new ArgumentException($"El valor de fecha '{literal}' no es válido.");
+                    return operador + " '" + fecha.ToString("yyyy-MM-ddTHH:mm:ss.fff", CultureInfo.InvariantCulture) + "'";
+                }).ToArray();
+
+            private static (string Operador, string Literal) SepararOperadorYLiteral(string valor)
+            {
+                string limpio = valor.Trim();
+                foreach (var candidato in new[] { ">=", "<=", "<>", "!=", "≥", "≤", "≠", ">", "<", "=" })
+                {
+                    if (!limpio.StartsWith(candidato, StringComparison.Ordinal)) continue;
+                    string operador = candidato switch
+                    {
+                        "≥" => ">=", "≤" => "<=", "≠" or "!=" => "<>", _ => candidato
+                    };
+                    return (operador, limpio.Substring(candidato.Length).Trim());
+                }
+
+                return ("=", limpio);
+            }
+
             public static SqlQueryData GeneraQueryCuentas(object idProducto,DataTable tblParámetros, DataTable tblAgrupar,Resultado Conteo,DateTime Desde,object idCarteraParam,ref ArrayList listaColumnas)
             {
                 // Inicializamos SqlQueryData
@@ -1056,7 +1236,7 @@ namespace CoorinWeb.Loki.Global
                 queryData.Columns = listaColumnas;
 
                 // Manejo de idProducto y idCartera
-                if (idProducto != null && idProducto.ToString() == "")
+                if (idProducto != null && (idProducto.ToString() == "" || idProducto.ToString() == "0"))
                     idProducto = null;
 
                 int idCartera = idCarteraParam == null || idCarteraParam.ToString() == ""
@@ -1090,6 +1270,7 @@ namespace CoorinWeb.Loki.Global
                     string concepto = drFila["Concepto"].ToString();
                     string campo = drFila["Campo"].ToString();
                     string valores = drFila["Valores"].ToString();
+                    campo = NormalizarCampoFiltroCuentas(concepto, campo);
                     string sNot = valores.Contains("≠") ? "NOT" : "";
 
                     switch (concepto)
@@ -1099,15 +1280,15 @@ namespace CoorinWeb.Loki.Global
                             {
                                 sFrom += "\tINNER JOIN dbCollection..RelacionesCatálogos R ON C.idSituación = R.idValor1 \r\n";
                                 sFrom += "\tINNER JOIN dbCollection..ValoresCatálogo Nivel ON R.idValor2 = Nivel.idValor\r\n";
-                                sWhere += "\tAND R.idValor2 " + sNot + " IN (" + valores + ") \r\n";
+                                sWhere += "\tAND R.idValor2 " + sNot + " IN (" + NormalizarListaEnteros(valores) + ") \r\n";
                                 sWhere += "\tAND Nivel.idCatálogo = 4 \r\n";
                             }
                             else if (campo == "RFC")
-                                sWhere += "\tAND RTRIM(LTRIM(C.RFC)) " + sNot + " IN (" + valores.Replace("=", "'").Replace("≠", "'").Replace(",", "',") + "') \r\n";
+                                sWhere += "\tAND RTRIM(LTRIM(C.RFC)) " + sNot + " IN (" + NormalizarListaTextoSql(valores) + ") \r\n";
                             else if (campo == "Bloqueo")
-                                sWhere += "\tAND C." + campo + " " + sNot + " IN (" + valores + ") \r\n";
+                                sWhere += "\tAND C." + campo + " " + sNot + " IN (" + NormalizarListaEnteros(valores) + ") \r\n";
                             else
-                                sWhere += "\tAND C.id" + campo + " " + sNot + " IN (" + valores + ") \r\n";
+                                sWhere += "\tAND C.id" + campo + " " + sNot + " IN (" + NormalizarListaEnteros(valores) + ") \r\n";
                             break;
 
                         case "Producto":
@@ -1120,26 +1301,17 @@ namespace CoorinWeb.Loki.Global
                             //    sWhere += "\tAND ISNULL(Y.[" + campo + "], '') " + sNot + " IN (" + valores.Replace("=", "'").Replace("≠", "'").Replace(",", "',") + "') \r\n";
                             if (drFila["Dato"].ToString() == "char")
                             {
-                                // Si los valores ya vienen formateados con comillas simples, usarlos directamente
-                                if (valores.Contains("'"))
-                                {
-                                    sWhere += "\tAND ISNULL(Y.[" + campo + "], '') " + sNot + " IN (" + valores + ") \r\n";
-                                }
-                                else
-                                {
-                                    // Agregar comillas simples a cada valor
-                                    var valoresArray = valores.Split(',');
-                                    var valoresConComillas = string.Join(", ", valoresArray.Select(v => $"'{v.Trim()}'"));
-                                    sWhere += "\tAND ISNULL(Y.[" + campo + "], '') " + sNot + " IN (" + valoresConComillas + ") \r\n";
-                                }
+                                sWhere += "\tAND ISNULL(Y.[" + campo + "], '') " + sNot + " IN (" + NormalizarListaTextoSql(valores) + ") \r\n";
                             }
 
                             else if (drFila["Dato"].ToString() == "int")
-                                foreach (var val in valores.Replace("≠", "<>").Split(','))
+                                foreach (var val in NormalizarComparacionesNumericas(valores))
                                     sWhere += "\tAND CASE WHEN ISNUMERIC(Y.[" + campo + "]) = 1 THEN CONVERT(MONEY, Y.[" + campo + "]) ELSE NULL END " + val + "\r\n";
                             else if (drFila["Dato"].ToString() == "date")
-                                foreach (var val in valores.Replace("≠", "<>").Split(','))
+                                foreach (var val in NormalizarComparacionesFecha(valores))
                                     sWhere += "\tAND CASE WHEN ISDATE(Y.[" + campo + "]) = 1 THEN CONVERT(DATETIME, Y.[" + campo + "]) ELSE NULL END " + val + "\r\n";
+                            else
+                                throw new ArgumentException($"El tipo de dato '{drFila["Dato"]}' no está permitido para el campo de producto '{campo}'.");
                             break;
                         case "Conteos":
                             {
@@ -1187,7 +1359,7 @@ namespace CoorinWeb.Loki.Global
                                     {
                                         if (!string.IsNullOrEmpty(val.Trim()))
                                         {
-                                            sWhere += "\t AND ISNULL(" + sAlias + ".Conteo,0) " + val.Trim() + "\r\n";
+                                        sWhere += "\t AND ISNULL(" + sAlias + ".Conteo,0) " + NormalizarComparacionNumerica(val) + "\r\n";
                                         }
                                     }
                                 }
@@ -1208,30 +1380,11 @@ namespace CoorinWeb.Loki.Global
                                 _ => ""
                             };
 
-                            foreach (var val in valores.Replace("≠", "<>").Replace("''", "'").Split(','))
+                            foreach (var val in NormalizarComparacionesFecha(valores))
                             {
-                                string operador = "=";
-                                string valorFecha = val.Trim();
-
-                                // Extraer operador correctamente
-                                if (val.StartsWith(">=") || val.StartsWith("<=") || val.StartsWith("<>"))
-                                {
-                                    operador = val.Substring(0, 2);
-                                    valorFecha = val.Substring(2).Trim();
-                                }
-                                else if (val.StartsWith(">") || val.StartsWith("<") || val.StartsWith("="))
-                                {
-                                    operador = val.Substring(0, 1);
-                                    valorFecha = val.Substring(1).Trim();
-                                }
-
-                                // Limpiar comillas extras y espacios
-                                valorFecha = valorFecha.Trim().Trim('\'').Trim();
-
-                                if (!string.IsNullOrEmpty(col) && !string.IsNullOrEmpty(valorFecha))
-                                {
-                                    sWhere += $"\tAND C.{col} {operador} '{valorFecha}'\r\n";
-                                }
+                                if (string.IsNullOrEmpty(col))
+                                    throw new ArgumentException($"El campo de fecha '{campo}' no está permitido.");
+                                sWhere += $"\tAND C.{col} {val}\r\n";
                             }
                             break;
                     }
@@ -1241,7 +1394,7 @@ namespace CoorinWeb.Loki.Global
                 foreach (DataRow drFila in tblAgrupar.Rows)
                 {
                     string concepto = drFila["Concepto"].ToString();
-                    string campo = drFila["Campo"].ToString();
+                    string campo = NormalizarCampoFiltroCuentas(concepto, drFila["Campo"].ToString());
 
                     switch (concepto)
                     {
@@ -1273,7 +1426,7 @@ namespace CoorinWeb.Loki.Global
                             else if (campo == "Nivel")
                             {
                                 sSelect += Conteo == Resultado.Detalle ?
-                                sSelect += "\t,Nivel.Valor AS 'Nivel' \r\n" :
+                                "\t,Nivel.Valor AS 'Nivel' \r\n" :
                                  "\t ,CONVERT(VARCHAR(3),Nivel.Orden) + ' ' + Nivel.Valor AS 'Nivel' \r\n ";
 
                                 sFrom += sFrom.Contains("Relaciones") ? "" : "\t INNER JOIN dbCollection..RelacionesCatálogos R ON C.idSituación = R.idValor1 \r\n";
@@ -1484,6 +1637,7 @@ namespace CoorinWeb.Loki.Global
                 sQuery += sSelect + sFrom + sWhere + sGroupBy;
 
                 queryData.Query = sQuery;
+                queryData.SqlQueryText = sQuery;
                 queryData.Columns = listaColumnas;
 
                 return queryData;
@@ -2279,7 +2433,7 @@ namespace CoorinWeb.Loki.Global
                        sColumnas = "";
 
                 CoorinWeb.Loki.Global.AccionamientosQueryHelper.SqlQueryData cuentasQueryData = QueryCuentas(idConsulta, ref alColumnas);
-                string sQueryCuentas = cuentasQueryData.SqlQueryText; // <<-- Esto requiere la propiedad SqlQueryText
+                string sQueryCuentas = cuentasQueryData.Query;
                 string sGroupBy = "";
 
                 // Columnas de la consulta de cuentas.
@@ -2319,7 +2473,7 @@ namespace CoorinWeb.Loki.Global
                             ;
                 }
 
-                if (sQueryCuentas != "")
+                if (!string.IsNullOrWhiteSpace(sQueryCuentas))
                     sQuery += "\tINNER JOIN ( \r\n " + sQueryCuentas + "\t) CC " +
                               "\r\n\t ON A.idCuenta  = CC.idCuenta \r\n";
 
@@ -2337,7 +2491,7 @@ namespace CoorinWeb.Loki.Global
                     "   FROM CorreosEnviados A \r\n"
                     ;
 
-                if (sQueryCuentas != "")
+                if (!string.IsNullOrWhiteSpace(sQueryCuentas))
                     sQuery += "\tINNER JOIN ( \r\n " + sQueryCuentas + "\t) CC " +
                               "\r\n\t ON A.idCuenta COLLATE DATABASE_DEFAULT = CC.idCuenta COLLATE DATABASE_DEFAULT \r\n";
 
@@ -2354,7 +2508,7 @@ namespace CoorinWeb.Loki.Global
                 if (Conteo != Resultado.ContarCuentas)
                     sQuery = sQuery.Replace(" DISTINCT ", " ");
 
-                if (Base == "dbComplemento.." && idConsulta != 0)
+                if (Base == "dbComplemento.." && idConsulta != 0 && !string.IsNullOrWhiteSpace(sQueryCuentas))
                 {
                     int J = 0;
                     sSelect = "";
@@ -2407,7 +2561,7 @@ namespace CoorinWeb.Loki.Global
                                  "LEFT JOIN ValoresCatálogo Acercamiento ON X.idAcercamiento = Acercamiento.idValor \r\n"
                                  ;
 
-                        if (sQueryCuentas != "")
+                        if (!string.IsNullOrWhiteSpace(sQueryCuentas))
                             sQuery += "\tINNER JOIN ( \r\n " + sQueryCuentas + "\t) CC " +
                                       "\r\n\t ON X.idCuenta = CC.idCuenta \r\n";
 
@@ -2433,7 +2587,7 @@ namespace CoorinWeb.Loki.Global
                                       "LEFT JOIN ValoresCatálogo Acercamiento ON X.idAcercamiento = Acercamiento.idValor \r\n"
                                       ;
 
-                            if (sQueryCuentas != "")
+                            if (!string.IsNullOrWhiteSpace(sQueryCuentas))
                                 sQuery += "\tINNER JOIN ( \r\n " + sQueryCuentas + "\t) CC " +
                                           "\r\n\t ON X.idCuenta = CC.idCuenta \r\n";
 
@@ -2464,7 +2618,7 @@ namespace CoorinWeb.Loki.Global
                                  " LEFT JOIN ValoresCatálogo TipoMensaje ON X.IdTipomensaje = TipoMensaje.idValor \r\n"
                                  ;
 
-                        if (sQueryCuentas != "")
+                        if (!string.IsNullOrWhiteSpace(sQueryCuentas))
                             sQuery += "\tINNER JOIN ( \r\n " + sQueryCuentas + "\t) CC " +
                                       "\r\n\t ON X.idCuenta = CC.idCuenta \r\n";
 
@@ -2491,7 +2645,7 @@ namespace CoorinWeb.Loki.Global
                                       "LEFT JOIN ValoresCatálogo TipoMensaje ON X.IdTipomensaje = TipoMensaje.idValor\r\n"
                                       ;
 
-                            if (sQueryCuentas != "")
+                            if (!string.IsNullOrWhiteSpace(sQueryCuentas))
                                 sQuery += "\tINNER JOIN ( \r\n " + sQueryCuentas + "\t) CC " +
                                           "\r\n\t ON X.idCuenta = CC.idCuenta \r\n";
 
@@ -2522,7 +2676,7 @@ namespace CoorinWeb.Loki.Global
                                  " LEFT JOIN ValoresCatálogo TipoMensaje ON X.IdTipomensaje = TipoMensaje.idValor \r\n"
                                  ;
 
-                        if (sQueryCuentas != "")
+                        if (!string.IsNullOrWhiteSpace(sQueryCuentas))
                             sQuery += "\tINNER JOIN ( \r\n " + sQueryCuentas + "\t) CC " +
                                       "\r\n\t ON X.idCuenta = CC.idCuenta \r\n";
 
@@ -2549,7 +2703,7 @@ namespace CoorinWeb.Loki.Global
                                       "LEFT JOIN ValoresCatálogo TipoMensaje ON X.IdTipomensaje = TipoMensaje.idValor\r\n"
                                       ;
 
-                            if (sQueryCuentas != "")
+                            if (!string.IsNullOrWhiteSpace(sQueryCuentas))
                                 sQuery += "\tINNER JOIN ( \r\n " + sQueryCuentas + "\t) CC " +
                                           "\r\n\t ON X.idCuenta = CC.idCuenta \r\n";
 
@@ -2585,8 +2739,8 @@ namespace CoorinWeb.Loki.Global
                 string sQuery = "SELECT \r\n " + sSelect +
                          " FROM dbCollection.dbo.fn_Ofrecimientos('" + Desde.ToString("yyyy-MM-dd") + "','" + Hasta.ToString("yyyy-MM-dd") + "', " + idCartera + ") Z ";
 
-                if (!string.IsNullOrEmpty(cuentasQueryData.Query))
-                    sQuery += "\tINNER JOIN ( \r\n " + cuentasQueryData + "\t) CC " +
+                if (!string.IsNullOrWhiteSpace(cuentasQueryData.Query))
+                    sQuery += "\tINNER JOIN ( \r\n " + cuentasQueryData.Query + "\t) CC " +
                         "\r\n\t ON Z.Cuenta = CC.idCuenta \r\n";
 
                 return sQuery;
@@ -2613,8 +2767,8 @@ namespace CoorinWeb.Loki.Global
                 string sQuery = "SELECT \r\n " + sSelect +
                          " FROM dbCollection.dbo.fn_BúsquedasPeriodo('" + Desde.ToString("yyyy-MM-dd") + "','" + Hasta.ToString("yyyy-MM-dd") + "', " + idCartera + ") Z ";
 
-                if (!string.IsNullOrEmpty(cuentasQueryData.Query))
-                    sQuery += "\tINNER JOIN ( \r\n " + cuentasQueryData + "\t) CC " +
+                if (!string.IsNullOrWhiteSpace(cuentasQueryData.Query))
+                    sQuery += "\tINNER JOIN ( \r\n " + cuentasQueryData.Query + "\t) CC " +
                         "\r\n\t ON Z.Cuenta = CC.idCuenta \r\n";
 
                 return sQuery;
@@ -2634,8 +2788,8 @@ namespace CoorinWeb.Loki.Global
                 string sQuery = "SELECT \r\n " + sSelect +
                         " FROM dbCollection.dbo.fn_Comentarios('" + Desde.ToString("yyyy-MM-dd") + "','" + Hasta.ToString("yyyy-MM-dd") + "', " + idCartera + ") Z ";
 
-                if (!string.IsNullOrEmpty(cuentasQueryData.Query))
-                    sQuery += "\tINNER JOIN ( \r\n " + cuentasQueryData + "\t) CC " +
+                if (!string.IsNullOrWhiteSpace(cuentasQueryData.Query))
+                    sQuery += "\tINNER JOIN ( \r\n " + cuentasQueryData.Query + "\t) CC " +
                         "\r\n\t ON Z.Cuenta = CC.idCuenta \r\n";
 
                 return sQuery;
@@ -2664,8 +2818,8 @@ namespace CoorinWeb.Loki.Global
                 string sQuery = "SELECT \r\n " + sSelect +
                          " FROM dbCollection.dbo.fn_CarteoDevuelto('" + Desde.ToString("yyyy-MM-dd") + "','" + Hasta.ToString("yyyy-MM-dd") + "', " + idCartera + ") Z ";
 
-                if (!string.IsNullOrEmpty(cuentasQueryData.Query))
-                    sQuery += "\tINNER JOIN ( \r\n " + cuentasQueryData + "\t) CC " +
+                if (!string.IsNullOrWhiteSpace(cuentasQueryData.Query))
+                    sQuery += "\tINNER JOIN ( \r\n " + cuentasQueryData.Query + "\t) CC " +
                         "\r\n\t ON Z.Cuenta = CC.idCuenta \r\n";
 
                 return sQuery;
@@ -2694,8 +2848,8 @@ namespace CoorinWeb.Loki.Global
                 string sQuery = "SELECT \r\n " + sSelect +
                         " FROM dbHistory.dbo.fn_ConsultaVGP('" + Desde.ToString("yyyy-MM-dd") + "','" + Hasta.ToString("yyyy-MM-dd") + "', " + idCartera + ") Z ";
 
-                if (!string.IsNullOrEmpty(cuentasQueryData.Query))
-                    sQuery += "\tINNER JOIN ( \r\n " + cuentasQueryData + "\t) CC " +
+                if (!string.IsNullOrWhiteSpace(cuentasQueryData.Query))
+                    sQuery += "\tINNER JOIN ( \r\n " + cuentasQueryData.Query + "\t) CC " +
                         "\r\n\t ON Z.Cuenta = CC.idCuenta \r\n";
 
                 return sQuery;
@@ -2717,7 +2871,7 @@ namespace CoorinWeb.Loki.Global
 
                     CoorinWeb.Loki.Global.AccionamientosQueryHelper.SqlQueryData cuentasQueryDataObject =
                         CoorinWeb.Loki.Global.AccionamientosQueryHelper.ConsultaGenerador.QueryCuentas(idConsulta, ref alColumnas);
-                    string sQueryCuentas = cuentasQueryDataObject.SqlQueryText;
+                    string sQueryCuentas = cuentasQueryDataObject.Query;
 
 
                     sQueryReportePagos =
@@ -2743,7 +2897,7 @@ namespace CoorinWeb.Loki.Global
                                     " FROM ( " + sQueryReportePagos + ") Z ";
 
                     // Se usa la cadena SQL extraída.
-                    if (sQueryCuentas != "")
+                    if (!string.IsNullOrWhiteSpace(sQueryCuentas))
                         sQuery += "\tINNER JOIN ( \r\n " + sQueryCuentas + "\t) CC " +
                             "\r\n\t ON Z.Cuenta = CC.idCuenta \r\n";
 

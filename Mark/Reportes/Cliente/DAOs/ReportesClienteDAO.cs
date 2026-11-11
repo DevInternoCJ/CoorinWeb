@@ -63,9 +63,13 @@ namespace Loki.Mark.Reportes.Cliente.DAOs
 		/// </returns>
 		public async Task<Dictionary<string, IEnumerable<dynamic>>> GenerarReporteAsync(
 					string servidor,
+					int idEjecutivo,
 					dynamic definicion,
 					GenerarReporteRequestDto parametrosUsuario)
 		{
+			if (idEjecutivo <= 0)
+				throw new ArgumentException("El ejecutivo autenticado no es válido.", nameof(idEjecutivo));
+
 			var dapperParams = new DynamicParameters();
 			var sqlBuilder = new StringBuilder(); // Solo para funciones
 			string sqlFinal;
@@ -80,6 +84,7 @@ namespace Loki.Mark.Reportes.Cliente.DAOs
 			bool paramDesde = definicion.ParamDesde;
 			bool paramHasta = definicion.ParamHasta;
 			bool paramProducto = definicion.ParamProducto;
+			bool esAnalisisCartera = funcionStoreOriginal.Contains("AnalisisCartera", StringComparison.OrdinalIgnoreCase);
 			short idCartera = definicion.IdCartera;
 			short idReporte = definicion.IdReporte;
 
@@ -104,42 +109,46 @@ namespace Loki.Mark.Reportes.Cliente.DAOs
 			// Limpiamos corchetes del nombre para la búsqueda en metadatos
 			expectedParamNames = await GetRoutineParameterNamesAsync(connection, esquema, funcionStoreLimpio.Replace("[", "").Replace("]", ""));
 
-			// --- 2. Construir Objeto Dapper Parameters ---
-			int dateParamIndex = 0;
-			foreach (string paramName in expectedParamNames)
+			// Legacy construye argumentos posicionales en este orden. Se asignan
+			// por ordinal SQL, no por el nombre formal (que puede variar por reporte).
+			var valoresLegacy = new List<(object Value, DbType Type)>();
+			if (esAnalisisCartera)
 			{
-				string dapperName = paramName.Substring(1); // Nombre sin '@' para Dapper
-
-				// Asignación de Fechas
-				if (paramName.Contains("fecha", StringComparison.OrdinalIgnoreCase))
+				if (paramProducto)
 				{
-					DateTime? dateValue = null;
-					if (paramDesde && paramHasta) dateValue = (dateParamIndex++ == 0) ? parametrosUsuario.FechaDesde : parametrosUsuario.FechaHasta;
-					else if (paramHasta) dateValue = parametrosUsuario.FechaHasta;
-					else if (paramDesde) dateValue = parametrosUsuario.FechaDesde;
+					valoresLegacy.Add((idCartera, DbType.Int16));
+					valoresLegacy.Add((ObtenerValorProducto(parametrosUsuario, idCartera, idReporte), DbType.Int32));
+				}
+				valoresLegacy.Add((idEjecutivo, DbType.Int32));
+			}
+			else
+			{
+				bool usaFechaTipada = idCartera == 5 && idReporte == 21;
+				if (paramDesde)
+					valoresLegacy.Add(ConvertirFechaLegacy(parametrosUsuario.FechaDesde!.Value, usaFechaTipada));
+				if (paramHasta)
+					valoresLegacy.Add(ConvertirFechaLegacy(parametrosUsuario.FechaHasta!.Value, usaFechaTipada));
+				if (paramProducto)
+					valoresLegacy.Add((ObtenerValorProducto(parametrosUsuario, idCartera, idReporte), DbType.Int32));
+			}
 
-					if (dateValue.HasValue) dapperParams.Add(dapperName, dateValue.Value.ToString("yyyy-MM-dd"));
-				}
-				// Asignación de Producto/Segmento
-				else if (paramName.Contains("producto", StringComparison.OrdinalIgnoreCase))
-				{
-					if (idCartera == 5 && idReporte == 21 && !string.IsNullOrEmpty(parametrosUsuario.Segmento))
-					{
-						int valorSegmento = parametrosUsuario.Segmento.Equals("Castigo", StringComparison.OrdinalIgnoreCase) ? 10 : 40;
-						dapperParams.Add(dapperName, valorSegmento);
-					}
-					else if (paramProducto)
-					{
-						dapperParams.Add(dapperName, parametrosUsuario.IdProducto);
-					}
-				}
-				// Añadir lógica para otros parámetros
+			if (expectedParamNames.Count < valoresLegacy.Count)
+				throw new InvalidOperationException(
+					$"La definición SQL del reporte {idReporte} tiene {expectedParamNames.Count} parámetros de entrada y Legacy envía {valoresLegacy.Count}.");
+
+			for (int i = 0; i < valoresLegacy.Count; i++)
+			{
+				string dapperName = expectedParamNames[i].TrimStart('@');
+				if (string.IsNullOrWhiteSpace(dapperName))
+					throw new InvalidOperationException("La definición del reporte contiene un parámetro SQL sin nombre.");
+				dapperParams.Add(dapperName, valoresLegacy[i].Value, valoresLegacy[i].Type);
 			}
 
 			// Parámetro de salida
 			if (nombresTabla && esSP)
 			{
-				dapperParams.Add("NombresParam", dbType: DbType.String, direction: ParameterDirection.Output, size: 8000);
+				// En Legacy @NombresParam es la variable cliente enlazada al parámetro formal @NombresTablas.
+				dapperParams.Add("NombresTablas", dbType: DbType.String, direction: ParameterDirection.Output, size: 8000);
 			}
 
 			// --- 3. Determinar SQL final y CommandType ---
@@ -151,7 +160,7 @@ namespace Loki.Mark.Reportes.Cliente.DAOs
 			else // Es Función
 			{
 				sqlBuilder.Append($"SELECT * FROM {nombreCalificado}("); // [Schema].[NombreFn]
-				sqlBuilder.Append(string.Join(", ", expectedParamNames)); // (@param1, @param2...)
+				sqlBuilder.Append(string.Join(", ", expectedParamNames.Take(valoresLegacy.Count))); // argumentos posicionales Legacy
 				sqlBuilder.Append(')');
 				sqlFinal = sqlBuilder.ToString();
 				commandTypeFinal = CommandType.Text;
@@ -159,7 +168,7 @@ namespace Loki.Mark.Reportes.Cliente.DAOs
 
 			int commandTimeoutSeconds = 1800;
 			// --- 4. Ejecutar y Procesar Resultados ---
-			var resultados = new Dictionary<string, IEnumerable<dynamic>>();
+			var tablas = new List<List<dynamic>>();
 			using (var multi = await connection.QueryMultipleAsync(
 				sqlFinal,
 				dapperParams,
@@ -167,24 +176,56 @@ namespace Loki.Mark.Reportes.Cliente.DAOs
 				commandTimeout: commandTimeoutSeconds
 				))
 			{
-				int tableIndex = 0;
-				string[] nombresTablaArray = (nombresTabla && esSP) ? dapperParams.Get<string>("NombresParam")?.Split('|') ?? Array.Empty<string>() : Array.Empty<string>();
-
 				while (!multi.IsConsumed)
 				{
 					var tablaActual = await multi.ReadAsync<dynamic>();
-					if (tablaActual.Any())
-					{
-						string nombreTabla = (nombresTablaArray.Length > tableIndex && !string.IsNullOrWhiteSpace(nombresTablaArray[tableIndex]))
-												? nombresTablaArray[tableIndex].Trim()
-												: $"Tabla{tableIndex + 1}";
-						resultados.Add(nombreTabla, tablaActual);
-					}
-					tableIndex++;
+					tablas.Add(tablaActual.ToList());
 				}
+			}
+
+			// Dapper fija los parámetros OUTPUT al cerrar GridReader; leerlos antes
+			// del using produce nombres vacíos aunque el procedimiento los haya enviado.
+			string[] nombresTablaArray = (nombresTabla && esSP)
+				? dapperParams.Get<string>("NombresTablas")?.Split('|') ?? Array.Empty<string>()
+				: Array.Empty<string>();
+			var resultados = new Dictionary<string, IEnumerable<dynamic>>();
+			// Legacy detiene la exportación si el primer result set no contiene filas.
+			if (tablas.Count == 0 || tablas[0].Count == 0)
+				return resultados;
+
+			for (int tableIndex = 0; tableIndex < tablas.Count; tableIndex++)
+			{
+				// Se conserva el contrato JSON existente: los result sets vacíos no se incluyen.
+				if (tablas[tableIndex].Count == 0)
+					continue;
+
+				string nombreTabla = (nombresTablaArray.Length > tableIndex && !string.IsNullOrWhiteSpace(nombresTablaArray[tableIndex]))
+					? nombresTablaArray[tableIndex].Trim()
+					: $"Tabla{tableIndex + 1}";
+				resultados.Add(nombreTabla, tablas[tableIndex]);
 			}
 			return resultados;
 			// La conexión se cierra aquí
+		}
+
+		private static int ObtenerValorProducto(
+			GenerarReporteRequestDto parametrosUsuario,
+			short idCartera,
+			short idReporte)
+		{
+			if (idCartera == 5 && idReporte == 21)
+				return string.Equals(parametrosUsuario.Segmento, "Castigo", StringComparison.OrdinalIgnoreCase) ? 10 : 40;
+
+			return parametrosUsuario.IdProducto
+				?? throw new ArgumentException("El parámetro 'IdProducto' es requerido para este reporte.");
+		}
+
+		private static (object Value, DbType Type) ConvertirFechaLegacy(DateTime fecha, bool tipada)
+		{
+			if (tipada)
+				return (fecha, DbType.DateTime);
+
+			return (fecha.ToString("yyyy-MM-dd"), DbType.String);
 		}
 
 
