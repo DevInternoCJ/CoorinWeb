@@ -6,13 +6,15 @@ import {
   getAddress,
 } from "../../../../../services/mark/Orochi/LokiServices";
 import { exportFromAPIResponse } from "../../../../../utils/ExcelExporter";
+import { useUserStore } from "../../../../../contextGlobal/userStore";
+import { filterExecutiveConsultations, getConsultationWalletOptions } from "../../../../../utils/consultationInfo";
 
 const AddressesContent = ({ mostrarTabla }) => {
   // Mensaje de footer dinámico
   const [loadingExcel, setLoadingExcel] = useState(false);
   const [errorExcel, setErrorExcel] = useState(null);
 
-  const userData = JSON.parse(localStorage.getItem("userData"));
+  const userData = useUserStore((state) => state.user);
   const idCartera = userData?.idCartera || 0;
   const idEjecutivo = userData?.idEjecutivo ?? null;
   const idProducto = userData?.idProducto ?? 0;
@@ -47,28 +49,8 @@ const AddressesContent = ({ mostrarTabla }) => {
     infoEjecutivo(idEjecutivo)
       .then((data) => {
         // Extraer carteras únicas
-        const carterasUnicas = Array.isArray(data)
-          ? Array.from(
-              new Map(
-                data.map((item) => [
-                  item.idCartera,
-                  {
-                    id: item.idCartera,
-                    nombre: item.NombreCartera || `Cartera ${item.idCartera}`,
-                  },
-                ]),
-              ).values(),
-            )
-          : [];
-        setCarterasOptions(carterasUnicas);
-        // Filtrar consultas por cartera e idProducto
-        const filtered = Array.isArray(data.consultas)
-          ? data.consultas.filter(
-              (item) =>
-                String(item.idCartera) === String(cartera) &&
-                String(item.idProducto) === String(idProducto),
-            )
-          : [];
+        setCarterasOptions(getConsultationWalletOptions(data));
+        const filtered = filterExecutiveConsultations(data, { walletId: cartera, productId: idProducto });
         setConsultasOptions(filtered);
       })
       .catch(() => {
@@ -214,7 +196,7 @@ const AddressesContent = ({ mostrarTabla }) => {
           <div className="flex justify-center min-w-0">
             <button
               type="button"
-              className="btn-success w-full min-w-[120px] px-6 py-2 text-base font-medium rounded-lg shadow-sm flex justify-center"
+              className="btn-success inline-flex w-auto items-center justify-center gap-x-2 rounded-lg px-3 py-2 text-sm font-medium shadow-sm"
               onClick={handleDownloadExcel}
               disabled={loadingExcel}
             >

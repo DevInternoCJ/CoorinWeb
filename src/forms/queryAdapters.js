@@ -11,6 +11,8 @@ export const getQueryDataType = (type) => ({
   texto: "char",
   numero: "int",
   fecha: "date",
+  tiempo: "time",
+  time: "time",
   bit: "char",
   list: "list",
   char: "char",
@@ -56,7 +58,8 @@ export const buildSearchCriteria = ({
 }) => ({
   servidor: servidor == null ? null : String(servidor).trim(),
   idCartera: Number(idCartera),
-  idProducto: idProducto == null || idProducto === "" ? null : Number(idProducto),
+  // NORI usa 0 para representar la vista general de una cartera.
+  idProducto: idProducto == null || idProducto === "" ? 0 : Number(idProducto),
   desdeFecha: desdeFecha ? new Date(`${desdeFecha}T00:00:00Z`).toISOString() : null,
   esDetalleResultado: Boolean(esDetalleResultado),
   idConsulta: idConsulta ? Number(idConsulta) : null,
@@ -64,3 +67,60 @@ export const buildSearchCriteria = ({
   agrupar: agrupar.map(toAgruparDto),
   jerarquiaEjecutivo: Number(jerarquiaEjecutivo) || 0,
 });
+
+export const buildGeneralSearchCriteria = ({
+  servidor,
+  idCartera,
+  idProducto,
+  idConsulta = null,
+  desdeFecha,
+  tipoResultado = 1,
+  parametros = [],
+  agrupar = [],
+  jerarquia = 0,
+}) => ({
+  servidor: servidor == null ? null : String(servidor).trim(),
+  idCartera: Number(idCartera),
+  idProducto: idProducto == null || idProducto === "" ? 0 : Number(idProducto),
+  desdeFecha: desdeFecha ? new Date(`${desdeFecha}T00:00:00Z`).toISOString() : null,
+  tipoResultado: Number(tipoResultado),
+  idConsulta: idConsulta == null || idConsulta === "" ? null : Number(idConsulta),
+  jerarquia: Number(jerarquia) || 0,
+  parametrosExtra: parametros.map(toParametroDto),
+  agruparExtra: agrupar.map(toAgruparDto),
+});
+
+export const normalizeSavedQuery = (query = {}) => {
+  const rawParameters = query.parametros ?? query.Parametros ?? [];
+  const rawGroups = query.agrupaciones ?? query.Agrupaciones ?? query.agrupar ?? query.Agrupar ?? [];
+
+  return {
+    idConsulta: Number(query.idConsulta ?? query.IdConsulta) || 0,
+    idCartera: Number(query.idCartera ?? query.IdCartera) || 0,
+    idProducto: Number(query.idProducto ?? query.IdProducto) || 0,
+    nombreConsulta: query.nombreConsulta ?? query.NombreConsulta ?? "",
+    desde: query.desde ?? query.Desde ?? null,
+    parametros: rawParameters.map((row, index) => {
+      const expression = String(row.valores ?? row.Valores ?? row.parámetros ?? row.Parametros ?? "");
+      return {
+        ...row,
+        id: row.id ?? row.Id ?? `${query.idConsulta ?? query.IdConsulta ?? "saved"}-${index}`,
+        concepto: row.concepto ?? row.Concepto ?? "",
+        campo: row.campo ?? row.Campo ?? "",
+        apiValores: expression,
+        valores: expression,
+        tipoValor: ({ list: "catalogo", char: "texto", int: "numero", date: "fecha", time: "tiempo" })[
+          String(row.dato ?? row.Dato ?? "char").toLowerCase()
+        ] ?? "texto",
+        operador: expression.match(/^(<=|>=|<>|=|<|>)/)?.[0] ?? "=",
+      };
+    }),
+    agrupaciones: rawGroups.map((row, index) => ({
+      ...row,
+      id: row.id ?? row.Id ?? `${query.idConsulta ?? query.IdConsulta ?? "saved"}-group-${index}`,
+      concepto: row.concepto ?? row.Concepto ?? "",
+      campo: row.campo ?? row.Campo ?? "",
+      nombre: row.nombre ?? row.Nombre ?? row.campo ?? row.Campo ?? "",
+    })),
+  };
+};

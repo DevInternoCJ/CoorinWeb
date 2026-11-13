@@ -20,46 +20,19 @@ const ModalEncargadosEjecutivos = ({ onClose }) => {
         <GlobalModal isOpen onClose={onClose} onBackdropClick={handleBackdropClick} title="Encargados de ejecutivos" mode="content" showHeader={false} showCloseButton={false} closeOnBackdropClick={false}>
             <div
                 ref={modalRef}
-                style={{
-                    backgroundColor: "white",
-                    borderRadius: "12px",
-                    padding: "1.5rem",
-                    maxWidth: "95vw",
-                    maxHeight: "90vh",
-                    overflow: "auto",
-                    boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
-                }}
-                className={`scrollbar-gray${shakeAnimation ? " animate-shake-modal" : ""}`}
+                className={`modal-container modal-stable-size flex w-[min(800px,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-border bg-surface-modal p-4 text-foreground shadow-2xl scrollbar-gray${shakeAnimation ? " animate-shake-modal" : ""}`}
             >
-                <div className="modal-xl-container" style={{ maxWidth: "800px", minWidth: "600px", height: "550px" }}>
+                <div className="modal-xl-container flex min-h-0 w-full flex-1 flex-col overflow-hidden">
                     <ModalEncargadosHeader onClose={onClose} />
                     
-                    <div style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "1rem",
-                        height: "calc(100% - 80px)", // Altura ajustada para mostrar el footer
-                        overflow: "hidden"
-                    }}>
+                    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
                         {/* Contenido principal con filtros */}
-                        <div style={{
-                            display: "flex",
-                            justifyContent: "center",
-                            width: "100%",
-                            flex: 1,
-                            overflow: "hidden"
-                        }}>
+                        <div className="modal-scroll-body flex min-h-0 flex-1 justify-center">
                             <ModalEncargadosContent />
                         </div>
 
                         {/* Footer con mensaje informativo - siempre visible */}
-                        <div style={{
-                            padding: "0.75rem 1rem",
-                            backgroundColor: "#f9fafb",
-                            borderTop: "1px solid #e5e7eb",
-                            borderRadius: "0 0 8px 8px",
-                            flexShrink: 0
-                        }}>
+                        <div className="shrink-0 rounded-b-lg border-t border-border bg-surface-secondary px-4 py-3 text-foreground">
                             <ModalEncargadosFooter />
                         </div>
                     </div>

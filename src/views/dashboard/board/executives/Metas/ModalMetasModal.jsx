@@ -28,8 +28,8 @@ const MetasModal = ({
             enableShakeOnBackdropClick={enableShakeOnBackdropClick}
             closeOnBackdropClick={closeOnBackdropClick}
             enableBounceOnBackdropOrEscape={true}
-            contentClassName="modal-scroll-gray"
-            modalClassName="border-0 shadow-2xl"
+            contentClassName="modal-scroll-gray min-h-0 overflow-y-auto"
+            modalClassName="modal-stable-size border-0 shadow-2xl"
             {...props}
         >
             <ModalMetasContent />

@@ -14,6 +14,8 @@ const JerarquiaConR = ({
   producto = null,
   omitSessionExecutive = false,
   onNodeSelect = null, // Callback para notificar cuando se selecciona un nodo
+  className = "",
+  style = {},
 }) => {
   // Logo y datos de sesión
   const userData = JSON.parse(sessionStorage.getItem("userData"));
@@ -342,17 +344,20 @@ const JerarquiaConR = ({
   return (
     <div
       ref={ramificacionRef}
-      className="productividad-branch scrollbar-gray"
+      className={`productividad-branch scrollbar-gray ${className}`}
       style={{
         height: "55vh",
         maxHeight: "55vh",
         overflowY: "auto",
-        width: "auto",
+        width: "100%",
+        minWidth: 0,
+        boxSizing: "border-box",
 
         background: "var(--color-surface)",
         borderRadius: 8,
         border: "1px solid var(--color-border)",
         padding: "1vh 0.8vw",
+        ...style,
       }}
     >
       {/* Usuario y Ejecutivo principal (solo si no se omite) */}
@@ -479,44 +484,3 @@ const JerarquiaConR = ({
 };
 
 export default JerarquiaConR;
-// Inyectar estilos responsivos para el contenedor de la ramificación
-if (
-  typeof document !== "undefined" &&
-  !document.head.querySelector("style[data-ramificacion-responsive]")
-) {
-  const style = document.createElement("style");
-  style.setAttribute("data-ramificacion-responsive", "true");
-  style.textContent = `
-        .productividad-branch {
-            width: 100%;
-            min-width: 160px;
-            height: 55vh;
-            transition: width 0.2s;
-            box-sizing: border-box;
-        }
-        @media (min-width: 1201px) {
-            .productividad-branch {
-                max-width: 100%;
-                height: 55vh;
-            }
-        }
-        @media (max-width: 1200px) {
-            .productividad-branch {
-                max-width: 100%;
-                height: 55vh;
-            }
-        }
-        @media (max-width: 900px) {
-            .productividad-branch {
-                width: 100vw !important;
-                max-width: 100vw !important;
-                min-width: 0 !important;
-                border-radius: 0 !important;
-                padding-left: 0.5vw !important;
-                padding-right: 0.5vw !important;
-                height: 55vh !important;
-            }
-        }
-    `;
-  document.head.appendChild(style);
-}

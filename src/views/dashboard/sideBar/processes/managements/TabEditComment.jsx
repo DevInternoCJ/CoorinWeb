@@ -178,7 +178,7 @@ const TabEditComment = () => {
         <div className="flex items-center">
           <button
             onClick={handleBuscar}
-            className="btn-info w-full px-6 py-2 text-sm font-medium rounded-lg shadow-sm flex justify-center items-center"
+            className="btn-info inline-flex w-full items-center justify-center rounded-lg px-3 py-2 text-sm font-medium shadow-sm"
           >
             Buscar
           </button>
@@ -434,7 +434,7 @@ const TabEditComment = () => {
             type="button"
             onClick={handleEditar}
             disabled={selectedRow === null || loading}
-            className="btn-success absolute right-5 bottom-3 px-6 py-2 text-sm font-medium rounded-lg shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            className="btn-success absolute right-5 bottom-3 inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm font-medium shadow-sm disabled:pointer-events-none disabled:opacity-50"
           >
             {loading ? "Guardando..." : "Editar"}
           </button>

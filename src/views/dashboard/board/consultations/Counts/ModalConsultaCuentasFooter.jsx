@@ -18,7 +18,7 @@ const ModalConsultaCuentasFooter = ({
         {/* Botón de Consultar */}
         <div className="w-full flex justify-center">
           <button
-            className="btn-success px-6 py-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="btn-success inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
             onClick={handleConsultar}
             disabled={isLoading}
           >
@@ -53,10 +53,10 @@ const ModalConsultaCuentasFooter = ({
         </div>
 
         {isDetail ? (
-          <div className="w-full rounded-lg bg-surface-secondary border border-border px-5 py-6 text-center">
-            <div className="mx-auto mb-3 flex size-11 items-center justify-center rounded-full bg-jerarquia2/15 text-jerarquia3">
+          <div className="w-full rounded-lg bg-surface-secondary border border-border p-4 text-center">
+            <div className="mx-auto mb-3 flex size-10 items-center justify-center rounded-full bg-jerarquia2/15 text-jerarquia3">
               <svg
-                className="size-6"
+                className="size-5"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"

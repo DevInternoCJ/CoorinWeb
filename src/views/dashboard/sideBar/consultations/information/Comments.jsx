@@ -8,11 +8,12 @@ import {
 } from "../../../../../services/mark/Orochi/LokiServices";
 import { exportFromAPIResponse } from "../../../../../utils/ExcelExporter";
 import useCatalogOptions from "../../../../../hooks/useCatalogOptions";
+import { useUserStore } from "../../../../../contextGlobal/userStore";
+import { filterExecutiveConsultations, minimumInformationDate } from "../../../../../utils/consultationInfo";
 
 const CommentsContent = () => {
   // Mensaje de footer dinámico
-  // Obtener datos de usuario desde localStorage
-  const userData = JSON.parse(localStorage.getItem("userData"));
+  const userData = useUserStore((state) => state.user);
   const idCartera = userData?.idCartera || 0;
   const idProducto = userData?.idProducto ?? 0;
   const jerarquia = userData?.Jerarquía ?? 0;
@@ -35,7 +36,7 @@ const CommentsContent = () => {
   const [, setConsultaSinRegistros] = useState(false);
   const [, setFooterColor] = useState("text-muted-foreground");
   const [abortController, setAbortController] = useState(null);
-  const minDate = "2016-01-01";
+  const minDate = minimumInformationDate(cartera);
   const maxDate = new Date().toISOString().slice(0, 10);
 
   // Persistir la cartera seleccionada
@@ -51,13 +52,10 @@ const CommentsContent = () => {
       .then((data) => {
         console.log("Respuesta infoEjecutivo:", data);
         // Filtrar por idCartera e idProducto sobre data.consultas
-        let filtered = Array.isArray(data?.consultas)
-          ? data.consultas.filter(
-              (item) =>
-                String(item.idCartera) === String(idCartera) &&
-                String(item.idProducto) === String(idProducto),
-            )
-          : [];
+        const filtered = filterExecutiveConsultations(data, {
+          walletId: cartera,
+          productId: idProducto,
+        });
         console.log("Consultas filtradas:", filtered);
         setConsultasOptions(filtered);
       })
@@ -67,7 +65,7 @@ const CommentsContent = () => {
         console.error("Error en infoEjecutivo:", err);
       })
       .finally(() => setLoadingConsultas(false));
-  }, [idCartera, idProducto, idEjecutivo]);
+  }, [cartera, idProducto, idEjecutivo]);
 
   // Función para consumir el endpoint y descargar el Excel usando ExcelExporter
   const handleDownloadExcel = async () => {
@@ -213,8 +211,7 @@ const CommentsContent = () => {
         <div className="flex items-center justify-center">
           <button
             type="button"
-            className="btn-success w-full min-w-[120px] max-w-full px-6 py-1 text-base font-medium rounded-lg shadow-sm flex justify-center self-center"
-            style={{ margin: "0 auto", display: "block", height: "32px" }}
+            className="btn-success inline-flex w-auto items-center justify-center gap-x-2 rounded-lg px-3 py-2 text-sm font-medium shadow-sm"
             onClick={handleDownloadExcel}
             disabled={loadingExcel}
           >
@@ -282,8 +279,7 @@ const CommentsContent = () => {
         <div className="grid grid-cols-1 gap-3">
           <button
             type="button"
-            className="btn-success w-full min-w-[120px] max-w-full px-6 py-1 text-base font-medium rounded-lg shadow-sm flex justify-center self-center"
-            style={{ margin: "0 auto", display: "block", height: "32px" }}
+            className="btn-success inline-flex w-auto items-center justify-center gap-x-2 rounded-lg px-3 py-2 text-sm font-medium shadow-sm"
             onClick={handleDownloadExcel}
             disabled={loadingExcel}
           >
@@ -346,8 +342,7 @@ const CommentsContent = () => {
         </div>
         <button
           type="button"
-          className="btn-success w-full min-w-[120px] max-w-full px-6 py-1 text-base font-medium rounded-lg shadow-sm flex justify-center self-center"
-          style={{ margin: "0 auto", display: "block", height: "32px" }}
+          className="btn-success inline-flex w-auto items-center justify-center gap-x-2 rounded-lg px-3 py-2 text-sm font-medium shadow-sm"
           onClick={handleDownloadExcel}
           disabled={loadingExcel}
         >

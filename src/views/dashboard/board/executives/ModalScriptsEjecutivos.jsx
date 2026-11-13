@@ -20,55 +20,19 @@ const ModalScriptsEjecutivos = ({ onClose }) => {
     <GlobalModal isOpen onClose={onClose} onBackdropClick={handleBackdropClick} title="Scripts de ejecutivos" mode="content" showHeader={false} showCloseButton={false} closeOnBackdropClick={false}>
       <div
         ref={modalRef}
-        style={{
-          backgroundColor: "var(--color-surface-modal)",
-          borderRadius: "12px",
-          padding: "1.5rem",
-          maxWidth: "95vw",
-          maxHeight: "90vh",
-          overflow: "auto",
-          boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
-        }}
-        className={`scrollbar-gray${shakeAnimation ? " animate-shake-modal" : ""}`}
+        className={`modal-container modal-stable-size flex w-[min(92vw,72rem)] max-w-6xl flex-col overflow-hidden rounded-xl border border-border bg-surface-modal p-3 text-foreground shadow-2xl scrollbar-gray sm:p-4${shakeAnimation ? " animate-shake-modal" : ""}`}
       >
-        <div
-          className="modal-xl-container"
-          style={{ width: "70vw", maxWidth: "70vw", overflowX: "hidden" }}
-        >
+        <div className="modal-xl-container flex min-h-0 w-full flex-1 flex-col overflow-hidden">
           <ModalScriptsHeader onClose={onClose} />
 
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: "0",
-              height: "calc(100% - 80px)", // Altura ajustada para mostrar el footer
-              overflow: "hidden",
-            }}
-          >
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {/* Contenido principal con los scripts */}
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "center",
-                width: "100%",
-                flex: 1,
-                overflow: "hidden",
-              }}
-            >
+            <div className="modal-scroll-body flex min-h-0 flex-1 justify-center">
               <ModalScriptsContent />
             </div>
 
             {/* Footer con mensaje informativo - siempre visible */}
-            <div
-              style={{
-                padding: "0.5rem 0",
-                backgroundColor: "#f9fafb",
-                borderTop: "1px solid #e5e7eb",
-                borderRadius: "0 0 8px 8px",
-                flexShrink: 0,
-              }}
-            >
+            <div className="shrink-0 rounded-b-lg border-t border-border bg-surface-secondary py-2 text-foreground">
               <ModalScriptsFooter />
             </div>
           </div>

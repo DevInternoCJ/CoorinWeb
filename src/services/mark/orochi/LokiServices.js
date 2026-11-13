@@ -735,22 +735,55 @@ export const getAccionamientosInforme = async (requestData) => {
 };
 
 /** Carga el archivo de accionamientos según CargaAccionamientosRequestDto. */
-export const postAccionamientosCarga = async ({ idCartera, archivo }) => {
+export const postAccionamientosCarga = async ({
+  idCartera,
+  idAcercamiento,
+  nombrePaquete = "",
+  descripcion = "",
+  usarComplemento = false,
+  fechaAccionamiento,
+  esActualizacion = false,
+  tieneTipoMensaje = false,
+  modoActualizacion,
+  archivo,
+}) => {
   const token = getToken();
   if (!token) {
     throw new Error('No hay token de autenticación disponible. Por favor, inicie sesión nuevamente.');
   }
-  if (!idCartera || !(archivo instanceof File)) {
-    throw new Error('La cartera y el archivo de accionamientos son obligatorios.');
+  if (!idCartera || !idAcercamiento || !(archivo instanceof File)) {
+    throw new Error('La cartera, el acercamiento y el archivo de accionamientos son obligatorios.');
   }
   const formData = new FormData();
   formData.append('idCartera', String(idCartera));
-  formData.append('archivo', archivo);
+  formData.append('idAcercamiento', String(idAcercamiento));
+  formData.append('nombrePaquete', nombrePaquete);
+  formData.append('descripcion', descripcion);
+  formData.append('usarComplemento', String(Boolean(usarComplemento)));
+  formData.append('esActualizacion', String(Boolean(esActualizacion)));
+  formData.append('tieneTipoMensaje', String(Boolean(tieneTipoMensaje)));
+  if (fechaAccionamiento) formData.append('fechaAccionamiento', fechaAccionamiento);
+  if (modoActualizacion) formData.append('modoActualizacion', modoActualizacion);
+  formData.append('archivoExcel', archivo);
   const response = await api.post('/procesos/accionamientos/carga', formData, {
     headers: { Accept: '*/*' },
     maxContentLength: Infinity,
     maxBodyLength: Infinity,
   });
+  return response.data;
+};
+
+export const getCatalogoAccionamientos = async () => {
+  const token = getToken();
+  if (!token) throw new Error('No hay token de autenticación disponible. Por favor, inicie sesión nuevamente.');
+  const response = await api.get('/procesos/accionamientos/catalogo');
+  return response.data;
+};
+
+export const putCatalogoAccionamientos = async (registros) => {
+  const token = getToken();
+  if (!token) throw new Error('No hay token de autenticación disponible. Por favor, inicie sesión nuevamente.');
+  const response = await api.put('/procesos/accionamientos/catalogo', { registros });
   return response.data;
 };
 
@@ -1135,42 +1168,23 @@ export const campainghInCharge = async ({ idEncargado, idCartera, idProducto }) 
   }
 };
 
-export const enabledUnenabledCampaign = async (body) => {
+export const toggleCampaignStatus = async (idCampaña, encender) => {
+  const token = getToken();
+  if (!token) {
+    throw new Error('No hay token de autenticación disponible. Por favor, inicie sesión nuevamente.');
+  }
+
   try {
-    const token = getToken();
-    if (!token) {
-      throw new Error('No hay token de autenticación disponible. Por favor, inicie sesión nuevamente.');
-    }
-  const { idCampaña, ...rest } = body;
-  const url = `/campañas/habilitar-deshabilitar/${idCampaña}`;
-    console.log('  Enviando a', url, 'con:', rest);
-    // El interceptor añade el token automáticamente
-    const response = await api.patch(url, rest, {
-      headers: {
-        'Accept': '*/*',
-        'Content-Type': 'application/json'
-      }
-    });
-    console.log('  Respuesta de', url + ':', response);
-    return response;
+    const response = await api.patch(
+      `/campañas/habilitar-deshabilitar/${encodeURIComponent(idCampaña)}`,
+      { encender: Boolean(encender) },
+    );
+    return response.data;
   } catch (error) {
-    console.error('Error al encender o apagar campaña:', error);
-    if (error.response?.status === 401) {
-      console.warn('Error 401 - Token inválido o expirado');
-      clearAuth();
-    }
-    if (error.response) {
-      console.error('Datos de respuesta del error:', error.response.data);
-      console.error('Status del error:', error.response.status);
-    } else if (error.request) {
-      console.error('No se recibió respuesta del servidor:', error.request);
-    } else {
-      console.error('Error al configurar la solicitud:', error.message);
-    }
+    if (error.response?.status === 401) clearAuth();
     throw error;
   }
 };
-
 
 export const topCampaign = async ({ idCampaña }) => {
   try {
@@ -1206,45 +1220,6 @@ export const topCampaign = async ({ idCampaña }) => {
     throw error;
   }
 };
-
-
-export const CargaFilasExcel = async (idCampaña, idCartera) => {
-  try {
-    const token = getToken();
-    if (!token) {
-      throw new Error('No hay token de autenticación disponible. Por favor, inicie sesión nuevamente.');
-    }
-    // El nombre de la tabla debe ser solo con el idCampaña
-    const NombreTabla = `FilasTemp_${idCampaña}`;
-    const payload = { NombreTabla };
-    const url = `/carteras/carga-filas?idCampaña=${idCampaña}&idCartera=${idCartera}`;
-    console.log('Enviando a', url, payload);
-    // El interceptor añade el token automáticamente
-    const response = await api.post(url, payload, {
-      headers: {
-        'Accept': '*/*',
-      }
-    });
-    console.log('Respuesta de /carteras/carga-filas:', response);
-    return response;
-  } catch (error) {
-    console.error('Error al cargar filas excel:', error);
-    if (error.response?.status === 401) {
-      console.warn('Error 401 - Token inválido o expirado');
-      clearAuth();
-    }
-    if (error.response) {
-      console.error('Datos de respuesta del error:', error.response.data);
-      console.error('Status del error:', error.response.status);
-    } else if (error.request) {
-      console.error('No se recibió respuesta del servidor:', error.request);
-    } else {
-      console.error('Error al configurar la solicitud:', error.message);
-    }
-    throw error;
-  }
-};
-
 
 
 export const UsuarioRestante = async (idCampaña) => {
@@ -1812,6 +1787,27 @@ export const getPaymentsInformation = async (body) => {
   }
 };
 
+/** Consulta el reporte VGP del ejecutivo usando la configuración de consulta guardada. */
+export const getVgpInformation = async (body, { signal } = {}) => {
+  try {
+    const token = getToken();
+    if (!token) {
+      throw new Error('La sesión terminó. Inicia sesión nuevamente.');
+    }
+    return await api.post('/informacion/vgp/consultar', body, {
+      headers: {
+        Accept: '*/*',
+        'Content-Type': 'application/json',
+      },
+      responseType: 'blob',
+      signal,
+    });
+  } catch (error) {
+    if (error.response?.status === 401) clearAuth();
+    throw error;
+  }
+};
+
 export const putLogout = async (data) => {
   try {
     const token = getToken();
@@ -1984,12 +1980,6 @@ export const sendArchiveCampanias = async (formData) => {
     // Verificar que sea FormData
     if (!(formData instanceof FormData)) {
       throw new Error('Se esperaba un objeto FormData');
-    }
-
-    // Debug: ver qué se está enviando
-    console.log('FormData a enviar:');
-    for (let pair of formData.entries()) {
-      console.log(`${pair[0]}:`, pair[1]);
     }
 
     // IMPORTANTE: NO establecer Content-Type manualmente
@@ -2388,9 +2378,9 @@ export const putUpdateScripts = async (data) => {
     if (!token) {
       throw new Error('No hay token de autenticación disponible.');
     }
-    console.log(' /Scripts/actualizar', data);
+    console.log(' /Scripts/Actualizar - Irene', data);
 
-    const response = await api.put('/Scripts/actualizar', data, {
+    const response = await api.put('/Scripts/Actualizar%20-%20Irene', data, {
       headers: {
         'Accept': '*/*',
         'Content-Type': 'application/json'
@@ -2442,25 +2432,6 @@ export const putPhrases = async (idRegistro, activo) => {
     return response.data;
   } catch (error) {
     console.error('  Error:', error);
-    throw error;
-  }
-};
-
-export const PostComments = async (data) => {
-  try {
-    const token = getToken();
-    if (!token) {
-      throw new Error('No hay token de autenticación disponible.');
-    }
-
-    console.log('/Comentarios/insertar-expediente', data);
-    const response = await api.post(
-      `/Comentarios/insertar-expediente`,data
-    );
-    console.log('  Respuesta:', response.data);
-    return response.data;
-  } catch (error) {
-    console.error(' Error:', error);
     throw error;
   }
 };
@@ -3003,64 +2974,3 @@ export const UpdateComments = async (data) => {
   }
 };
 
-export const InserExpedientComments = async (data) => {
-  try {
-    const token = getToken();
-    if (!token) {
-      throw new Error('No hay token de autenticación disponible.');
-    }
-
-    console.log('/Comentarios/insertar-expediente', data);
-    const response = await api.post(
-      `/Comentarios/insertar-expediente`,data
-    );
-    console.log('  Respuesta:', response.data);
-    return response.data;
-  } catch (error) {
-    console.error(' Error:', error);
-    throw error;
-  }
-};
-
-///Comentarios/carga-accionamientos
-// LokiServices.js
-
-export const LoadDrivesComments = async (archivo, datosAdicionales = {}) => {
-  try {
-    const token = getToken();
-    if (!token) {
-      throw new Error('No hay token de autenticación disponible.');
-    }
-    // Crear FormData para enviar el archivo
-    const formData = new FormData();
-    formData.append('archivo', archivo);
-    // Agregar otros campos si es necesario
-    Object.keys(datosAdicionales).forEach(key => {
-      const value = datosAdicionales[key];
-      // Si el valor es un objeto o array, convertirlo a JSON string
-      formData.append(key, typeof value === 'object' ? JSON.stringify(value) : value);
-    });
-    console.log('Enviando archivo a /Comentarios/carga-accionamientos');
-    console.log('Archivo:', archivo.name, archivo.size, 'bytes');
-    console.log('Datos adicionales:', datosAdicionales);
-    const response = await api.post(
-      `/Comentarios/carga-accionamientos`,
-      formData,
-      {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
-        onUploadProgress: (progressEvent) => {
-          const porcentaje = Math.round((progressEvent.loaded * 100) / progressEvent.total);
-          console.log(`Progreso de carga: ${porcentaje}%`);
-        }
-      }
-    );
-    console.log(' Respuesta del servidor:', response.data);
-    return response.data;
-  } catch (error) {
-    console.error('Error cargando archivo:', error);
-    console.error('Detalles del error:', error.response?.data);
-    throw error;
-  }
-};

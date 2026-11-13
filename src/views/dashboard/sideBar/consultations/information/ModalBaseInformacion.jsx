@@ -20,28 +20,12 @@ import TableCargaAccionamientos from "../../processes/accionamientos/TwoTablesAc
 
 import { MODAL_SIZES } from "./modalConstants";
 import useEjecutivoInfo from "./useEjecutivoInfo";
+import { useUserStore } from "../../../../../contextGlobal/userStore";
 import VerticalTabsLayout from "./VerticalTabsLayout";
 import ModalHeaderInformacion from "./ModalHeaderInformacion";
 
 // ---------------------------------------------------------------------------
 // Helpers
-const resolveModalSize = ({isConsultaVisitas, isCapturaVisitas, isCargaVisitas, isAccionamientos, isGestiones, isSupervisor,
-  isInformacion, size,
-}) => {
-  if (isConsultaVisitas) return "consultaVisits";
-  if (isCapturaVisitas) return size === "pagos-xl" ? "informacion-xl" : "capturaVisit";
-  if (isCargaVisitas) return "cargaVisitas";
-  if (isAccionamientos) return "accionamientos-xl";
-  if (isGestiones) return "gestiones-xl";
-  if (isSupervisor) return "informacion-xl";
-
-  if (isInformacion) {
-    return "informacion-xl";
-  }
-
-  return size;
-};
-
 const ModalBaseInformacion = ({
   onClose,
   tipoInformacion,
@@ -58,7 +42,7 @@ const ModalBaseInformacion = ({
   modalClassName = "",
   overlayClassName = "",
   enableBounce = true,
-  backdropBlur = false,
+  backdropBlur = true,
   ...props
 }) => {
   const modalRef = useRef(null);
@@ -68,8 +52,6 @@ const ModalBaseInformacion = ({
   // Navegación del carrusel (modo información)
   const [carouselNav, setCarouselNav] = useState(null);
 
-  // Tamaño dinámico del modal
-  const [dynamicSize, setDynamicSize] = useState("informacion");
   const [activeTab, setActiveTab] = useState(0);
 
   // Confirmación de cierre mientras hay carga en curso
@@ -87,7 +69,7 @@ const ModalBaseInformacion = ({
   const isStandaloneQuery = tipoInformacion === "Lista Negra" || tipoInformacion === "Arrepentimientos";
 
   // Datos del ejecutivo (desde sessionStorage)
-  const userData = JSON.parse(localStorage.getItem("userData"));
+  const userData = useUserStore((state) => state.user);
   const idProducto = userData?.idProducto ?? 0;
   const idEjecutivo = userData?.idEjecutivo ?? null;
 
@@ -134,20 +116,15 @@ const ModalBaseInformacion = ({
     return () => dispatch(false);
   }, []);
 
-  // Calcular tamaño del modal
-  const normalizedSize = resolveModalSize({
-    isConsultaVisitas,
-    isCapturaVisitas,
-    isCargaVisitas,
-    isAccionamientos,
-    isGestiones,
-    isSupervisor,
-    isInformacion,
-    size,
-    carouselNav,
-    mostrarTabla,
-    dynamicSize,
-  });
+  // Mantener una geometría estable mientras cambian las tablas y pestañas.
+  const normalizedSize =
+    isConsultaVisitas ? "consultaVisits"
+      : isCapturaVisitas ? (size === "pagos-xl" ? "informacion-xl" : "capturaVisit")
+        : isCargaVisitas ? "cargaVisitas"
+          : isAccionamientos ? "accionamientos-xl"
+            : isGestiones ? "gestiones-xl"
+              : isSupervisor || isInformacion ? "informacion-xl"
+                : size;
 
   const mergedModalStyle = {
     ...(MODAL_SIZES[normalizedSize] ?? MODAL_SIZES.informacion),
@@ -175,9 +152,9 @@ const ModalBaseInformacion = ({
       <div
         ref={modalRef}
         className={`
-          modal-content bg-[var(--color-surface)] text-[var(--color-text-primary)]
-          rounded-lg shadow-2xl overflow-hidden flex flex-col
-          w-full mx-auto my-8 max-h-[90vh] h-auto
+          modal-content modal-stable-size bg-[var(--color-surface-modal)] text-[var(--color-text-primary)]
+          rounded-xl shadow-2xl overflow-hidden flex flex-col
+          w-full mx-auto max-h-[calc(100dvh-2rem)]
           ${modalClassName}
           ${(bounce || localBounce) && enableBounce ? "animate-bounce-modal" : ""}
         `}
@@ -219,11 +196,10 @@ const ModalBaseInformacion = ({
         {/* ── Contenido ─────────────────────────────────────────────── */}
         <div className={`modal-scroll-body w-full ${contentClassName}`}>
           {isInformacion ? (
-            <div className="mt-3 px-4 flex-1 overflow-auto">
+            <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col px-3 py-3 sm:px-4">
               <ModalCicle
                 renderNavInHeader={false}
                 onNavigationReady={setCarouselNav}
-                onSizeChange={setDynamicSize}
                 headerControlsActive={isOffersTab}
                 mostrarTabla={mostrarTabla}
                 setMostrarTabla={setMostrarTabla}
@@ -254,7 +230,6 @@ const ModalBaseInformacion = ({
               mostrarTabla={mostrarTabla}
               setMostrarTabla={setMostrarTabla}
               onNavigationReady={setCarouselNav}
-              onSizeChange={setDynamicSize}
             />
           ) : isGestiones ? (
             <VerticalTabsLayout
@@ -273,7 +248,6 @@ const ModalBaseInformacion = ({
               mostrarTabla={mostrarTabla}
               setMostrarTabla={setMostrarTabla}
               onNavigationReady={setCarouselNav}
-              onSizeChange={setDynamicSize}
               extraSidebarClass={
                 activeTab === 2 || activeTab === 3 || activeTab === 4
                   ? "pt-12"
@@ -295,7 +269,9 @@ const ModalBaseInformacion = ({
 
         {/* ── Tabla de Accionamientos (fila separada) ───────────────── */}
         {isAccionamientos && mostrarTabla && (
-          <TableCargaAccionamientos tipo={mostrarTabla} />
+          <div className="modal-scroll-body max-h-[min(40dvh,320px)] w-full shrink-0 overflow-auto">
+            <TableCargaAccionamientos tipo={mostrarTabla} />
+          </div>
         )}
 
         {/* ── Footer ───────────────────────────────────────────────── */}

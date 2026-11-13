@@ -51,6 +51,29 @@ export const formContracts = {
     status: FORM_CONTRACT_STATUS.VERIFIED,
     endpoints: [{ method: "GET", path: "/Gestiones/consulta-llamadas" }],
   },
+  frmCargaIntentosVicidial: {
+    module: "Gestiones",
+    status: FORM_CONTRACT_STATUS.VERIFIED,
+    endpoints: [{ method: "POST", path: "/Gestiones/cargar-intentos-vicidial" }],
+  },
+  frmComentariosGespa: {
+    module: "Gespa · Comentarios",
+    status: FORM_CONTRACT_STATUS.VERIFIED,
+    endpoints: [{ method: "POST", path: "/Comentarios/modificar" }],
+  },
+  frmProcesosMetas: {
+    module: "Procesos · Metas",
+    status: FORM_CONTRACT_STATUS.VERIFIED,
+    endpoints: [
+      { method: "GET", path: "/ProcesosMetas/bloqueo - irene" },
+      { method: "POST", path: "/ProcesosMetas/cargar-metas" },
+    ],
+  },
+  frmAuditoria: {
+    module: "Reportes",
+    status: FORM_CONTRACT_STATUS.VERIFIED,
+    endpoints: [{ method: "POST", path: "/Auditoria/consulta-auditoria" }],
+  },
   frmEditarGestiones: {
     module: "Gestiones",
     status: FORM_CONTRACT_STATUS.VERIFIED,

@@ -157,8 +157,8 @@ const ModalDayExecutive = ({ isOpen, onClose }) => {
       icon={IconDayExecutive}
       iconClassName="text-jerarquia3"
       size="day-executive"
-      modalClassName="!min-h-0 h-auto"
-      contentClassName="!max-h-[calc(90vh-5rem)] !overflow-y-auto"
+      modalClassName="modal-stable-size"
+      contentClassName="modal-scroll-body min-h-0 overflow-y-auto"
       closeOnBackdropClick={false}
       enableShakeOnBackdropClick
     >
@@ -201,7 +201,7 @@ const ModalDayExecutive = ({ isOpen, onClose }) => {
               <button type="button" onClick={exportReport} disabled={!rows.length || loadingReport} className="inline-flex items-center justify-center gap-x-2 rounded-lg border border-border bg-surface px-3 py-2.5 text-sm font-semibold text-foreground transition hover:bg-background-1 focus:outline-none focus:ring-2 focus:ring-primary disabled:pointer-events-none disabled:opacity-50">
                 Exportar CSV
               </button>
-              <button type="button" onClick={() => generateReport()} disabled={loadingReport || !executiveId || !date} className="inline-flex min-w-32 items-center justify-center gap-x-2 rounded-lg border border-transparent bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 disabled:pointer-events-none disabled:opacity-50">
+              <button type="button" onClick={() => generateReport()} disabled={loadingReport || !executiveId || !date} className="inline-flex items-center justify-center gap-x-2 rounded-lg border border-transparent bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:bg-jerarquia3 focus:outline-none focus:ring-2 focus:ring-primary disabled:pointer-events-none disabled:opacity-50">
                 {loadingReport && <span className="inline-block size-4 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />}
                 {loadingReport ? "Consultando…" : "Actualizar"}
               </button>

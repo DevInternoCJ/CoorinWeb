@@ -20,46 +20,20 @@ const ModalPantallaEjecutivos = ({ onClose }) => {
         <GlobalModal isOpen onClose={onClose} onBackdropClick={handleBackdropClick} title="Pantalla de ejecutivos" mode="content" showHeader={false} showCloseButton={false} closeOnBackdropClick={false}>
             <div
                 ref={modalRef}
-                style={{
-                    backgroundColor: "white",
-                    borderRadius: "12px",
-                    padding: "1.5rem",
-                    maxWidth: "95vw",
-                    maxHeight: "90vh",
-                    overflow: "auto",
-                    boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
-                }}
-                className={`scrollbar-gray${shakeAnimation ? " animate-shake-modal" : ""}`}
+                style={{ backgroundColor: "var(--color-surface-modal)" }}
+                className={`modal-container modal-stable-size flex w-[min(92vw,72rem)] min-w-0 flex-col overflow-hidden rounded-xl border border-border p-3 text-foreground shadow-2xl sm:p-5 scrollbar-gray${shakeAnimation ? " animate-shake-modal" : ""}`}
             >
-                <div className="modal-xl-container" style={{ width: "70vw", maxWidth: "70vw", overflowX: "hidden" }}>
+                <div className="modal-xl-container flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                     <ModalPantallaHeader onClose={onClose} />
                     
-                    <div style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "0",
-                        height: "calc(100% - 80px)", // Altura ajustada para mostrar el footer
-                        overflow: "hidden"
-                    }}>
+                    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                         {/* Contenido principal con los campos */}
-                        <div style={{
-                            display: "flex",
-                            justifyContent: "center",
-                            width: "100%",
-                            flex: 1,
-                            overflow: "hidden"
-                        }}>
+                        <div className="modal-scroll-body flex min-h-0 min-w-0 flex-1 justify-center overflow-auto">
                             <ModalPantallaContent />
                         </div>
 
                         {/* Footer con mensaje informativo - siempre visible */}
-                        <div style={{
-                            padding: "0.5rem 0",
-                            backgroundColor: "#f9fafb",
-                            borderTop: "1px solid #e5e7eb",
-                            borderRadius: "0 0 8px 8px",
-                            flexShrink: 0
-                        }}>
+                        <div className="shrink-0 border-t border-border bg-surface-secondary px-2 py-2 sm:px-4">
                             <ModalPantallaFooter />
                         </div>
                     </div>

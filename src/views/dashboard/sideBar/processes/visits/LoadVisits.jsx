@@ -8,8 +8,10 @@ import { VisitService } from "../../../../../services/visits/VisitService";
 import FieldError from "../../../../../components/Formulario/FieldError";
 import useZodValidation from "../../../../../hooks/useZodValidation";
 import { visitFileSchema } from "../../../../../schemas/formSchemas";
+import { useUserStore } from "../../../../../contextGlobal/userStore";
 
 const LoadVisitsContent = ({ onClose }) => {
+  const userData = useUserStore((state) => state.user);
   const [selectedFile, setSelectedFile] = useState(null);
   const [cartera, setCartera] = useState("");
   const [rutaArchivo, setRutaArchivo] = useState("");
@@ -476,8 +478,7 @@ const LoadVisitsContent = ({ onClose }) => {
 
     try {
       // Obtener datos del usuario
-      const userData = JSON.parse(sessionStorage.getItem("userData") || localStorage.getItem("userData") || "{}");
-      const idEjecutivo = userData?.idEjecutivo;
+      const idEjecutivo = userData?.idEjecutivo ?? userData?.IdEjecutivo;
 
       if (!idEjecutivo) {
         toast.error("No se pudo obtener el ID del ejecutivo");
@@ -745,7 +746,7 @@ const LoadVisitsContent = ({ onClose }) => {
                 <button
                   type="button"
                   onClick={handleUpload}
-                  className="btn-success px-6 py-2 text-sm font-medium rounded"
+                  className="btn-success inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm font-medium"
                   disabled={!isValidFormat || isLoading}
                   style={{
                     opacity: !isValidFormat || isLoading ? 0.5 : 1,

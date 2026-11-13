@@ -7,10 +7,10 @@ import { toast } from "sonner";
 import FieldError from "../../../../../components/Formulario/FieldError";
 import useZodValidation from "../../../../../hooks/useZodValidation";
 import { consultaGestionesSchema, normalizeDateRange } from "../../../../../schemas/formSchemas";
+import { useUserStore } from "../../../../../contextGlobal/userStore";
 
 const TabQueryComplement = () => {
-  // Obtener datos de usuario desde localStorage
-  const userData = JSON.parse(sessionStorage.getItem("userData") || localStorage.getItem("userData") || "{}");
+  const userData = useUserStore((state) => state.user);
   const idCartera = userData?.idCartera || 0;
   const idProducto = userData?.idProducto ?? 0;
   const jerarquia = userData?.Jerarquía ?? 0;
@@ -29,8 +29,20 @@ const TabQueryComplement = () => {
   const [abortController, setAbortController] = useState(null);
   const { errors, validate, clearError } = useZodValidation(consultaGestionesSchema);
 
-  const minDate = "2016-01-01";
+  const minDate = (() => {
+    if (Number(cartera) === 1) return "2016-01-01";
+    const date = new Date();
+    date.setFullYear(date.getFullYear() - 1);
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-01`;
+  })();
   const maxDate = fechaHoy;
+
+  useEffect(() => {
+    if (desde < minDate) setDesde(minDate);
+    if (hasta < minDate) setHasta(minDate);
+    if (desde > maxDate) setDesde(maxDate);
+    if (hasta > maxDate) setHasta(maxDate);
+  }, [desde, hasta, minDate, maxDate]);
 
   // Guardar cartera seleccionada
   useEffect(() => {
@@ -253,7 +265,7 @@ const TabQueryComplement = () => {
               setHasta(e.target.value);
               clearError("fechaFin");
             }}
-            min={minDate}
+            min={desde || minDate}
             max={maxDate}
             className="peer p-4 block w-full bg-surface-secondary border-transparent rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-jerarquia1 focus:border-jerarquia1 focus:pt-6 focus:pb-2 not-placeholder-shown:pt-6 not-placeholder-shown:pb-2 autofill:pt-6 autofill:pb-2"
             id="hasta-date"
@@ -271,7 +283,7 @@ const TabQueryComplement = () => {
         <button
           onClick={handleGuardarExcel}
           disabled={loadingExcel}
-          className="btn-success w-full sm:flex-1 px-4 py-4 text-base font-medium rounded-lg shadow-sm flex justify-center items-center sm:h-full disabled:opacity-50 disabled:cursor-not-allowed"
+          className="btn-success inline-flex w-full sm:w-auto items-center justify-center rounded-lg px-3 py-2 text-sm font-medium shadow-sm disabled:pointer-events-none disabled:opacity-50"
         >
           {loadingExcel ? "Exportando..." : "Guardar Excel"}
         </button>

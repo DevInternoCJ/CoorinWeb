@@ -473,7 +473,7 @@ const LoginForm = ({ onLoginSuccess, onPasswordExpired }) => {
         onChange={(e) => handleInputChange("password", e.target.value)}
         id="password-floating"
         label="Contraseña"
-        minLength={8}
+        minLength={6}
         maxLength={50}
         required
         disabled={loading}

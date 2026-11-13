@@ -11,12 +11,12 @@ const SaveButton = ({
   className = ''
 }) => {
   // Clases base para todos los botones
-  const baseClasses = "inline-flex items-center justify-center font-semibold rounded-lg transition-[color,background-color,border-color,box-shadow] duration-150 ease-out motion-reduce:transition-none focus:outline-none focus:ring-2 focus:ring-offset-2";
+  const baseClasses = "inline-flex items-center justify-center font-medium rounded-lg transition-[color,background-color,border-color,box-shadow] duration-150 ease-out motion-reduce:transition-none focus:outline-none focus:ring-2 focus:ring-offset-2";
   
   // Tamaños
   const sizes = {
-    small: "px-3 py-1.5 text-sm",
-    medium: "px-4 py-2 text-base",
+    small: "px-2.5 py-1.5 text-xs",
+    medium: "px-3 py-2 text-sm",
     large: "px-6 py-3 text-lg"
   };
   

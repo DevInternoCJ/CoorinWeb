@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useState } from "react";
 import { toast } from "sonner";
 import FloatingInput from "../../../../../components/Select/FloatingInput";
 import FloatingSelect from "../../../../../components/Select/FloatingSelect";
@@ -7,6 +7,7 @@ import FieldError from "../../../../../components/Formulario/FieldError";
 import useZodValidation from "../../../../../hooks/useZodValidation";
 import { corregirVisitaSchema } from "../../../../../schemas/formSchemas";
 import VisitService from "../../../../../services/visits/VisitService";
+import { useUserStore } from "../../../../../contextGlobal/userStore";
 
 const DATA_OPTIONS = [
   { value: "comentario", label: "Comentario" },
@@ -15,22 +16,14 @@ const DATA_OPTIONS = [
   { value: "sucursal", label: "Sucursal" },
 ];
 
-const getStoredUser = () => {
-  try {
-    return JSON.parse(sessionStorage.getItem("userData") || localStorage.getItem("userData") || "{}");
-  } catch {
-    return {};
-  }
-};
-
 const CorrectVisits = () => {
-  const user = useMemo(getStoredUser, []);
+  const user = useUserStore((state) => state.user);
   const [values, setValues] = useState({
-    idCartera: user.idCartera ? String(user.idCartera) : "",
+    idCartera: user?.idCartera || user?.IdCartera ? String(user.idCartera ?? user.IdCartera) : "",
     cuenta: "",
     dato: "",
     sucursal: "",
-    usuario: user.usuario || "",
+    usuario: user?.usuario || user?.Usuario || "",
     fecha: new Date().toISOString().slice(0, 10),
     comentario: "",
   });

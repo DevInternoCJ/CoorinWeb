@@ -1,13 +1,13 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import GlobalModal from "../../../../../components/Modal/GlobalModal";
 import IconCircular from "../../../../../components/Iconos/IconCircular";
 import ModalFilasCampañas from "./ModalFilasCampanias";
 import {
   campainghInCharge,
-  enabledUnenabledCampaign,
   campaignDeleteada,
   campaignCleaning,
   AvanceCampaing,
+  toggleCampaignStatus,
 } from "../../../../../services/mark/Orochi/LokiServices";
 import { toast } from "sonner";
 import NewCampaign from "./NewCampaign";
@@ -20,8 +20,8 @@ const ModalCampanasCampanias = ({
   selectedProduct, //
 }) => {
   const [selectedId, setSelectedId] = useState(null);
+  const [togglingCampaignId, setTogglingCampaignId] = useState(null);
   const [campanas, setCampanas] = useState([]);
-  const [updatingId, setUpdatingId] = useState(null);
   const [modalLimpiar, setModalLimpiar] = useState({
     open: false,
     idCampaña: null,
@@ -38,41 +38,52 @@ const ModalCampanasCampanias = ({
   });
   const [modalFilas, setModalFilas] = useState({
     open: false,
-    cartera: "American Express",
     idCampaña: null,
     nombreCampaña: "",
   });
   const [, setTipoFilas] = useState("archivo");
 
   const user = useUserStore((state) => state.user);
-  const idEjecutivo = user?.idEjecutivo;
+  const idEjecutivo = user?.idEjecutivo ?? user?.IdEjecutivo;
+  const getCampaignId = (campaign) =>
+    campaign?.idCampaña ?? campaign?.idCampania ?? campaign?.IdCampaña ?? campaign?.IdCampania;
+
+  const isCampaignEnabled = (value) =>
+    value === true || value === 1 || ["true", "1", "si", "sí", "activa", "encendida"].includes(String(value).trim().toLowerCase());
+
+  const handleToggleCampaign = async (event, campaign) => {
+    event.stopPropagation();
+    const campaignId = getCampaignId(campaign);
+    if (!Number.isInteger(Number(campaignId)) || Number(campaignId) <= 0 || togglingCampaignId != null) return;
+    const enabled = isCampaignEnabled(campaign.Encendida ?? campaign.encendida ?? campaign.Activa ?? campaign.activa);
+    const nextEnabled = !enabled;
+
+    setTogglingCampaignId(campaignId);
+    try {
+      await toggleCampaignStatus(campaignId, nextEnabled);
+      setCampanas((current) => current.map((item) => {
+        const itemId = getCampaignId(item);
+        return String(itemId) === String(campaignId) ? { ...item, Encendida: nextEnabled } : item;
+      }));
+      toast.success(`Campaña ${nextEnabled ? "activada" : "desactivada"}`);
+      await cargarCampanas();
+    } catch (error) {
+      toast.error(error?.response?.data?.error ?? error?.response?.data?.title ?? error?.message ?? "No se pudo cambiar el estado de la campaña");
+    } finally {
+      setTogglingCampaignId(null);
+    }
+  };
+
   // Función para cargar campañas
-  const cargarCampanas = async () => {
+  const cargarCampanas = useCallback(async () => {
     const idEncargado = idEjecutivo;
-    // Resolver idCartera: preferir la seleccion en UI, si no existe usar localStorage como fallback
-    const idCartera =
-      selectedCartera?.value ||
-      (function () {
-        try {
-             const userData = JSON.parse(sessionStorage.getItem("userData"));
-          return (
-            userData?.idCartera ||
-            userData?.idcartera ||
-            userData?.cartera ||
-            undefined
-          );
-        } catch {
-          return undefined;
-        }
-      })();
-    const idProducto = selectedProduct?.value;
+    const idCartera = selectedCartera?.value ?? selectedCartera?.idCartera ?? selectedCartera;
+    const idProducto = selectedProduct?.value ?? selectedProduct?.idProducto ?? selectedProduct;
     const params = { idEncargado, idCartera, idProducto };
 
-    console.log(" Parámetros enviados a campainghInCharge:", params);
-    if (typeof idCartera === "undefined" || idCartera === null) {
-      console.warn(
-        "Warning: idCartera no definido al llamar a campainghInCharge. Revisa la selección de cartera o el localStorage.",
-      );
+    if (!idEncargado || !idCartera || !idProducto) {
+      setCampanas([]);
+      return;
     }
 
     try {
@@ -80,7 +91,9 @@ const ModalCampanasCampanias = ({
       const campanasData = await campainghInCharge(params);
       const campanasList = Array.isArray(campanasData)
         ? campanasData
-        : [campanasData];
+        : campanasData
+          ? [campanasData]
+          : [];
 
       // Obtener el avance de las campañas
       const avanceResponse = await AvanceCampaing(
@@ -88,14 +101,17 @@ const ModalCampanasCampanias = ({
         idCartera,
         idProducto,
       );
-      const avanceData = Array.isArray(avanceResponse.data)
-        ? avanceResponse.data
-        : [avanceResponse.data];
+      const avancePayload = avanceResponse?.data ?? avanceResponse;
+      const avanceData = Array.isArray(avancePayload)
+        ? avancePayload
+        : avancePayload
+          ? [avancePayload]
+          : [];
 
       // Combinar los datos
       const campanasConAvance = campanasList.map((campana) => {
         const avanceInfo = avanceData.find(
-          (avance) => avance.idCampaña === campana.idCampaña,
+          (avance) => String(getCampaignId(avance)) === String(getCampaignId(campana)),
         );
         return {
           ...campana,
@@ -115,20 +131,17 @@ const ModalCampanasCampanias = ({
         setCampanas([]);
       }
     }
-  };
+  }, [idEjecutivo, selectedCartera, selectedProduct]);
 
   // Recargar campañas cuando cambie la cartera o el producto
   // Solo realizar la petición cuando ambas selecciones (cartera y producto) sean válidas
   useEffect(() => {
-    if (!selectedCartera || !selectedProduct) {
-      console.log(
-        "Esperando selección de cartera y producto antes de cargar campañas",
-        { selectedCartera, selectedProduct },
-      );
+    if (!selectedCartera || !selectedProduct || !idEjecutivo) {
+      setCampanas([]);
       return;
     }
     cargarCampanas();
-  }, [selectedCartera, selectedProduct]);
+  }, [selectedCartera, selectedProduct, idEjecutivo, cargarCampanas]);
 
   // Ordenar campañas por nombre alfabéticamente (ignorando mayúsculas y tildes)
   const sortedCampanas = [...campanas].sort((a, b) => {
@@ -302,7 +315,6 @@ const ModalCampanasCampanias = ({
                       onClick={() => {
                         setModalFilas({
                           open: true,
-                          cartera: "American Express",
                           idCampaña: row.idCampaña,
                           nombreCampaña: row.Campaña,
                         });
@@ -408,80 +420,19 @@ const ModalCampanasCampanias = ({
                     }}
                   >
                     <div className="flex items-center justify-center">
-                      <label
-                        htmlFor={`switch-${row.idCampaña}`}
-                        className="relative inline-block w-8 h-5 cursor-pointer"
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={isCampaignEnabled(row.Encendida ?? row.encendida ?? row.Activa ?? row.activa)}
+                        aria-label={`${isCampaignEnabled(row.Encendida ?? row.encendida ?? row.Activa ?? row.activa) ? "Desactivar" : "Activar"} campaña ${row.Campaña ?? row.Campania ?? ""}`}
+                        title={isCampaignEnabled(row.Encendida ?? row.encendida ?? row.Activa ?? row.activa) ? "Desactivar campaña" : "Activar campaña"}
+                        disabled={togglingCampaignId != null}
+                        onClick={(event) => handleToggleCampaign(event, row)}
+                        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--color-jerarquia2)] focus:ring-offset-1 disabled:cursor-wait disabled:opacity-60 ${isCampaignEnabled(row.Encendida ?? row.encendida ?? row.Activa ?? row.activa) ? "bg-[var(--color-jerarquia2)]" : "bg-[var(--color-border)]"}`}
                       >
-                        <input
-                          type="checkbox"
-                          id={`switch-${row.idCampaña}`}
-                          className="peer sr-only"
-                          checked={
-                            updatingId === row.idCampaña
-                              ? !row.Encendida
-                              : row.Encendida
-                          }
-                          onChange={async (e) => {
-                            e.stopPropagation();
-                            if (!row.idCampaña) return;
-                            setUpdatingId(row.idCampaña);
-                            const userData = JSON.parse(
-                              localStorage.getItem("userData") || "{}",
-                            );
-                            const idEncargado =
-                              userData?.idEjecutivo ??
-                              userData?.idejecutivo ??
-                              userData?.id ??
-                              1;
-                            try {
-                              const encender = !row.Encendida;
-                              await enabledUnenabledCampaign({
-                                idCampaña: row.idCampaña,
-                                idEncargado,
-                                encender,
-                              });
-                              toast.success(
-                                `Campaña "${row.Campaña}" ${
-                                  encender ? "encendida" : "apagada"
-                                }`,
-                              );
-                              await cargarCampanas();
-                            } catch (e) {
-                              toast.error("Error al actualizar campaña", e);
-                            } finally {
-                              setUpdatingId(null);
-                            }
-                          }}
-                        />
-                        <span className="absolute inset-0 bg-layer border border-border rounded-full transition-colors duration-200 ease-in-out peer-checked:bg-jerarquia3"></span>
-                        <span className="absolute top-1/2 start-0.5 -translate-y-1/2 w-4 h-4 bg-surface rounded-full shadow-xs transition-transform duration-200 ease-in-out peer-checked:translate-x-full"></span>
-                        <span className="absolute top-1/2 start-0.5 -translate-y-1/2 flex justify-center items-center text-muted-foreground peer-checked:text-white transition-colors duration-200">
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            width={13}
-                            height={13}
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              fill="currentColor"
-                              d="M19 6.41L17.59 5L12 10.59L6.41 5L5 6.41L10.59 12L5 17.59L6.41 19L12 13.41L17.59 19L19 17.59L13.41 12z"
-                            ></path>
-                          </svg>
-                        </span>
-                        <span className="absolute top-1/2 end-0.5 -translate-y-1/2 flex justify-center items-center text-muted-foreground peer-checked:text-jerarquia3 transition-colors duration-200 ">
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            width={13}
-                            height={13}
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              fill="currentColor"
-                              d="M9 16.17L4.83 12l-1.42 1.41L9 19L21 7l-1.41-1.41z"
-                            ></path>
-                          </svg>
-                        </span>
-                      </label>
+                        <span className="sr-only">{isCampaignEnabled(row.Encendida ?? row.encendida ?? row.Activa ?? row.activa) ? "Activa" : "Inactiva"}</span>
+                        <span className={`pointer-events-none inline-block size-4 rounded-full bg-white shadow-sm ring-0 transition-transform ${isCampaignEnabled(row.Encendida ?? row.encendida ?? row.Activa ?? row.activa) ? "translate-x-4" : "translate-x-0.5"}`} />
+                      </button>
                     </div>
                   </td>
                   <td
@@ -591,7 +542,7 @@ const ModalCampanasCampanias = ({
       <div className="flex justify-center mt-4 mb-2">
         <NewCampaign
           onCreated={cargarCampanas}
-          buttonClassName="btn-success w-full sm:w-auto sm:min-w-[120px] px-4 py-2 text-base font-medium rounded-lg shadow-sm flex justify-center"
+          buttonClassName="btn-success inline-flex w-full sm:w-auto items-center justify-center gap-x-2 rounded-lg border border-transparent px-3 py-2 text-sm font-medium shadow-sm transition focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50"
           selectedProduct={selectedProduct}
         />
       </div>
@@ -601,52 +552,30 @@ const ModalCampanasCampanias = ({
         onClose={() =>
           setModalFilas({
             open: false,
-            cartera: "American Express",
             idCampaña: null,
             nombreCampaña: "",
           })
         }
-        cartera={modalFilas.cartera}
+        idCartera={selectedCartera?.value}
+        idProducto={selectedProduct?.value}
         idCampaña={modalFilas.idCampaña}
         nombreCampaña={modalFilas.nombreCampaña}
         onSuccess={cargarCampanas}
       />
       {modalLimpiar.open && (
         <GlobalModal isOpen={modalLimpiar.open} onClose={() => setModalLimpiar({ open: false, idCampaña: null, nombre: "" })} title="Limpiar campaña" mode="content" showHeader={false} showCloseButton={false}>
-          <div
-            style={{
-              background: "var(--color-surface)",
-              borderRadius: 8,
-              padding: 24,
-              minWidth: 320,
-              boxShadow: "0 2px 16px rgba(0,0,0,0.15)",
-            }}
-          >
-            <div
-              style={{
-                fontWeight: 600,
-                fontSize: 18,
-                marginBottom: 12,
-                color: "var(--color-text-primary)",
-              }}
-            >
+          <div className="w-[min(92vw,28rem)] max-w-[calc(100vw-1rem)] rounded-xl border border-border bg-surface p-4 text-foreground shadow-2xl sm:p-5">
+            <div className="mb-3 text-base font-semibold text-foreground">
               Limpiar Campaña
             </div>
-            <div style={{ marginBottom: 18, fontSize: 15, color: "var(--color-text-primary)" }}>
+            <div className="mb-4 text-sm text-foreground">
               ¿Desea remover todas las cuentas de la campaña "
               {modalLimpiar.nombre}"?
             </div>
-            <div
-              style={{ display: "flex", justifyContent: "flex-end", gap: 12 }}
-            >
+            <div className="flex justify-end gap-2">
               <button
-                className="modal-btn modal-btn-primary"
-                style={{
-                  minWidth: 60,
-                  height: 28,
-                  fontSize: 15,
-                  color: "var(--color-text-primary)",
-                }}
+                type="button"
+                className="inline-flex items-center justify-center rounded-lg border border-transparent bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:bg-jerarquia3 focus:outline-none focus:ring-2 focus:ring-jerarquia2"
                 onClick={async () => {
                   try {
                     await campaignCleaning({
@@ -668,13 +597,8 @@ const ModalCampanasCampanias = ({
                 Sí
               </button>
               <button
-                className="modal-btn modal-btn-close"
-                style={{
-                  minWidth: 60,
-                  height: 28,
-                  fontSize: 15,
-                  color: "var(--color-text-primary)",
-                }}
+                type="button"
+                className="inline-flex items-center justify-center rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-foreground transition hover:bg-surface-secondary focus:outline-none focus:ring-2 focus:ring-jerarquia2"
                 onClick={() =>
                   setModalLimpiar({ open: false, idCampaña: null, nombre: "" })
                 }
@@ -688,39 +612,17 @@ const ModalCampanasCampanias = ({
 
       {modalEliminar.open && (
         <GlobalModal isOpen={modalEliminar.open} onClose={() => setModalEliminar({ open: false, idCampaña: null, nombre: "" })} title="Eliminar campaña" mode="content" showHeader={false} showCloseButton={false}>
-          <div
-            style={{
-              background: "var(--color-surface)",
-              borderRadius: 8,
-              padding: 24,
-              minWidth: 320,
-              boxShadow: "0 2px 16px rgba(0,0,0,0.15)",
-            }}
-          >
-            <div
-              style={{
-                fontWeight: 600,
-                fontSize: 18,
-                marginBottom: 12,
-                color: "var(--color-text-primary)",
-              }}
-            >
+          <div className="w-[min(92vw,28rem)] max-w-[calc(100vw-1rem)] rounded-xl border border-border bg-surface p-4 text-foreground shadow-2xl sm:p-5">
+            <div className="mb-3 text-base font-semibold text-foreground">
               Eliminar Campaña
             </div>
-            <div style={{ marginBottom: 18, fontSize: 15, color: "var(--color-text-primary)" }}>
+            <div className="mb-4 text-sm text-foreground">
               ¿Desea eliminar la campaña "{modalEliminar.nombre}"?
             </div>
-            <div
-              style={{ display: "flex", justifyContent: "flex-end", gap: 12 }}
-            >
+            <div className="flex justify-end gap-2">
               <button
-                className="modal-btn modal-btn-primary"
-                style={{
-                  minWidth: 60,
-                  height: 28,
-                  fontSize: 15,
-                  color: "var(--color-text-primary)",
-                }}
+                type="button"
+                className="inline-flex items-center justify-center rounded-lg border border-transparent bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:bg-jerarquia3 focus:outline-none focus:ring-2 focus:ring-jerarquia2"
                 onClick={async () => {
                   try {
                     await campaignDeleteada({
@@ -744,13 +646,8 @@ const ModalCampanasCampanias = ({
                 Sí
               </button>
               <button
-                className="modal-btn modal-btn-close"
-                style={{
-                  minWidth: 60,
-                  height: 28,
-                  fontSize: 15,
-                  color: "var(--color-text-primary)",
-                }}
+                type="button"
+                className="inline-flex items-center justify-center rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-foreground transition hover:bg-surface-secondary focus:outline-none focus:ring-2 focus:ring-jerarquia2"
                 onClick={() =>
                   setModalEliminar({ open: false, idCampaña: null, nombre: "" })
                 }

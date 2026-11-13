@@ -17,7 +17,6 @@ import ModalCicle from "./ModalCicle";
  * @param {string}   props.mostrarTabla     - Estado de tabla visible
  * @param {Function} props.setMostrarTabla  - Setter de tabla visible
  * @param {Function} props.onNavigationReady
- * @param {Function} props.onSizeChange
  * @param {string}   props.extraSidebarClass - Clase CSS adicional para el sidebar
  */
 const VerticalTabsLayout = ({
@@ -31,7 +30,6 @@ const VerticalTabsLayout = ({
   mostrarTabla,
   setMostrarTabla,
   onNavigationReady,
-  onSizeChange,
   extraSidebarClass = "",
 }) => {
   return (
@@ -122,7 +120,6 @@ const VerticalTabsLayout = ({
                 mostrarTabla={mostrarTabla}
                 setMostrarTabla={setMostrarTabla}
                 onNavigationReady={onNavigationReady}
-                onSizeChange={onSizeChange}
                 headerControlsActive={false}
                 headerStates={{}}
               />

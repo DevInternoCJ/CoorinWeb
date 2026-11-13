@@ -6,6 +6,8 @@ import {
   getCatalogoValueCard,
   getWrongsInformation,
 } from "../../../../../services/mark/Orochi/LokiServices";
+import { useUserStore } from "../../../../../contextGlobal/userStore";
+import { minimumInformationDate } from "../../../../../utils/consultationInfo";
 
 const WrongsContent = ({ mostrarTabla, setMostrarTabla }) => {
   // estado 'buscado' no usado -- eliminado para evitar warnings
@@ -22,17 +24,28 @@ const WrongsContent = ({ mostrarTabla, setMostrarTabla }) => {
     const saved = localStorage.getItem("wrongsParams");
     return saved ? JSON.parse(saved) : null;
   });
-  // Obtener idCartera desde localStorage
-  const userData = JSON.parse(localStorage.getItem("userData"));
+  const userData = useUserStore((state) => state.user);
   const idCartera = userData?.idCartera || 0;
   // Memorizar los parámetros actuales
   const [cartera] = useState(() => {
     const saved = localStorage.getItem("selectedCartera");
     return saved ? parseInt(saved, 10) : idCartera;
   });
+  const minDate = minimumInformationDate(cartera);
+  const maxDate = (() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  })();
+
+  useEffect(() => {
+    if (desde < minDate) setDesde(minDate);
+    if (hasta < minDate) setHasta(minDate);
+    if (desde > maxDate) setDesde(maxDate);
+    if (hasta > maxDate) setHasta(maxDate);
+  }, [desde, hasta, minDate, maxDate]);
   // Memorizar los parámetros actuales
   const searchParams = {
-    idCartera,
+    idCartera: cartera,
     idDatoErroneo: datoErroneo === "" ? 0 : parseInt(datoErroneo, 10),
     desde,
     hasta,
@@ -96,7 +109,7 @@ const WrongsContent = ({ mostrarTabla, setMostrarTabla }) => {
     setAbortController(controller);
     // SIEMPRE usar los parámetros actuales al buscar manualmente
     let params = {
-      idCartera,
+      idCartera: cartera,
       idDatoErroneo: datoErroneo === "" ? 0 : parseInt(datoErroneo, 10),
       desde,
       hasta,
@@ -179,7 +192,7 @@ const WrongsContent = ({ mostrarTabla, setMostrarTabla }) => {
                   label="Desde"
                   value={desde}
                   onChange={(e) => setDesde(e.target.value)}
-                  min="2016-01-01"
+                  min={minDate}
                   max={(() => {
                     const d = new Date();
                     d.setDate(d.getDate() - 1);
@@ -195,8 +208,8 @@ const WrongsContent = ({ mostrarTabla, setMostrarTabla }) => {
                   label="Hasta"
                   value={hasta}
                   onChange={(e) => setHasta(e.target.value)}
-                  min="2016-01-01"
-                  max={new Date().toISOString().slice(0, 10)}
+                  min={minDate}
+                  max={maxDate}
                 />
               </div>
               {/* Dato Erróneo */}
@@ -219,8 +232,7 @@ const WrongsContent = ({ mostrarTabla, setMostrarTabla }) => {
               <div className="flex justify-center">
                 <button
                   type="button"
-                  className="btn-success w-full min-w-[120px] px-6 py-2 text-base font-medium rounded-lg shadow-sm flex justify-center"
-                  style={{ margin: "0 auto", display: "block" }}
+                  className="btn-success inline-flex w-auto items-center justify-center gap-x-2 rounded-lg px-3 py-2 text-sm font-medium shadow-sm"
                   onClick={handleBuscar}
                 >
                   Buscar
@@ -245,8 +257,8 @@ const WrongsContent = ({ mostrarTabla, setMostrarTabla }) => {
                   label="Desde"
                   value={desde}
                   onChange={(e) => setDesde(e.target.value)}
-                  min="2016-01-01"
-                  max={new Date().toISOString().slice(0, 10)}
+                  min={minDate}
+                  max={maxDate}
                 />
               </div>
               {/* Hasta */}
@@ -257,8 +269,8 @@ const WrongsContent = ({ mostrarTabla, setMostrarTabla }) => {
                   label="Hasta"
                   value={hasta}
                   onChange={(e) => setHasta(e.target.value)}
-                  min="2016-01-01"
-                  max={new Date().toISOString().slice(0, 10)}
+                  min={minDate}
+                  max={maxDate}
                 />
               </div>
               {/* Dato Erróneo */}
@@ -281,7 +293,7 @@ const WrongsContent = ({ mostrarTabla, setMostrarTabla }) => {
               <div className="flex justify-center">
                 <button
                   type="button"
-                  className="btn-success w-full min-w-[120px] px-6 py-2 text-base font-medium rounded-lg shadow-sm flex justify-center"
+                  className="btn-success inline-flex w-auto items-center justify-center gap-x-2 rounded-lg px-3 py-2 text-sm font-medium shadow-sm"
                   onClick={handleBuscar}
                   disabled={loadingTabla}
                 >

@@ -60,7 +60,7 @@ const ModalHeaderInformacion = ({ carouselNav, onClose }) => {
       {/* Fila 2: tabs horizontales */}
       <div className="w-full border-b border-[var(--color-border)] px-4 py-2 bg-[var(--color-surface-secondary)] flex justify-center">
         <nav
-          className="w-full grid grid-cols-5 sm:grid-cols-6 md:grid-cols-6 lg:grid-cols-6 xl:grid-cols-6 2xl:grid-cols-6 gap-x-0.5 gap-y-0.5 justify-center"
+          className="w-full grid grid-cols-6 gap-x-0.5 gap-y-0.5 justify-center"
           aria-label="Tabs de Información"
           role="tablist"
           aria-orientation="horizontal"

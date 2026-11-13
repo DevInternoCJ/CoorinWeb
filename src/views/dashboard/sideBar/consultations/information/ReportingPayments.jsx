@@ -7,6 +7,8 @@ import {
   getExportReportPayments,
 } from "../../../../../services/mark/Orochi/LokiServices";
 import { exportFromAPIResponse } from "../../../../../utils/ExcelExporter";
+import { useUserStore } from "../../../../../contextGlobal/userStore";
+import { filterExecutiveConsultations } from "../../../../../utils/consultationInfo";
 
 const ReportingPaymentsContent = ({
   mostrarTabla,
@@ -14,11 +16,12 @@ const ReportingPaymentsContent = ({
   activeTab,
 }) => {
   // Obtener datos de usuario
-  const userData = JSON.parse(localStorage.getItem("userData"));
+  const userData = useUserStore((state) => state.user);
   const idCartera = userData?.idCartera || 0;
   const idEjecutivo = userData?.idEjecutivo ?? null;
   const idProductoDefault = userData?.idProducto ?? 0;
   const jerarquiaDefault = userData?.Jerarquía ?? 0;
+  const accessDenied = Number(jerarquiaDefault) < 2;
 
   // Estados para filtros y datos
   // Bandera para controlar el toast de error
@@ -78,13 +81,10 @@ const ReportingPaymentsContent = ({
     setErrorConsultas(null);
     infoEjecutivo(idEjecutivo)
       .then((data) => {
-        let filtered = Array.isArray(data?.consultas)
-          ? data.consultas.filter(
-              (item) =>
-                String(item.idCartera) === String(idCartera) &&
-                String(item.idProducto) === String(idProducto),
-            )
-          : [];
+        const filtered = filterExecutiveConsultations(data, {
+          walletId: cartera,
+          productId: idProducto,
+        });
         setConsultasOptions(filtered);
       })
       .catch(() => {
@@ -92,7 +92,7 @@ const ReportingPaymentsContent = ({
         setConsultasOptions([]);
       })
       .finally(() => setLoadingConsultas(false));
-  }, [idCartera, idProducto, idEjecutivo]);
+  }, [cartera, idProducto, idEjecutivo]);
 
   // Efecto para reiniciar estados al cambiar de tab
   useEffect(() => {
@@ -128,6 +128,10 @@ const ReportingPaymentsContent = ({
 
   // Callback para solicitar los datos usando los parámetros guardados si existen
   const fetchPagosReportados = useCallback(async () => {
+    if (accessDenied) {
+      toast.warning("Pagos Reportados requiere jerarquía 2 o superior.");
+      return;
+    }
     setLoadingTabla(true);
     setErrorTabla(null);
     setTablaData([]);
@@ -178,10 +182,14 @@ const ReportingPaymentsContent = ({
     } finally {
       setLoadingTabla(false);
     }
-  }, [searchParams, paramsGuardados, errorToastShown]);
+  }, [searchParams, paramsGuardados, errorToastShown, accessDenied]);
 
   // El primer click expande el modal y guarda los parámetros, el segundo hace la búsqueda con esos parámetros
   const handleBuscar = useCallback(() => {
+    if (accessDenied) {
+      toast.warning("Pagos Reportados requiere jerarquía 2 o superior.");
+      return;
+    }
     console.log(
       "🔎 searchParams (useMemo) al hacer clic en Buscar:",
       searchParams,
@@ -198,7 +206,7 @@ const ReportingPaymentsContent = ({
       fetchPagosReportados();
       localStorage.removeItem("reportingPaymentsParams");
     }
-  }, [mostrarTabla, fetchPagosReportados, setMostrarTabla, searchParams]);
+  }, [mostrarTabla, fetchPagosReportados, setMostrarTabla, searchParams, accessDenied]);
 
   // Cuando se expande el modal, restaurar los parámetros guardados y hacer la búsqueda
   useEffect(() => {
@@ -303,8 +311,7 @@ const ReportingPaymentsContent = ({
                 <div className="flex justify-center">
                   <button
                     type="button"
-                    className="btn-success w-full min-w-[120px] px-6 py-2 text-base font-medium rounded-lg shadow-sm flex justify-center"
-                    style={{ margin: "0 auto", display: "block" }}
+                    className="btn-success inline-flex w-auto items-center justify-center gap-x-2 rounded-lg px-3 py-2 text-sm font-medium shadow-sm"
                     onClick={handleBuscar}
                     disabled={loadingTabla}
                   >
@@ -315,8 +322,7 @@ const ReportingPaymentsContent = ({
                 <div className="flex justify-center">
                   <button
                     type="button"
-                    className="btn-info w-full min-w-[120px] px-6 py-2 text-base font-medium rounded-lg shadow-sm flex justify-center"
-                    style={{ margin: "0 auto", display: "block" }}
+                    className="btn-info inline-flex w-auto items-center justify-center gap-x-2 rounded-lg px-3 py-2 text-sm font-medium shadow-sm"
                     onClick={handleExportar}
                     disabled={!tablaData.length}
                   >
@@ -373,7 +379,7 @@ const ReportingPaymentsContent = ({
                 <div className="hidden lg:flex justify-center">
                   <button
                     type="button"
-                    className="btn-success w-full min-w-[120px] px-6 py-2 text-base font-medium rounded-lg shadow-sm flex justify-center"
+                    className="btn-success inline-flex w-auto items-center justify-center gap-x-2 rounded-lg px-3 py-2 text-sm font-medium shadow-sm"
                     onClick={handleBuscar}
                     disabled={loadingTabla}
                   >
@@ -383,7 +389,7 @@ const ReportingPaymentsContent = ({
                 <div className="hidden lg:flex justify-center">
                   <button
                     type="button"
-                    className="btn-info w-full min-w-[120px] px-6 py-2 text-base font-medium rounded-lg shadow-sm flex justify-center"
+                    className="btn-info inline-flex w-auto items-center justify-center gap-x-2 rounded-lg px-3 py-2 text-sm font-medium shadow-sm"
                     onClick={handleExportar}
                     disabled={!tablaData.length}
                   >
@@ -395,7 +401,7 @@ const ReportingPaymentsContent = ({
               <div className="flex lg:hidden gap-4 mt-4 justify-center">
                 <button
                   type="button"
-                  className="btn-success flex-1 sm:flex-none min-w-[120px] px-6 py-2 text-base font-medium rounded-lg shadow-sm flex justify-center"
+                  className="btn-success inline-flex w-auto items-center justify-center gap-x-2 rounded-lg px-3 py-2 text-sm font-medium shadow-sm"
                   onClick={handleBuscar}
                   disabled={loadingTabla}
                 >
@@ -403,7 +409,7 @@ const ReportingPaymentsContent = ({
                 </button>
                 <button
                   type="button"
-                  className="btn-info flex-1 sm:flex-none min-w-[120px] px-6 py-2 text-base font-medium rounded-lg shadow-sm flex justify-center"
+                  className="btn-info inline-flex w-auto items-center justify-center gap-x-2 rounded-lg px-3 py-2 text-sm font-medium shadow-sm"
                   onClick={handleExportar}
                   disabled={!tablaData.length}
                 >

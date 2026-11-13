@@ -1,5 +1,13 @@
 import { postReportCampaign } from "../mark/orochi/LokiServices";
 import { ACTIVE_SERVER } from "../../config/backend";
+import api from "../../loki/apiConfig";
+
+const unwrapData = (response) => response?.data ?? response;
+
+const ensureAuthenticated = () => {
+  const token = sessionStorage.getItem("token") || localStorage.getItem("token");
+  if (!token) throw new Error("La sesión terminó. Inicia sesión nuevamente.");
+};
 
 /**
  * Fachada estable para consultas. Conserva la implementación Loki existente
@@ -11,6 +19,73 @@ const ConsultationService = {
     // un formulario antiguo conserve un valor de servidor en su payload.
     return postReportCampaign({ ...payload, servidor: ACTIVE_SERVER });
   },
+
+  async realizarBusquedaGeneral(payload) {
+    ensureAuthenticated();
+    const response = await api.post("/Generales/busqueda-general", {
+      ...payload,
+      servidor: ACTIVE_SERVER,
+    });
+    return unwrapData(response);
+  },
+
+  async descargarExcelBusqueda(rutaDescarga) {
+    ensureAuthenticated();
+    const filename = new URL(rutaDescarga, window.location.origin).searchParams.get("filename");
+    if (!/^Cuentas_[0-9a-fA-F]{32}\.xlsx$/.test(filename ?? "")) {
+      throw new Error("La ruta de descarga del reporte no es válida.");
+    }
+    const response = await api.get("/Busquedas/download-excel", {
+      params: { filename },
+      responseType: "blob",
+    });
+    return response.data;
+  },
+
+  async listarConsultas(idCartera) {
+    ensureAuthenticated();
+    const response = await api.get("/Busquedas/consultas", { params: { idCartera } });
+    return unwrapData(response);
+  },
+
+  async obtenerConsulta(idConsulta, idCartera) {
+    ensureAuthenticated();
+    const response = await api.get(`/Busquedas/consultas/${idConsulta}`, {
+      params: { idCartera },
+    });
+    return unwrapData(response);
+  },
+
+  async guardarConsulta(payload) {
+    ensureAuthenticated();
+    const request = { ...payload };
+    if (request.idEjecutivo == null && request.IdEjecutivo == null) request.idEjecutivo = 0;
+    const response = await api.post("/Busquedas/guardar-consulta", request);
+    const result = unwrapData(response);
+    if (typeof result === "string" && /^(?:❌\s*)?error\s*:/i.test(result.trim())) {
+      throw new Error(result.replace(/^(?:❌\s*)?error\s*:\s*/i, "").trim() || "No se pudo guardar la consulta.");
+    }
+    return result;
+  },
+
+  async cargarFilasTrabajo(payload) {
+    ensureAuthenticated();
+    const response = await api.post("/Busquedas/carga-filas-trabajo", payload);
+    return unwrapData(response);
+  },
+
+  async cargarHerramientas(idCartera) {
+    ensureAuthenticated();
+    const response = await api.get("/Generales/carga-herramientas", { params: { idCartera } });
+    return unwrapData(response);
+  },
+
+  async cargarMunicipios(idCartera) {
+    ensureAuthenticated();
+    const response = await api.get("/Generales/carga-municipios", { params: { idCartera } });
+    return unwrapData(response);
+  },
+
 };
 
 export default ConsultationService;

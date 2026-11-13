@@ -93,7 +93,7 @@ export default function ModalReportesCliente({ isOpen, onClose, size = "producti
     }
   };
 
-  return <ReusableModal isOpen={isOpen} onClose={onClose} size={size} title="Reportes al Cliente" contentClassName="p-0" closeOnBackdropClick={false}>
+  return <ReusableModal isOpen={isOpen} onClose={onClose} size={size} title="Reportes al Cliente" contentClassName="modal-scroll-body min-h-0 overflow-y-auto p-0" modalClassName="modal-stable-size" closeOnBackdropClick={false}>
     <div className="space-y-4 p-1 sm:p-2">
       <section className="rounded-xl border border-border bg-surface p-4">
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Reportería externa</p>
@@ -109,7 +109,7 @@ export default function ModalReportesCliente({ isOpen, onClose, size = "producti
         </div>
         {selectedDescription && <div className="mt-3 rounded-lg border border-border bg-layer px-3 py-2.5 text-sm text-muted-foreground"><span className="font-semibold text-foreground">Descripción: </span>{selectedDescription}</div>}
         {error && <p className="mt-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
-        <div className="mt-4 flex justify-end"><button type="button" onClick={downloadReport} disabled={loading || generating || !definitionId || !cartera} className="inline-flex items-center gap-x-2 rounded-lg border border-transparent bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition hover:bg-jerarquia3 focus:outline-none focus:ring-2 focus:ring-primary disabled:pointer-events-none disabled:opacity-50">{generating ? "Generando archivo…" : "Descargar Excel"}</button></div>
+        <div className="mt-4 flex justify-end"><button type="button" onClick={downloadReport} disabled={loading || generating || !definitionId || !cartera} className="inline-flex items-center gap-x-2 rounded-lg border border-transparent bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:bg-jerarquia3 focus:outline-none focus:ring-2 focus:ring-primary disabled:pointer-events-none disabled:opacity-50">{generating ? "Generando archivo…" : "Descargar Excel"}</button></div>
       </section>
     </div>
   </ReusableModal>;

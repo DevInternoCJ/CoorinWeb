@@ -19,25 +19,25 @@ import React from "react";
 
 const SIZE_MAP = {
   sm: {
-    select: "p-3 pe-9",
-    selectFocus: "pt-5 pb-1",
-    label: "p-3 text-xs",
+    select: "px-3 pt-4 pb-2 pe-9 text-sm",
+    selectFocus: "pt-4 pb-2",
+    label: "px-3 pt-2.5 pb-2 text-xs",
     labelFocus: "text-[10px] -translate-y-1",
     icon: "w-4 h-4",
     iconWrap: "left-3 top-1/2 -translate-y-1/2",
   },
   md: {
-    select: "p-4 pe-9 text-sm",
-    selectFocus: "pt-6 pb-2",
-    label: "p-4 text-sm",
+    select: "px-3 pt-4 pb-2 pe-9 text-sm",
+    selectFocus: "pt-4 pb-2",
+    label: "px-3 pt-2.5 pb-2 text-sm",
     labelFocus: "text-xs -translate-y-1.5",
     icon: "w-4 h-4",
     iconWrap: "left-4 top-1/2 -translate-y-1/2",
   },
   lg: {
-    select: "p-5 pe-9 text-base",
-    selectFocus: "pt-7 pb-3",
-    label: "p-3 text-base",
+    select: "px-4 pt-5 pb-2 pe-10 text-base",
+    selectFocus: "pt-5 pb-2",
+    label: "px-4 pt-3 pb-2 text-base",
     labelFocus: "text-sm -translate-y-2",
     icon: "w-5 h-5",
     iconWrap: "left-5 top-1/2 -translate-y-1/2",
@@ -91,7 +91,7 @@ const FloatingSelect = ({
           "text-[var(--color-text-primary)]",
           "transition-colors duration-150",
           // padding dinámico según tamaño y si hay ícono
-          icon ? `${s.select.replace(/p-\S+/, "py-4 pe-9 ps-10")}` : s.select,
+          icon ? `${s.select.replace(/px-\d+/, "ps-10")}` : s.select,
           // ring al focus usando variables de jerarquía
           "focus:outline-none focus:ring-2 focus:ring-[var(--color-jerarquia2)]",
           "focus:border-[var(--color-jerarquia2)]",

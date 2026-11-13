@@ -15,7 +15,7 @@ const ModalBaseCampanas = ({ open, onClose }) => {
         <GlobalModal isOpen={open} onClose={onClose} onBackdropClick={handleBackdropClick} title="Campañas" mode="content" showHeader={false} showCloseButton={false} closeOnBackdropClick={false}>
             <div
                   ref={modalRef}
-        className={`${
+        className={`modal-stable-size w-[min(94vw,72rem)] ${
           bounce ? "animate-bounce-modal" : ""
         } modal-container bg-surface-modal text-foreground rounded-xl shadow-2xl w-full max-w-6xl p-4 overflow-hidden border border-border flex flex-col`}
         onClick={(e) => e.stopPropagation()}

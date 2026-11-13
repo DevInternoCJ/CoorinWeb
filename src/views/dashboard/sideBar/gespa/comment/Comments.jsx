@@ -1,4 +1,4 @@
-import React, { useRef } from "react";
+import React from "react";
 import GlobalModal from "../../../../../components/Modal/GlobalModal";
 import ModalBase from "../../../board/ModalBase";
 import IconCircular from "../../../../../components/Iconos/IconCircular";
@@ -10,12 +10,8 @@ import {
   useCommentForm,
   useSituationCatalog,
   useSaveComment,
-  useSaveCommentWithFile,
   VIEW_TYPES,
 } from "./useCommentsLogic";
-import PreviewRenderer from "./PreviewRenderer";
-import FileUploader from "./FileUploader";
-import { toast } from "sonner";
 
 /* LAS OPCIONES CARTERA */
 const WALLET_OPTIONS = [
@@ -45,7 +41,7 @@ const ModalHeader = ({ onClose }) => (
 );
 
 const CheckboxGroup = ({ options, childrenBelow }) => (
-  <div className="w-1/2 flex flex-col justify-between items-start gap-3">
+  <div className="w-full min-w-0 flex flex-col justify-between items-start gap-3 md:flex-1">
     {options.map((opt) => (
       <label
         key={opt.id}
@@ -111,7 +107,7 @@ const SituationSelectSection = ({
   selectedSituation,
   onSituationChange,
 }) => (
-  <div className="w-1/2 space-y-3">
+  <div className="w-full min-w-0 space-y-3 md:flex-1">
     {loading ? (
       <div className="text-sm text-[var(--color-text-muted)]">Cargando situaciones...</div>
     ) : (
@@ -134,7 +130,7 @@ const CommentForm = ({
   showTextarea = true,
 }) => (
   <div className="bg-[var(--color-surface-secondary)]">
-    <div className="m-5 py-4">
+    <div className="m-3 py-4 sm:m-5">
       {showTextarea ? (
         <>
           <FloatingTextarea
@@ -157,7 +153,6 @@ const CommentForm = ({
 
 // --- Componente principal ---
 const Comments = ({ onClose, onSaveComment }) => {
-  const modalRef = useRef(null);
   const { bounce } = ModalBase.useModalLogic();
 
   const { activeView, toggleView } = useViewManager();
@@ -171,40 +166,6 @@ const Comments = ({ onClose, onSaveComment }) => {
     onSaveComment,
     changeSituationActive: activeView === VIEW_TYPES.ADD,
   });
-
-  // Hook para guardar con archivo
-  const { handleSaveWithFile } = useSaveCommentWithFile({
-    form: form,
-    situationOptions,
-    onSaveComment,
-    changeSituationActive: activeView === VIEW_TYPES.LIST,
-  });
-
-    // Estados de archivo
-  const fileStateRef = useRef({ file: null, name: "" });
-  const [, setFileTick] = React.useState(0);
-
-  const handleFileChange = (file, name) => {
-    fileStateRef.current.file = file;
-    fileStateRef.current.name = name;
-    setFileTick((t) => t + 1);
-  };
-
-   const onSaveFileAction = async () => {
-    if (!fileStateRef.current.file) {
-      toast.error("Debe seleccionar un archivo");
-      return;
-    }
-    
-    const success = await handleSaveWithFile(fileStateRef.current.file);
-    
-    if (success) {
-      // Limpiar el archivo después de guardar exitosamente
-      fileStateRef.current.file = null;
-      fileStateRef.current.name = "";
-      setFileTick((t) => t + 1);
-    }
-  };
 
   const checkboxOptions = [
     {
@@ -226,15 +187,14 @@ const Comments = ({ onClose, onSaveComment }) => {
   return (
     <GlobalModal isOpen onClose={onClose} title="Comentarios" mode="content" showHeader={false} showCloseButton={false}>
       <div
-        ref={modalRef}
-        className={`${
+        className={`modal-stable-size modal-stable-compact ${
           bounce ? "animate-bounce-modal" : ""
-        } bg-[var(--color-surface)] modal-container rounded-2xl shadow-2xl w-full max-w-4xl overflow-hidden border border-[var(--color-border)] flex flex-col max-h-[90vh]`}
+        } w-[min(90vw,56rem)] bg-[var(--color-surface)] modal-container rounded-2xl shadow-2xl max-w-4xl overflow-hidden border border-[var(--color-border)] flex flex-col`}
         onClick={(e) => e.stopPropagation()}
       >
         <ModalHeader onClose={onClose} />
         <div className="modal-scroll-body bg-[var(--color-surface-secondary)]">
-          <section className="flex w-full justify-center items-start px-6 py-4 bg-[var(--color-surface)] border-b border-[var(--color-border)]">
+          <section className="flex w-full flex-col justify-center items-stretch gap-4 px-3 py-4 bg-[var(--color-surface)] border-b border-[var(--color-border)] sm:px-6 md:flex-row md:items-start md:gap-6">
             <CheckboxGroup
               options={checkboxOptions}
               childrenBelow={
@@ -251,7 +211,7 @@ const Comments = ({ onClose, onSaveComment }) => {
 
             {/* Right column */}
             {activeView === VIEW_TYPES.ADD ? (
-              <div className="w-1/2 space-y-3">
+              <div className="w-full min-w-0 space-y-3 md:flex-1">
                 <SelectWallet
                   options={WALLET_OPTIONS}
                   value={form.selectedWallet}
@@ -267,7 +227,7 @@ const Comments = ({ onClose, onSaveComment }) => {
                 />
               </div>
             ) : (
-              <div className="w-1/2 space-y-3">
+              <div className="w-full min-w-0 space-y-3 md:flex-1">
                 <SelectWallet
                   options={WALLET_OPTIONS}
                   value={form.selectedWallet}
@@ -285,22 +245,9 @@ const Comments = ({ onClose, onSaveComment }) => {
             )}
           </section>
 
-          {/* Toolbar para la vista 'Insertar comentarios' */}
           {activeView === VIEW_TYPES.LIST && (
-            <FileUploader
-              onFileChange={handleFileChange}
-              onSave={onSaveFileAction}
-              saveDisabled={!fileStateRef.current.file}
-            />
-          )}
-
-          {/* Preview area */}
-          {activeView === VIEW_TYPES.LIST && (
-            <div className="px-5 pb-5">
-              <PreviewRenderer
-                file={fileStateRef.current.file}
-                fileName={fileStateRef.current.name}
-              />
+            <div role="status" className="mx-3 my-4 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted-foreground sm:mx-5">
+              NORI permite guardar comentarios individuales, pero aún no publica una ruta de carga masiva. Puedes ingresar cada cuenta o expediente y registrar su comentario aquí.
             </div>
           )}
 
@@ -309,7 +256,7 @@ const Comments = ({ onClose, onSaveComment }) => {
             commentText={form.commentText}
             onCommentChange={(val) => form.setCommentText(val)}
             onSave={handleSave}
-            showTextarea={activeView !== VIEW_TYPES.LIST}
+            showTextarea
           />
         </div>
       </div>

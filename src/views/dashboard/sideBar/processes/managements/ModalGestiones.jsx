@@ -4,7 +4,7 @@ import React from 'react';
 import ModalCicle from '../../consultations/information/ModalCicle'; // Ajusta la ruta según tu estructura
 import { tabsListGestiones, COMPONENT_ICONS_GESTIONES } from './ModalGestionesTabs';
 
-const ModalGestiones = ({ mostrarTabla, setMostrarTabla, onNavigationReady, onSizeChange, headerControlsActive = false, headerStates = {} }) => {
+const ModalGestiones = ({ mostrarTabla, setMostrarTabla, onNavigationReady, headerControlsActive = false, headerStates = {} }) => {
     // Pasar las tabs específicas de Gestiones a ModalCicle
     return (
         <ModalCicle
@@ -13,7 +13,6 @@ const ModalGestiones = ({ mostrarTabla, setMostrarTabla, onNavigationReady, onSi
             mostrarTabla={mostrarTabla}
             setMostrarTabla={setMostrarTabla}
             onNavigationReady={onNavigationReady}
-            onSizeChange={onSizeChange}
             headerControlsActive={headerControlsActive}
             headerStates={headerStates}
         />

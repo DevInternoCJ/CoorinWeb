@@ -1,18 +1,21 @@
 import React, { useState, useEffect } from "react";
 import GlobalModal from "../../../../../components/Modal/GlobalModal";
+import FloatingSelect from "../../../../../components/Select/FloatingSelect";
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
 import {
   infoEjecutivo,
   CargarFilasConsulta,
-  campainghInCharge,
   sendArchiveCampanias,
 } from "../../../../../services/mark/Orochi/LokiServices";
+import { useUserStore } from "../../../../../contextGlobal/userStore";
+import { useConsultationStore } from "../../../../../contextGlobal/consultationStore";
 
 const ModalFilasCampañas = ({
   open,
   onClose,
-  cartera = "American Express",
+  idCartera: campaignWallet,
+  idProducto: campaignProduct,
   idCampaña,
   onSuccess, // Callback para ejecutar después del éxito
 }) => {
@@ -30,6 +33,8 @@ const ModalFilasCampañas = ({
   const [consultas, setConsultas] = useState([]);
   const [loadingConsultas, setLoadingConsultas] = useState(false);
   const [selectedConsulta, setSelectedConsulta] = useState("");
+  const user = useUserStore((state) => state.user);
+  const cacheConsultasCampania = useConsultationStore((state) => state.cacheConsultasCampania);
 
   // Estados para el resultado de carga de consulta
   const [consultaCargada, setConsultaCargada] = useState(false);
@@ -77,60 +82,57 @@ const ModalFilasCampañas = ({
 
   // Cargar consultas cuando se abre el modal
   useEffect(() => {
+    let cancelled = false;
     const cargarConsultas = async () => {
-      if (open) {
-        try {
-          setLoadingConsultas(true);
+      if (!open) return;
 
-          // Obtener el idEjecutivo desde sessionStorage (fallback a localStorage)
-          const userData = JSON.parse(
-            sessionStorage.getItem("userData") ||
-              localStorage.getItem("userData") ||
-              "null",
-          );
-          const idEjecutivo =
-            userData?.idEjecutivo ||
-            userData?.idejecutivo ||
-            userData?.id ||
-            null;
+      const idEjecutivo = user?.idEjecutivo ?? user?.IdEjecutivo ?? user?.id;
+      const walletId = Number(campaignWallet);
+      const productId = Number(campaignProduct);
+      if (!idEjecutivo || !Number.isFinite(walletId) || !walletId || !Number.isFinite(productId) || !productId) {
+        setConsultas([]);
+        setSelectedConsulta("");
+        setLoadingConsultas(false);
+        return;
+      }
 
-          if (!idEjecutivo) {
-            toast.error("No se pudo obtener el ID del ejecutivo");
-            return;
+      try {
+        setLoadingConsultas(true);
+        const cacheKey = `${idEjecutivo}:${walletId}:${productId}`;
+        const cachedConsultas = useConsultationStore.getState().consultasCampania?.[cacheKey];
+        if (Array.isArray(cachedConsultas)) {
+          if (!cancelled) {
+            setConsultas(cachedConsultas);
+            setSelectedConsulta(safeToString(cachedConsultas[0]?.idConsulta ?? cachedConsultas[0]?.IdConsulta));
           }
-
-          // Llamar al endpoint
-          console.log("Llamando a infoEjecutivo con idEjecutivo:", idEjecutivo);
-          const response = await infoEjecutivo(idEjecutivo);
-          console.log("Respuesta recibida:", response);
-
-          // Verificar si la respuesta es un array o un objeto único
-          const consultasArray = Array.isArray(response)
-            ? response
-            : [response];
-          console.log("Consultas procesadas:", consultasArray);
-
-          setConsultas(consultasArray);
-
-          // Si hay consultas, seleccionar la primera por defecto
-          if (consultasArray.length > 0) {
-            setSelectedConsulta(safeToString(consultasArray[0].idConsulta));
-            console.log(
-              "Consulta seleccionada por defecto:",
-              consultasArray[0].NombreConsulta,
-            );
-          }
-        } catch (error) {
-          console.error("Error al cargar consultas:", error);
-          toast.error("Error al cargar las consultas disponibles");
-        } finally {
-          setLoadingConsultas(false);
+          return;
         }
+
+        const response = await infoEjecutivo(idEjecutivo);
+        const consultasArray = Array.isArray(response)
+          ? response
+          : response?.consultas ?? response?.Consultas ?? [];
+        const filteredConsultas = consultasArray.filter((consulta) =>
+          Number(consulta.idCartera ?? consulta.IdCartera) === walletId &&
+          Number(consulta.idProducto ?? consulta.IdProducto) === productId,
+        );
+
+        cacheConsultasCampania(cacheKey, filteredConsultas);
+        if (!cancelled) {
+          setConsultas(filteredConsultas);
+          setSelectedConsulta(safeToString(filteredConsultas[0]?.idConsulta ?? filteredConsultas[0]?.IdConsulta));
+        }
+      } catch (error) {
+        console.error("Error al cargar consultas:", error);
+        if (!cancelled) toast.error("Error al cargar las consultas disponibles");
+      } finally {
+        if (!cancelled) setLoadingConsultas(false);
       }
     };
 
     cargarConsultas();
-  }, [open]);
+    return () => { cancelled = true; };
+  }, [open, campaignWallet, campaignProduct, user, cacheConsultasCampania]);
 
   // Función para determinar si mostrar "F2" en lugar de "Expr1001"
   const shouldShowF2ForColumn2 = () => {
@@ -358,10 +360,6 @@ const valB = safeToString(b[colIdx] || "").toLowerCase();
           headers = lines[0].split(",");
 
           // Debug: mostrar información del archivo
-          console.log("🔍 Procesando archivo CSV:");
-          console.log("- Total de líneas:", lines.length);
-          console.log("- Headers:", headers);
-          console.log("- Número de columnas:", headers.length);
 
           // Validar formato de headers
           const validation = validateHeaders(headers);
@@ -379,21 +377,15 @@ const valB = safeToString(b[colIdx] || "").toLowerCase();
             return cols;
           });
 
-          console.log("- Filas de datos:", rows.length);
-          console.log("- Primeras 3 filas:", rows.slice(0, 3));
         }
         setFileHeaders(headers);
         setFileCols(headers.length);
         setFileRows(rows);
         setOriginalRows(rows);
 
-        console.log("  Estados actualizados:");
-        console.log("- fileHeaders:", headers);
-        console.log("- fileCols:", headers.length);
-        console.log("- fileRows length:", rows.length);
       };
       reader.readAsText(file);
-    } else if (ext === "xlsx") {
+    } else if (ext === "xlsx" || ext === "xls") {
       const reader = new FileReader();
       reader.onload = (evt) => {
         const data = new Uint8Array(evt.target.result);
@@ -407,10 +399,6 @@ const valB = safeToString(b[colIdx] || "").toLowerCase();
           headers = json[0];
 
           // Debug: mostrar información del archivo
-          console.log("🔍 Procesando archivo XLSX:");
-          console.log("- Total de filas JSON:", json.length);
-          console.log("- Headers:", headers);
-          console.log("- Número de columnas:", headers.length);
 
           // Validar formato de headers
           const validation = validateHeaders(headers);
@@ -425,18 +413,12 @@ const valB = safeToString(b[colIdx] || "").toLowerCase();
 
           rows = json.slice(1);
 
-          console.log("- Filas de datos:", rows.length);
-          console.log("- Primeras 3 filas:", rows.slice(0, 3));
         }
         setFileHeaders(headers);
         setFileCols(headers.length);
         setFileRows(rows);
         setOriginalRows(rows);
 
-        console.log("  Estados XLSX actualizados:");
-        console.log("- fileHeaders:", headers);
-        console.log("- fileCols:", headers.length);
-        console.log("- fileRows length:", rows.length);
       };
       reader.readAsArrayBuffer(file);
     }
@@ -480,10 +462,14 @@ const valB = safeToString(b[colIdx] || "").toLowerCase();
 
     // Obtener idCartera
     const idCartera = getIdCartera();
+    if (!idCartera) {
+      toast.error("No se pudo identificar la cartera seleccionada.");
+      return;
+    }
 
     // Obtener el archivo original del input
     const fileInput = document.querySelector(
-      'input[type="file"][accept=".csv,.xlsx"]',
+      'input[type="file"][accept=".xls,.xlsx"]',
     );
     const archivo =
       fileInput && fileInput.files && fileInput.files[0]
@@ -493,29 +479,18 @@ const valB = safeToString(b[colIdx] || "").toLowerCase();
       toast.error("No se encontró el archivo seleccionado.");
       return;
     }
+    if (!/\.(xlsx|xls)$/i.test(archivo.name)) {
+      toast.error("Solo se permiten archivos Excel (.xlsx, .xls).");
+      return;
+    }
 
     setLoading(true);
     try {
       // Construir FormData explícitamente en el componente
       const formData = new FormData();
-      // Adjuntar el archivo incluyendo explícitamente el nombre (algunos backends esperan filename)
       formData.append("Archivo", archivo, archivo.name || "archivo");
-      // Añadir claves fallback comunes por si el backend espera otro nombre de campo
-      // (esto es temporal para diagnóstico; podemos quitarlo después si funciona)
-      formData.append("archivo", archivo, archivo.name || "archivo");
-      formData.append("file", archivo, archivo.name || "archivo");
       formData.append("IdCampania", idCampaña);
       formData.append("IdCartera", idCartera);
-
-      // Debug: confirmar que el archivo y FormData contienen lo que esperamos
-      console.log("DEBUG - Archivo a enviar:", archivo);
-      try {
-        for (const entry of formData.entries()) {
-          console.log("DEBUG - FormData entry:", entry[0], entry[1]);
-        }
-      } catch (e) {
-        console.warn("No se pudo iterar FormData de depuración:", e);
-      }
 
       const response = await sendArchiveCampanias(formData);
       // Esperamos respuesta tipo { mensaje, totalRegistros }
@@ -590,34 +565,8 @@ const valB = safeToString(b[colIdx] || "").toLowerCase();
 
   // Función para obtener idCartera desde localStorage
   const getIdCartera = () => {
-    const userData = JSON.parse(
-      sessionStorage.getItem("userData") ||
-        localStorage.getItem("userData") ||
-        "{}",
-    );
-    return userData?.idCartera || userData?.idcartera || userData?.cartera || 1; // fallback a 1 si no existe
-  };
-
-  // Función para obtener idEncargado (idEjecutivo) desde localStorage
-  const getIdEncargado = () => {
-    const userData = JSON.parse(
-      sessionStorage.getItem("userData") ||
-        localStorage.getItem("userData") ||
-        "{}",
-    );
-    return userData?.idEjecutivo || userData?.idejecutivo || userData?.id || 1; // fallback a 1 si no existe
-  };
-
-  // Función para obtener idProducto desde localStorage
-  const getIdProducto = () => {
-    const userData = JSON.parse(
-      sessionStorage.getItem("userData") ||
-        localStorage.getItem("userData") ||
-        "{}",
-    );
-    return (
-      userData?.idProducto || userData?.idproducto || userData?.producto || 1
-    ); // fallback a 1 si no existe
+    if (campaignWallet) return Number(campaignWallet);
+    return user?.idCartera ?? user?.IdCartera ?? user?.idcartera ?? null;
   };
 
   // Acción al presionar Cargar (modo consulta)
@@ -634,8 +583,11 @@ const valB = safeToString(b[colIdx] || "").toLowerCase();
 
     setLoading(true);
     try {
-      // Obtener idCartera del localStorage
       const idCartera = getIdCartera();
+      if (!idCartera) {
+        toast.error("Selecciona una cartera para cargar la consulta.");
+        return;
+      }
 
       // Preparar el payload para el endpoint
       const payload = {
@@ -644,90 +596,30 @@ const valB = safeToString(b[colIdx] || "").toLowerCase();
         idCartera: idCartera,
       };
 
-      console.log("Enviando a CargarFilasConsulta con payload:", payload);
-
       // Llamar al endpoint
       const response = await CargarFilasConsulta(payload);
-      console.log("Respuesta recibida:", response);
 
       // Validar que la respuesta tenga la estructura esperada
       if (!response) {
         throw new Error("No se recibió respuesta del servidor");
       }
-
       // Manejar la respuesta exitosa
-      const { mensaje, filasCargadas } = response;
-
-      // Obtener el número de filas cargadas (el valor del objeto filasCargadas)
-      const totalFilas = filasCargadas
-        ? Object.values(filasCargadas)[0] || 0
-        : 0;
-
-      // Mostrar toast de éxito con información específica
-      if (totalFilas > 0) {
-        toast.success(
-          `${mensaje || "Se cargaron correctamente"} - ${totalFilas} filas`,
-        );
-      } else {
-        toast.warning(`${mensaje || "Consulta procesada"} - 0 filas cargadas`);
-      }
+      const { mensaje } = response;
+      const totalFilas = response.totalRegistros ?? response.TotalRegistros ?? null;
+      const mensajeResultado = totalFilas == null
+        ? (mensaje || "Consulta procesada correctamente.")
+        : `${mensaje || "Consulta procesada correctamente."} · ${totalFilas} filas`;
+      toast.success(mensajeResultado);
 
       // Actualizar los estados para mostrar en el footer
       setConsultaCargada(true);
-      setFilasCargadas(totalFilas);
-      setMensajeCarga(`${totalFilas} filas cargadas`);
+      setFilasCargadas(totalFilas ?? 0);
+      setMensajeCarga(mensajeResultado);
 
-      // Llamar al endpoint campainghInCharge después del éxito
-      try {
-        const idEncargado = getIdEncargado();
-        const idProducto = getIdProducto();
-
-        console.log("Llamando a campainghInCharge con:", {
-          idEncargado,
-          idCartera,
-          idProducto,
-        });
-
-        const campainResponse = await campainghInCharge({
-          idEncargado,
-          idCartera,
-          idProducto,
-        });
-
-        console.log("Respuesta de campainghInCharge:", campainResponse);
-
-        // Llamar al callback de éxito para actualizar la tabla de campañas
-        if (typeof onSuccess === "function") {
-          // Pequeño delay para que el usuario vea el toast de éxito
-          setTimeout(async () => {
-            try {
-              console.log("Actualizando tabla de campañas...");
-              await onSuccess();
-              console.log("Tabla de campañas actualizada");
-            } catch (refreshError) {
-              console.error("Error al actualizar tabla:", refreshError);
-            }
-          }, 1000); // 1 segundo de delay
-        }
-      } catch (campainError) {
-        console.error("Error en campainghInCharge (no crítico):", campainError);
-        // No mostramos error al usuario ya que la carga principal fue exitosa
-
-        // Aún así, intentamos actualizar la tabla (fallback)
-        if (typeof onSuccess === "function") {
-          setTimeout(async () => {
-            try {
-              console.log("Actualizando tabla de campañas (fallback)...");
-              await onSuccess();
-              console.log("Tabla de campañas actualizada (fallback)");
-            } catch (refreshError) {
-              console.error(
-                "Error al actualizar tabla (fallback):",
-                refreshError,
-              );
-            }
-          }, 1000);
-        }
+      if (typeof onSuccess === "function") {
+        Promise.resolve().then(onSuccess).catch((refreshError) =>
+          console.error("No se pudo actualizar la lista de campañas:", refreshError),
+        );
       }
     } catch (err) {
       console.error("  Error al cargar la consulta:", err);
@@ -751,6 +643,8 @@ const valB = safeToString(b[colIdx] || "").toLowerCase();
       } else if (err.response?.data?.message) {
         // Si el servidor envía un mensaje específico, usarlo
         errorMessage = `No se pudo cargar: ${err.response.data.message}`;
+      } else if (err.response?.data?.error || err.response?.data?.Error) {
+        errorMessage = `No se pudo cargar: ${err.response.data.error ?? err.response.data.Error}`;
       } else if (err.message) {
         // Usar el mensaje del error si existe
         errorMessage = `Error: ${err.message}`;
@@ -764,49 +658,29 @@ const valB = safeToString(b[colIdx] || "").toLowerCase();
   return open ? (
     <GlobalModal isOpen={open} onClose={onClose} title="Filas de campaña" mode="content" showHeader={false} showCloseButton={false}>
       <div
-        style={{
-          background: "var(--color-surface)",
-          borderRadius: 8,
-          padding: 28,
-          minWidth: "min(900px, calc(100vw - 2rem))",
-          minHeight: 520,
-          boxShadow: "0 2px 16px rgba(0,0,0,0.15)",
-          position: "relative",
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "flex-start",
-        }}
+        className="modal-container modal-stable-size flex w-[min(96vw,80rem)] max-w-6xl flex-col overflow-hidden rounded-xl border border-border bg-surface-modal p-3 text-foreground shadow-2xl sm:p-5"
       >
-        <div
-          className="flex items-center mb-2 w-full"
-          style={{ position: "relative" }}
-        >
-          <span
-            className="modal-span-1 pl-1 mr-4"
-            style={{
-              color: "var(--color-jerarquia2)",
-              fontWeight: 600,
-              fontSize: 22,
-            }}
-          >
+        <div className="mb-3 flex shrink-0 items-center justify-between border-b border-border pb-3">
+          <span className="pl-1 text-lg font-semibold text-jerarquia3 sm:text-xl">
             Filas de trabajo
           </span>
           <button
-            className="modal-btn modal-btn-close"
-            style={{ fontSize: 20, position: "absolute", right: 12, top: 8 }}
+            type="button"
+            className="inline-flex size-8 items-center justify-center rounded-lg text-xl text-muted-foreground transition hover:bg-surface-secondary hover:text-destructive focus:outline-none focus:ring-2 focus:ring-jerarquia2"
             onClick={onClose}
+            aria-label="Cerrar"
           >
             &times;
           </button>
         </div>
         <div
+          className="modal-scroll-body min-h-0 flex-1 overflow-y-auto"
           style={{
             display: "flex",
             flexDirection: "column",
             alignItems: "center",
-            marginBottom: 10,
             width: "100%",
-            minHeight: 380,
+            minHeight: 0,
           }}
         >
           <div
@@ -823,7 +697,7 @@ const valB = safeToString(b[colIdx] || "").toLowerCase();
                 <span style={{ fontWeight: "bold", color: "var(--color-text-primary)" }}>
                   Cartera:
                 </span>
-                <span style={{ color: "var(--color-text-primary)" }}>{cartera}</span>
+                <span style={{ color: "var(--color-text-primary)" }}>{user?.cartera ?? user?.Cartera ?? campaignWallet ?? "—"}</span>
               </div>
             ) : (
               <div></div>
@@ -880,8 +754,9 @@ const valB = safeToString(b[colIdx] || "").toLowerCase();
                     padding: "4px 10px",
                     borderRadius: 4,
                     border: "1px solid #ccc",
-                    marginRight: 18,
-                    minWidth: 180,
+                    marginRight: 8,
+                    minWidth: 0,
+                    width: "100%",
                   }}
                 />
                 <label
@@ -898,7 +773,7 @@ const valB = safeToString(b[colIdx] || "").toLowerCase();
                   Archivo
                   <input
                     type="file"
-                    accept=".csv,.xlsx"
+                    accept=".xls,.xlsx"
                     style={{ display: "none" }}
                     onChange={handleFileChange}
                   />
@@ -1169,67 +1044,34 @@ const valB = safeToString(b[colIdx] || "").toLowerCase();
                   flexDirection: "column",
                   alignItems: "center",
                   width: "100%",
-                  marginTop: 60,
+                    marginTop: 16,
                   justifyContent: "center",
-                  height: 280,
+                  minHeight: 180,
                 }}
               >
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 12,
-                    marginBottom: 80,
-                    marginTop: -30,
-                    justifyContent: "center",
-                  }}
-                >
-                  <label
-                    style={{ fontWeight: 500, color: "var(--color-text-primary)", marginRight: 8 }}
-                  >
-                    Consulta
-                  </label>
-                  <select
-                    className="py-3 px-4 text-sm rounded-lg border border-border bg-surface text-foreground shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 disabled:opacity-50 disabled:pointer-events-none min-w-60"
+                <div className="mb-4 mt-0 flex w-full max-w-lg items-end justify-center gap-3">
+                  <FloatingSelect
+                    id="campanias-consulta-select"
+                    label="Consulta"
+                    size="sm"
+                    className="min-w-0 flex-1"
                     value={selectedConsulta}
                     onChange={(e) => {
                       setSelectedConsulta(e.target.value);
-                      console.log("Consulta seleccionada:", e.target.value);
                     }}
                     disabled={loadingConsultas}
-                  >
-                    {loadingConsultas ? (
-                      <option value="">Cargando consultas...</option>
-                    ) : consultas.length === 0 ? (
-                      <option value="">No hay consultas disponibles</option>
-                    ) : (
-                      <>
-                        {consultas.map((consulta) => (
-                         <option
-  key={consulta.idConsulta}
-  value={safeToString(consulta.idConsulta)}
->
-  {consulta.NombreConsulta}
-</option>
-                        ))}
-                      </>
-                    )}
-                  </select>
+                    placeholder={loadingConsultas ? "Cargando consultas…" : consultas.length ? "Seleccionar…" : "No hay consultas disponibles"}
+                    options={consultas.map((consulta) => ({
+                      value: safeToString(consulta.idConsulta ?? consulta.IdConsulta),
+                      label: consulta.NombreConsulta ?? consulta.nombreConsulta ?? consulta.nombre,
+                    }))}
+                  />
                 </div>
 
                 {!consultaCargada && (
                   <button
-                    style={{
-                      background: "var(--color-jerarquia2)",
-                      color: "#fff",
-                      border: "none",
-                      borderRadius: 4,
-                      padding: "4px 18px",
-                      fontWeight: 500,
-                      cursor: loading ? "wait" : "pointer",
-                      opacity: loading ? 0.7 : 1,
-                      marginTop: 80,
-                    }}
+                    type="button"
+                    className="inline-flex items-center justify-center rounded-lg border border-transparent bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:bg-jerarquia3 focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50"
                     onClick={handleCargarConsulta}
                     disabled={loading || !selectedConsulta}
                   >
@@ -1245,12 +1087,12 @@ const valB = safeToString(b[colIdx] || "").toLowerCase();
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "1fr 1fr 1fr",
+                gridTemplateColumns: "1fr auto 1fr",
               alignItems: "center",
               width: "100%",
               position: "relative",
               marginTop: 12,
-              padding: "0 28px",
+              padding: "0 12px",
               fontWeight: 600,
               fontSize: 13,
             }}
@@ -1271,9 +1113,9 @@ const valB = safeToString(b[colIdx] || "").toLowerCase();
                   color: "#fff",
                   border: "none",
                   borderRadius: 4,
-                  padding: "6px 32px",
+                  padding: "8px 12px",
                   fontWeight: 600,
-                  fontSize: 15,
+                  fontSize: 14,
                   cursor: loading || !formatoValido ? "not-allowed" : "pointer",
                   opacity: loading || !formatoValido ? 0.7 : 1,
                 }}
@@ -1292,6 +1134,7 @@ const valB = safeToString(b[colIdx] || "").toLowerCase();
           </div>
         )}
         <div
+          className="mt-3 shrink-0 border-t border-border pt-3 text-sm"
           style={{
             color: !formatoValido && fileRows.length > 0 ? "#ff4444" : "#444",
             fontSize: 13,

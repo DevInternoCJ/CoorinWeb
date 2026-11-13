@@ -58,7 +58,7 @@ const DatePicker = ({
   const [isOpen, setIsOpen] = useState(false);
   const selectedDate = fromIsoDate(value);
   const [visibleDate, setVisibleDate] = useState(selectedDate || new Date());
-  const [position, setPosition] = useState({ top: 0, left: 0, width: 304 });
+  const [position, setPosition] = useState({ top: 0, left: 0, width: 304, maxHeight: 382 });
 
   const days = useMemo(
     () => buildCalendarDays(visibleDate.getFullYear(), visibleDate.getMonth()),
@@ -80,11 +80,14 @@ const DatePicker = ({
     const width = Math.min(304, window.innerWidth - 24);
     const left = Math.min(Math.max(12, rect.left), window.innerWidth - width - 12);
     const estimatedHeight = 382;
-    const placeAbove = rect.bottom + estimatedHeight > window.innerHeight && rect.top > estimatedHeight;
+    const maxHeight = Math.max(180, Math.min(estimatedHeight, window.innerHeight - 24));
+    const placeAbove = rect.bottom + maxHeight > window.innerHeight - 12 && rect.top > maxHeight;
+    const preferredTop = placeAbove ? rect.top - maxHeight - 8 : rect.bottom + 8;
     setPosition({
       left,
-      top: placeAbove ? Math.max(12, rect.top - estimatedHeight - 8) : rect.bottom + 8,
+      top: Math.min(Math.max(12, preferredTop), window.innerHeight - maxHeight - 12),
       width,
+      maxHeight,
     });
   };
 
@@ -185,8 +188,8 @@ const DatePicker = ({
           ref={popoverRef}
           role="dialog"
           aria-label={`Seleccionar ${label.toLowerCase()}`}
-          className="fixed z-[1100] rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3 text-[var(--color-text-primary)] shadow-2xl"
-          style={{ top: position.top, left: position.left, width: position.width }}
+          className="fixed z-[1100] overflow-y-auto overscroll-contain rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3 text-[var(--color-text-primary)] shadow-2xl"
+          style={{ top: position.top, left: position.left, width: position.width, maxHeight: position.maxHeight }}
         >
           <div className="mb-3 grid grid-cols-[2rem_1fr_2rem] items-center gap-2">
             <button type="button" aria-label="Mes anterior" onClick={() => changeMonth(-1)} className="flex size-8 items-center justify-center rounded-full hover:bg-[var(--color-surface-secondary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-jerarquia2)]">

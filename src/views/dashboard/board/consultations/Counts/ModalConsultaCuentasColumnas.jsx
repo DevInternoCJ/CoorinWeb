@@ -6,6 +6,8 @@ const ModalConsultaCuentasColumnas = ({
   allAvailableOptions = [],
   onColumnasCountChange,
   onColumnasChange,
+  initialColumns,
+  initialTipoConsulta,
   onTipoChange,
   enabled = false,
 }) => {
@@ -13,6 +15,14 @@ const ModalConsultaCuentasColumnas = ({
   const [tipoConsulta, setTipoConsulta] = React.useState("contar");
 
   const [filtroTab, setFiltroTab] = React.useState("");
+
+  React.useEffect(() => {
+    setColumnas(Array.isArray(initialColumns) ? initialColumns : []);
+  }, [initialColumns]);
+
+  React.useEffect(() => {
+    if (initialTipoConsulta) setTipoConsulta(initialTipoConsulta);
+  }, [initialTipoConsulta]);
 
   const eliminarColumna = (id) => {
     setColumnas(columnas.filter((columna) => columna.id !== id));
@@ -103,7 +113,7 @@ const ModalConsultaCuentasColumnas = ({
   }, [columnas.length, onColumnasCountChange, onColumnasChange, columnas]);
 
   return (
-    <fieldset disabled={!enabled} className={!enabled ? "opacity-60" : ""}>
+    <fieldset disabled={!enabled} className={`min-w-0 ${!enabled ? "opacity-60" : ""}`}>
     <div className="bg-surface rounded-lg p-3 flex flex-col h-[400px]">
       <div className="flex flex-col sm:flex-row sm:items-center gap-2 mb-3 flex-shrink-0">
         <div className="flex items-center justify-center gap-0">
@@ -216,7 +226,7 @@ const ModalConsultaCuentasColumnas = ({
         </div>
         <div className="flex items-center sm:ml-auto">
           <button
-            className="btn-info w-full sm:w-auto"
+            className="btn-info inline-flex w-auto items-center justify-center rounded-lg px-3 py-2 text-sm font-medium"
             onClick={agregarColumna}
             disabled={situacionOptions.length === 0}
           >

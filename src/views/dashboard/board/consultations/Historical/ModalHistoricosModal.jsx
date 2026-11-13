@@ -61,7 +61,7 @@ const HistoricosModal = ({
         <ReusableModal
             isOpen={isOpen}
             onClose={onClose}
-            size={isIndividual === undefined ? "historicos-inicial" : "historicos"}
+            size="historicos"
             showHeader={true}
             title="Históricos - Coorin"
             icon={IconHistoricos}
@@ -72,8 +72,8 @@ const HistoricosModal = ({
             enableShakeOnBackdropClick={enableShakeOnBackdropClick}
             enableBounceOnBackdropOrEscape={enableBounceOnBackdropOrEscape}
             closeOnBackdropClick={closeOnBackdropClick}
-            contentClassName={isIndividual === undefined ? 'p-0 overflow-visible min-h-0 max-h-none' : 'flex flex-col gap-4 h-full max-h-[80vh] min-h-[220px] sm:max-h-none md:max-h-none lg:max-h-none'}
-            modalClassName="border-0 shadow-2xl"
+            contentClassName={isIndividual === undefined ? 'p-0 min-h-0' : 'modal-scroll-body flex min-h-0 flex-col gap-4 overflow-y-auto'}
+            modalClassName="modal-stable-size border-0 shadow-2xl"
             {...props}
         >
             {/* Contenido principal con filtros */}

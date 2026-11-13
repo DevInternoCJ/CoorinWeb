@@ -7,8 +7,10 @@ import { ManagmentLoadFile } from "../../../../../services/mark/Orochi/LokiServi
 import FieldError from "../../../../../components/Formulario/FieldError";
 import useZodValidation from "../../../../../hooks/useZodValidation";
 import { gestionUploadSchema } from "../../../../../schemas/formSchemas";
+import { useUserStore } from "../../../../../contextGlobal/userStore";
 
 const TabComplementLoad = () => {
+  const userData = useUserStore((state) => state.user);
   const [cartera, setCartera] = useState("");
   const [rutaArchivo, setRutaArchivo] = useState("");
   const [archivo, setArchivo] = useState(null);
@@ -365,7 +367,6 @@ const TabComplementLoad = () => {
         id: "cargar-loading",
       });
 
-      const userData = JSON.parse(sessionStorage.getItem("userData") || localStorage.getItem("userData") || "{}");
       const idEjecutivo = userData?.idEjecutivo || 0;
 
       // Usar la cartera seleccionada en el select, no la de localStorage
@@ -806,7 +807,7 @@ const TabComplementLoad = () => {
               <button
                 type="button"
                 onClick={handleCargar}
-                className="btn-success px-6 py-2 text-sm font-medium rounded"
+                className="btn-success inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm font-medium"
                 disabled={!isValidFormat || isLoading}
                 style={{
                   opacity: !isValidFormat || isLoading ? 0.5 : 1,

@@ -35,6 +35,7 @@ body {
   --color-surface-secondary: #f5f5f5;
   --color-surface-sidebar: #c8e7dd;
   --color-surface-modal: #efefef;
+  --color-modal-backdrop: rgb(15 23 42 / 0.38);
   --color-text-primary: #1b4838;
   --color-text-secondary: #374151;
   --color-text-muted: #6b7280;
@@ -114,6 +115,7 @@ body {
   --color-surface-secondary: #001007;
   --color-surface-sidebar: #042917;
   --color-surface-modal: #11271a;
+  --color-modal-backdrop: rgb(0 0 0 / 0.5);
   --color-text-primary: #96c9b2;
   --color-text-secondary: #d1d5db;
   --color-text-muted: #9ca3af;
@@ -480,8 +482,8 @@ body {
 }
 
 /* Stable dialog geometry: only the body scrolls as data and tabs change. */
-.modal-container,
-.modal-content {
+.modal-container.modal-stable-size,
+.modal-content.modal-stable-size {
   display: flex;
   flex-direction: column;
   height: min(80dvh, 700px) !important;
@@ -491,13 +493,31 @@ body {
   overflow: hidden;
 }
 
-.modal-content {
+.modal-container.modal-stable-tall,
+.modal-content.modal-stable-tall {
+  height: min(88dvh, 820px) !important;
+}
+
+.modal-container.modal-stable-compact,
+.modal-content.modal-stable-compact {
+  height: min(62dvh, 560px) !important;
+}
+
+.modal-content:not(.modal-dialog-custom) {
   max-width: min(100% - 1rem, 1400px);
 }
 
+.modal-dialog-custom {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
 .modal-container > .flex-shrink-0,
-.modal-content > header,
-.modal-content > footer {
+.modal-content:not(.modal-dialog-custom) > header,
+.modal-content:not(.modal-dialog-custom) > footer {
   flex-shrink: 0;
 }
 
@@ -515,7 +535,13 @@ body {
   min-height: 100%;
 }
 
-.modal-content > .modal-xl-container {
+.quality-report-body > .modal-content-grid {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+}
+
+.modal-content:not(.modal-dialog-custom) > .modal-xl-container {
   flex: 1;
   min-height: 0;
   max-height: 100%;
@@ -555,8 +581,8 @@ body {
 }
 
 @media (max-width: 639px) {
-  .modal-container,
-  .modal-content {
+  .modal-container.modal-stable-size,
+  .modal-content.modal-stable-size {
     height: calc(100dvh - 1rem) !important;
     max-height: calc(100dvh - 1rem) !important;
     max-width: calc(100vw - 1rem) !important;
@@ -897,7 +923,7 @@ select:focus {
 
 /* === Clase global para botones de éxito === */
 .btn-success {
-  padding: 0.2rem 0.35rem;
+  padding: 0.5rem 0.75rem;
   display: inline-flex;
   align-items: center;
 
@@ -928,7 +954,7 @@ select:focus {
 
 /* === Clase global para botones informativos === */
 .btn-info {
-  padding: 0.2rem 0.35rem;
+  padding: 0.5rem 0.75rem;
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
@@ -958,7 +984,7 @@ select:focus {
 
 /* === Clase global para botones de advertencia === */
 .btn-warning {
-  padding: 0.2rem 0.35rem;
+  padding: 0.5rem 0.75rem;
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
@@ -988,7 +1014,7 @@ select:focus {
 
 /* === Clase global para botones de peligro === */
 .btn-danger {
-  padding: 0.2rem 0.35rem;
+  padding: 0.5rem 0.75rem;
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;

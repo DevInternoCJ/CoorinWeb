@@ -22,8 +22,8 @@ const ProductivityHeader = ({
                   bg-[var(--color-surface-modal)] border-b border-[var(--color-border)]
                   transition-colors duration-300`}
     >
-      <div className="relative w-full flex items-center">
-        <div className="flex items-center gap-2 z-10 flex-shrink-0 min-w-[220px]">
+      <div className="relative flex w-full min-w-0 flex-col gap-3 md:h-[52px] md:block">
+        <div className="flex min-w-0 items-center gap-2 pr-10 md:absolute md:inset-y-0 md:left-0 md:z-10 md:min-w-[220px] md:shrink-0 md:pr-0">
           {Icon && (
             <Icon
               className={`size-5 sm:size-6 flex-shrink-0 ${iconClassName}`}
@@ -31,7 +31,7 @@ const ProductivityHeader = ({
           )}
           {title && (
             <h2
-              className={`text-base sm:text-lg md:text-xl font-semibold text-[var(--color-text-primary)] truncate leading-tight ${titleClassName}`}
+              className={`min-w-0 flex-1 text-base sm:text-lg md:text-xl font-semibold text-[var(--color-text-primary)] truncate leading-tight ${titleClassName}`}
             >
               {title}
             </h2>
@@ -39,14 +39,14 @@ const ProductivityHeader = ({
         </div>
 
         {/* Contenedor centrado absolutamente para el selector */}
-        <div className="absolute inset-x-0 flex justify-center pointer-events-none">
-          <div className="pointer-events-auto">{encargadoSelector}</div>
+        <div className="w-full min-w-0 md:pointer-events-none md:absolute md:inset-x-0 md:top-0 md:flex md:justify-center">
+          <div className="w-full min-w-0 md:pointer-events-auto md:w-auto">{encargadoSelector}</div>
         </div>
 
         {/* Botón cerrar a la derecha */}
         <button
           onClick={onClose}
-          className="ml-auto text-jerarquia3 hover:bg-background-dashboard hover:text-red-600 text-4xl rounded-full w-8 h-8 flex items-center justify-center transition-colors z-20"
+          className="absolute right-0 top-0 text-jerarquia3 hover:bg-background-dashboard hover:text-red-600 text-4xl rounded-full w-8 h-8 flex items-center justify-center transition-colors z-20"
           aria-label="Cerrar modal"
           type="button"
         >
@@ -175,9 +175,8 @@ const ProductivityModal = ({
 
   // JSX para pasar como selector al header del modal (centrado junto al título)
   const indicadoresSelector = (
-    <div className="flex items-center justify-center lg:justify-center">
-      <div className="flex items-center gap-6 lg:gap-8 bg-transparent">
-        <div className="relative w-[260px]">
+      <div className="flex w-full min-w-0 flex-col items-stretch gap-2 bg-transparent md:w-auto md:flex-row md:items-center md:gap-6">
+      <div className="relative w-full min-w-0 md:w-[260px]">
           <select
             id="indicador-select"
             value={selectedIndicator}
@@ -206,7 +205,7 @@ const ProductivityModal = ({
           </label>
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center justify-center gap-4">
           <label className="flex items-center gap-1 text-[var(--color-text-secondary)] text-sm font-medium">
             <input
               type="radio"
@@ -237,7 +236,6 @@ const ProductivityModal = ({
           </label>
         </div>
       </div>
-    </div>
   );
 
   // Función para obtener datos de productividad
@@ -388,14 +386,15 @@ const ProductivityModal = ({
       enableShakeOnBackdropClick={enableShakeOnBackdropClick}
       enableBounceOnBackdropOrEscape={enableBounceOnBackdropOrEscape}
       closeOnBackdropClick={closeOnBackdropClick}
-      contentClassName="p-0"
+      contentClassName="modal-scroll-body min-h-0 overflow-y-auto p-0"
+      modalClassName="modal-stable-size"
       {...props}
     >
       <div className="space-y-4">
         {/* Controles movidos al contenido de la derecha. Header simplificado. */}
 
         {/* Contenido principal */}
-        <div className="min-h-[400px] max-h-[60vh] overflow-y-auto">
+        <div className="productividad-content-frame h-[min(88dvh,42rem)] min-h-0 overflow-hidden">
           <ModalProductividadContent
             timeFilter={timeFilter}
             selectedIndicator={selectedIndicator}

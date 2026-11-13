@@ -50,7 +50,7 @@ const Phrases = ({ onClose }) => {
         ref={modalRef}
         className={`${
           bounce ? "animate-bounce-modal" : ""
-        } bg-[var(--color-surface-modal)] text-[var(--color-text-primary)] modal-container rounded-xl shadow-2xl w-full max-w-4xl overflow-hidden border border-[var(--color-border)] flex flex-col max-h-[90vh]`}
+        } modal-stable-size w-[min(90vw,56rem)] bg-[var(--color-surface-modal)] text-[var(--color-text-primary)] modal-container rounded-xl shadow-2xl max-w-4xl overflow-hidden border border-[var(--color-border)] flex flex-col`}
         onClick={(e) => e.stopPropagation()}
       >
         <ModalHeader
@@ -92,7 +92,7 @@ const Phrases = ({ onClose }) => {
             </div>
           )}
           {/* Contenido principal */}
-          <div className="">
+          <div className="min-h-full">
             {!selectedProduct && (
               <div className="flex py-10 m-5 flex-col items-center h-60 justify-center rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-text-muted)]">
                 <IconWarning className="size-8 mb-2" />

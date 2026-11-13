@@ -1,5 +1,6 @@
 import React from "react";
 import { IconWarning } from "../../../board/executives/scripts/IconScripts";
+import FloatingSelect from "../../../../../components/Select/FloatingSelect";
 
 const HistoricosTipoSelector = ({ 
     cartera, 
@@ -19,9 +20,9 @@ const HistoricosTipoSelector = ({
         <div className="w-full flex flex-col gap-3">
             {/* Selectores */}
             <div className="w-full flex flex-col sm:flex-row sm:items-center sm:justify-center gap-2 sm:gap-4">
-                <div className="relative w-full sm:w-auto">
-                    <select
-                        className="peer p-2 pt-4 pe-8 block w-full bg-surface-secondary border border-border text-foreground rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-jerarquia2 focus:border-jerarquia2 disabled:opacity-50 disabled:pointer-events-none"
+                <div className="relative w-full sm:w-64">
+                    <FloatingSelect
+                        label="Cartera"
                         value={cartera}
                         onChange={e => {
                             setCartera(e.target.value);
@@ -32,19 +33,10 @@ const HistoricosTipoSelector = ({
                             setProductos(productosConDefault);
                             setProducto("-Sin Producto-");
                         }}
-                        id="cartera-select"
-                    >
-                        {carteras.length === 0 && <option value="" disabled hidden></option>}
-                        {carteras.map(c => (
-                            <option key={c} value={c}>{c}</option>
-                        ))}
-                    </select>
-                    <label
-                        htmlFor="cartera-select"
-                        className="absolute left-2 top-1 text-xs text-muted-foreground pointer-events-none"
-                    >
-                        Cartera
-                    </label>
+                        id="historicos-cartera-select"
+                        options={carteras}
+                        placeholder={carteras.length ? "Seleccionar…" : "Sin opciones"}
+                    />
                 </div>
                 
                 <div className="flex flex-row w-full sm:w-auto justify-between sm:justify-start gap-4">

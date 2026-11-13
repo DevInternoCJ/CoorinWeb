@@ -552,7 +552,7 @@ const ModalConsultaHistoricosFiltros = ({
                   <div className="flex justify-center w-full lg:w-auto">
                     <button
                       type="button"
-                      className="btn-success w-full lg:w-auto px-2 py-2 text-base font-medium rounded-lg shadow-sm flex justify-center"
+                      className="btn-success inline-flex w-full lg:w-auto items-center justify-center gap-x-2 rounded-lg border border-transparent px-3 py-2 text-sm font-medium shadow-sm transition focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50"
                       disabled={isLoading}
                       onClick={async () => {
                         if (!allowSubmit) return;
@@ -636,7 +636,7 @@ const ModalConsultaHistoricosFiltros = ({
                     />
                     <button
                       type="button"
-                      className="btn-success w-full lg:w-auto px-2 py-2 text-base font-medium rounded-lg shadow-sm flex justify-center"
+                      className="btn-success inline-flex w-full lg:w-auto items-center justify-center gap-x-2 rounded-lg border border-transparent px-3 py-2 text-sm font-medium shadow-sm transition focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50"
                       disabled={isLoading}
                       onClick={async () => {
                         if (isLoading) return;

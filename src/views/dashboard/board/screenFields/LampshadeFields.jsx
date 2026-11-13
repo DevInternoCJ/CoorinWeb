@@ -67,7 +67,7 @@ const LampshadeFields = ({ isOpen, onClose }) => {
 
   return (
     <GlobalModal isOpen={isOpen} onClose={onClose} title="Campos Pantalla" mode="content" showHeader={false} showCloseButton={false}>
-      <div className="bg-[var(--color-surface-modal)] text-[var(--color-text-primary)] modal-container rounded-xl shadow-2xl w-full max-w-6xl overflow-hidden border border-[var(--color-border)] flex flex-col max-h-[90vh]">
+      <div className="modal-stable-size w-[min(92vw,72rem)] bg-[var(--color-surface-modal)] text-[var(--color-text-primary)] modal-container rounded-xl shadow-2xl max-w-6xl overflow-hidden border border-[var(--color-border)] flex flex-col">
         <ModalHeader
           icon={
             <IconCircular size="size-10">
@@ -83,26 +83,28 @@ const LampshadeFields = ({ isOpen, onClose }) => {
           loading={loading}
           setLoading={setLoading}
         />
-        {selectedProduct ? (
-          <div className="modal-scroll-body p-3 sm:p-4 scrollbar-gray bg-surface-modal space-y-4">
-            {memoizedInfoSection}
-            {selectedProduct && selectedProduct.value !== 0 && (
-              <>
-                {memoizedTableEditFields}
-                {memoizedGridLampsFields}
-              </>
-            )}
-          </div>
-        ) : (
-          <div>
-            <div className="flex m-5 flex-col items-center justify-center text-center text-[var(--color-text-muted)] bg-[var(--color-surface-secondary)] border border-[var(--color-border)] rounded-lg py-20">
-              <IconWarning className="size-8" />
-              <p className="text-sm text-[var(--color-text-muted)] mt-1">
-                Seleccione el producto para gestionar scripts.
-              </p>
+        <div className="modal-scroll-body scrollbar-gray bg-surface-modal">
+          {selectedProduct ? (
+            <div className="min-h-full space-y-4 p-3 sm:p-4">
+              {memoizedInfoSection}
+              {selectedProduct.value !== 0 && (
+                <>
+                  {memoizedTableEditFields}
+                  {memoizedGridLampsFields}
+                </>
+              )}
             </div>
-          </div>
-        )}
+          ) : (
+            <div className="flex min-h-full items-center justify-center p-5">
+              <div className="flex w-full flex-col items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-secondary)] py-20 text-center text-[var(--color-text-muted)]">
+                <IconWarning className="size-8" />
+                <p className="mt-1 text-sm text-[var(--color-text-muted)]">
+                  Seleccione el producto para gestionar scripts.
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </GlobalModal>
   );

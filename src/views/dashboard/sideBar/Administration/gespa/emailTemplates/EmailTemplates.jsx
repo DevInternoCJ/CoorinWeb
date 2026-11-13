@@ -66,7 +66,7 @@ const EmailTemplates = ({ onClose }) => {
         ref={modalRef}
         className={`${
           bounce ? " animate-bounce-modal" : ""
-        } bg-[var(--color-surface-modal)] text-[var(--color-text-primary)] modal-container rounded-xl shadow-2xl w-full max-w-4xl overflow-hidden border border-[var(--color-border)] flex flex-col max-h-[90vh]`}
+        } modal-stable-size w-[min(90vw,56rem)] bg-[var(--color-surface-modal)] text-[var(--color-text-primary)] modal-container rounded-xl shadow-2xl max-w-4xl overflow-hidden border border-[var(--color-border)] flex flex-col`}
         onClick={(e) => e.stopPropagation()}
       >
         <ModalHeader
@@ -85,9 +85,9 @@ const EmailTemplates = ({ onClose }) => {
           setLoading={setLoading}
           setShowDataTables={setShowDataTables}
         />
-        {selectedProduct ? (
-          <div className="modal-scroll-body px-3 pb-3 sm:px-6 sm:pb-6 bg-surface-secondary space-y-4">
-            {selectedProduct && (
+        <div className="modal-scroll-body bg-surface-secondary">
+          {selectedProduct ? (
+            <div className="min-h-full space-y-4 px-3 pb-3 sm:px-6 sm:pb-6">
               <Template
                 plantillas={plantillas}
                 onActualizarPlantillas={actualizarPlantillas}
@@ -95,30 +95,30 @@ const EmailTemplates = ({ onClose }) => {
                 datosDeudor={datosDeudor}
                 datosProductoCompleto={datosProductoCompleto}
               />
-            )}
-            {showDataTables && selectedProduct && (
-              <div>
-                <LoadDates
-                  selectedProduct={selectedProduct}
-                  onPlantillasChange={setPlantillas}
-                  onDatosDeudorChange={handleDatosDeudorChange}
-                  onDatosProductoCompletoChange={
-                    handleDatosProductoCompletoChange
-                  }
-                />
-              </div>
-            )}
-          </div>
-        ) : (
-          <div>
-            <div className="flex m-5 flex-col items-center justify-center text-center text-[var(--color-text-muted)] bg-[var(--color-surface-secondary)] border border-[var(--color-border)] rounded-lg py-20">
-              <IconWarning className="size-8" />
-              <p className="text-sm text-muted-foreground mt-1">
-                Seleccione el producto para gestionar scripts.
-              </p>
+              {showDataTables && (
+                <div>
+                  <LoadDates
+                    selectedProduct={selectedProduct}
+                    onPlantillasChange={setPlantillas}
+                    onDatosDeudorChange={handleDatosDeudorChange}
+                    onDatosProductoCompletoChange={
+                      handleDatosProductoCompletoChange
+                    }
+                  />
+                </div>
+              )}
             </div>
-          </div>
-        )}
+          ) : (
+            <div className="flex min-h-full items-center justify-center p-5">
+              <div className="flex w-full flex-col items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-secondary)] py-20 text-center text-[var(--color-text-muted)]">
+                <IconWarning className="size-8" />
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Seleccione el producto para gestionar scripts.
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </GlobalModal>
   );

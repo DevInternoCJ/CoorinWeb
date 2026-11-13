@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 // Reusable TimePicker
 // Props:
@@ -25,7 +25,9 @@ const nowParts = () => {
 export default function TimePicker({ id, value, onChange, placeholder = 'hh:mm aa', className = '' }) {
     const uid = id || `tp-${Math.random().toString(36).slice(2, 9)}`;
     const wrapperRef = useRef(null);
+    const triggerRef = useRef(null);
     const [open, setOpen] = useState(false);
+    const [menuPosition, setMenuPosition] = useState({ top: 12, left: 12, width: 176 });
     const [internal, setInternal] = useState(() => {
         if (value && typeof value === 'string') {
             // try parse HH:MM
@@ -56,6 +58,39 @@ export default function TimePicker({ id, value, onChange, placeholder = 'hh:mm a
     const hours = Array.from({ length: 24 }, (_, i) => pad(i));
     const minutes = Array.from({ length: 60 }, (_, i) => pad(i));
 
+    useLayoutEffect(() => {
+        if (!open) return undefined;
+
+        const updatePosition = () => {
+            const trigger = triggerRef.current;
+            if (!trigger) return;
+
+            const rect = trigger.getBoundingClientRect();
+            const width = Math.min(176, window.innerWidth - 24);
+            const estimatedHeight = 288;
+            const below = rect.bottom + estimatedHeight + 8 <= window.innerHeight;
+            const top = below
+                ? rect.bottom + 8
+                : rect.top - estimatedHeight - 8 >= 12
+                    ? rect.top - estimatedHeight - 8
+                    : Math.max(12, window.innerHeight - estimatedHeight - 12);
+            const left = Math.min(
+                Math.max(12, rect.right - width),
+                window.innerWidth - width - 12,
+            );
+
+            setMenuPosition({ top, left, width });
+        };
+
+        updatePosition();
+        window.addEventListener('resize', updatePosition);
+        window.addEventListener('scroll', updatePosition, true);
+        return () => {
+            window.removeEventListener('resize', updatePosition);
+            window.removeEventListener('scroll', updatePosition, true);
+        };
+    }, [open]);
+
     const display = () => formatTo12(internal.hh, internal.mm);
 
     const handleNow = () => {
@@ -84,6 +119,7 @@ export default function TimePicker({ id, value, onChange, placeholder = 'hh:mm a
                 <div className="absolute inset-y-0 end-0 flex items-center pe-3">
                     <div className="relative inline-flex">
                         <button
+                            ref={triggerRef}
                             type="button"
                             aria-haspopup="menu"
                             aria-expanded={open}
@@ -98,7 +134,11 @@ export default function TimePicker({ id, value, onChange, placeholder = 'hh:mm a
                             </svg>
                         </button>
 
-                        <div className={`hs-dropdown-menu transition-[opacity,margin] duration ${open ? 'opacity-100 block' : 'opacity-0 hidden'} min-w-30 bg-surface border border-border shadow-xl rounded-lg mt-2`} role="menu">
+                        <div
+                            className={`hs-dropdown-menu fixed z-[1100] max-h-[calc(100dvh-1.5rem)] max-w-[calc(100vw-1.5rem)] overflow-y-auto rounded-lg border border-border bg-surface shadow-xl transition-[opacity,margin] duration ${open ? 'opacity-100 block' : 'opacity-0 hidden'} min-w-30`}
+                            style={{ top: menuPosition.top, left: menuPosition.left, width: menuPosition.width }}
+                            role="menu"
+                        >
                             <div className="flex flex-row divide-x divide-border">
                                 <div className="p-1 max-h-56 overflow-y-auto">
                                     {hours.map(h => (

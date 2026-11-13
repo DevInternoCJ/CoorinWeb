@@ -7,6 +7,7 @@ import TabComplementaryNegosation from './TabComplementaryNegosation.jsx';
 import TabComplementLoad from './TabComplementLoad.jsx';
 import TabEditManagement from './TabEditManagement.jsx';
 import TabQueryComplement from './TabQueryComplement.jsx';
+import TabVicidialLoad from './TabVicidialLoad.jsx';
 
 // Identificadores para los componentes
 const COMPONENT_KEYS = {
@@ -15,6 +16,7 @@ const COMPONENT_KEYS = {
     EDIT_MANAGEMENT: "Editar Gestión",
     EDIT_COMMENT: "Editar Comentarios",
     COMPLEMENTARY_NEGOSATION: "Negociaciones Complemento",
+    VICIDIAL_LOAD: "Carga Intentos Vicidial",
 };
 
 // Iconos para cada componente
@@ -44,6 +46,11 @@ const COMPONENT_ICONS = {
             <path fill="currentColor" d="M7 9H2V7h5zm0 3H2v2h5zm13.59 7l-3.83-3.83c-.8.52-1.74.83-2.76.83c-2.76 0-5-2.24-5-5s2.24-5 5-5s5 2.24 5 5c0 1.02-.31 1.96-.83 2.75L22 17.59zM17 11c0-1.65-1.35-3-3-3s-3 1.35-3 3s1.35 3 3 3s3-1.35 3-3M2 19h10v-2H2z" />
         </svg>
     ),
+    [COMPONENT_KEYS.VICIDIAL_LOAD]: (
+        <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" className="w-6 h-6">
+            <path fill="currentColor" d="M5 20h14v-2H5zm7-16l-5.5 5.5l1.42 1.42L11 7.83V16h2V7.83l3.08 3.09l1.42-1.42z" />
+        </svg>
+    ),
 };
 
 // Lista de tabs para Gestiones
@@ -53,6 +60,7 @@ export const tabsListGestiones = [
     { key: COMPONENT_KEYS.EDIT_MANAGEMENT, component: TabEditManagement },
     { key: COMPONENT_KEYS.EDIT_COMMENT, component: TabEditComment },
     { key: COMPONENT_KEYS.COMPLEMENTARY_NEGOSATION, component: TabComplementaryNegosation },
+    { key: COMPONENT_KEYS.VICIDIAL_LOAD, component: TabVicidialLoad },
 ];
 
 // Exportar iconos para uso externo

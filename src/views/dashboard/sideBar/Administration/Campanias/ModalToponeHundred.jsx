@@ -45,19 +45,7 @@ const ModalToponeHundred = ({ open, onClose, idCampaña }) => {
   if (!open) return null;
   return (
     <GlobalModal isOpen={open} onClose={onClose} title="Top 100" mode="content" showHeader={false} showCloseButton={false}>
-      <div
-        style={{
-          background: "var(--color-surface)",
-          borderRadius: 8,
-          padding: 24,
-          minWidth: "min(420px, calc(100vw - 2rem))",
-          boxShadow: "0 2px 16px rgba(0,0,0,0.15)",
-          position: "relative",
-          display: "flex",
-          flexDirection: "column",
-          justifyContent: "flex-start",
-        }}
-      >
+      <div className="modal-container modal-stable-size flex w-[min(92vw,56rem)] max-w-4xl flex-col overflow-hidden rounded-xl border border-border bg-surface-modal p-3 text-foreground shadow-2xl sm:p-5">
         {/* Botón de cerrar en la esquina superior derecha */}
         <button
           className="modal-btn modal-btn-close"
@@ -73,25 +61,18 @@ const ModalToponeHundred = ({ open, onClose, idCampaña }) => {
         >
           &times;
         </button>
-        <div className="flex items-center mb-2 w-full">
-          <span
-            className="modal-span-1 pl-1 mr-4"
-            style={{
-              color: "var(--color-jerarquia2)",
-              fontWeight: 600,
-              fontSize: 22,
-            }}
-          >
+        <div className="mb-3 flex shrink-0 items-center">
+          <span className="pl-1 pr-8 text-lg font-semibold text-jerarquia3 sm:text-xl">
             Top 100
           </span>
         </div>
         {error ? (
-          <div className="mb-4 p-4 bg-red-50 border border-red-200 text-red-600 rounded-lg text-sm">
+          <div className="modal-scroll-body rounded-lg border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive" role="alert">
             {error}
           </div>
         ) : (
-          <div style={{ maxHeight: 350, overflowY: "auto", marginBottom: 18 }}>
-            <table className="modal-table" style={{ minWidth: 400 }}>
+          <div className="modal-scroll-body min-h-0 flex-1 overflow-auto">
+            <table className="modal-table w-full min-w-[25rem]">
               <thead>
                 <tr>
                   <th style={{ textAlign: "center" }}>Cuenta</th>
@@ -108,7 +89,7 @@ const ModalToponeHundred = ({ open, onClose, idCampaña }) => {
                     >
                       <div className="flex flex-col items-center justify-center">
                         <div
-                          className="animate-spin inline-block w-6 h-6 border-3 border-current border-t-transparent text-blue-600 rounded-full"
+                          className="inline-block size-6 animate-spin rounded-full border-3 border-current border-t-transparent text-primary"
                           role="status"
                           aria-label="loading"
                         />

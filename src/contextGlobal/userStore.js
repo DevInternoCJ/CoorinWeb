@@ -2,6 +2,10 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { getWalletProduct } from '../services/mark/Orochi/LokiServices';
 import { useCatalogStore } from './catalogStore';
+import { useConsultationStore } from './consultationStore';
+import { useQualityReportStore } from './qualityReportStore';
+import { useAuditReportStore } from './auditReportStore';
+import { useGoalsUploadStore } from './goalsUploadStore';
 
 export const useUserStore = create(
   persist(
@@ -26,6 +30,10 @@ export const useUserStore = create(
         }
         set({ user: null, isAuthenticated: false });
         useCatalogStore.getState().clearCatalogs();
+        useConsultationStore.getState().clearConsultas();
+        useQualityReportStore.getState().clearReport();
+        useAuditReportStore.getState().clearReport();
+        useGoalsUploadStore.getState().clear();
       },
       
       clearUserData: () => {
@@ -38,6 +46,10 @@ export const useUserStore = create(
 
         set({ user: null, isAuthenticated: false });
         useCatalogStore.getState().clearCatalogs();
+        useConsultationStore.getState().clearConsultas();
+        useQualityReportStore.getState().clearReport();
+        useAuditReportStore.getState().clearReport();
+        useGoalsUploadStore.getState().clear();
       }
     }),
     {

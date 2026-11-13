@@ -6,8 +6,8 @@ import CatalogSelect from "../../../../../components/Select/CatalogSelect";
 import CloseButtonCampanas from '../../../components/CloseButtonReusable';
 
 const MODAL_SIZES = {
-    informacion: { maxWidth: "min(900px, 98vw)", minWidth: "320px", width: "min(900px, 98vw)", height: "auto", maxHeight: "85vh" },
-    "informacion-xl": { maxWidth: "min(900px, 98vw)", minWidth: "320px", width: "min(900px, 98vw)", height: "auto", minHeight: "100px", maxHeight: "90vh" },
+    informacion: { maxWidth: "min(900px, 98vw)", minWidth: "min(320px, calc(100vw - 2rem))", width: "min(900px, 98vw)", height: "min(80dvh, 700px)", maxHeight: "85vh" },
+    "informacion-xl": { maxWidth: "min(900px, 98vw)", minWidth: "min(320px, calc(100vw - 2rem))", width: "min(900px, 98vw)", height: "min(80dvh, 700px)", maxHeight: "90vh" },
     custom: {},
 };
 
@@ -21,7 +21,7 @@ const ModalBaseSupervisor = ({
     modalClassName = "",
     overlayClassName = "",
     enableBounce = true,
-    backdropBlur = false,
+    backdropBlur = true,
     cartera,
     setCartera,
     modo,
@@ -55,7 +55,7 @@ const ModalBaseSupervisor = ({
         <GlobalModal isOpen onClose={onClose} onBackdropClick={handleBackdropClick} title="Supervisor" mode="content" showHeader={false} showCloseButton={!showHeader} closeOnBackdropClick={false} backdropBlur={backdropBlur} overlayClassName={overlayClassName}>
             <div
                 ref={modalRef}
-                className={`modal-content rounded-xl shadow-2xl ${modalClassName} ${localBounce ? 'animate-bounce-modal' : ''}`}
+                className={`modal-content modal-stable-size rounded-xl shadow-2xl ${modalClassName} ${localBounce ? 'animate-bounce-modal' : ''}`}
                 style={mergedModalStyle}
                 onClick={(e) => e.stopPropagation()}
             >

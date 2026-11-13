@@ -11,10 +11,20 @@ import {
   getSuperInfoExcel,
 } from "../../../../../services/mark/Orochi/LokiServices";
 import { toast } from "sonner";
+import { useUserStore } from "../../../../../contextGlobal/userStore";
+import { filterExecutiveConsultations } from "../../../../../utils/consultationInfo";
+
+const localDateIso = (date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+const minimumDateForWallet = (walletId) => {
+  if (Number(walletId) === 1) return "2016-01-01";
+  const date = new Date();
+  date.setFullYear(date.getFullYear() - 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-01`;
+};
 
 const ModalSupervisor = ({ onClose }) => {
   // Obtener datos de usuario desde localStorage
-  const userData = JSON.parse(localStorage.getItem("userData"));
+  const userData = useUserStore((state) => state.user);
   const idCartera = userData?.idCartera || 0;
   const idProducto = userData?.idProducto ?? 0;
   const idEjecutivo = userData?.idEjecutivo ?? null;
@@ -39,6 +49,8 @@ const ModalSupervisor = ({ onClose }) => {
   // Estados para Consultar
   const [fechaDesde, setFechaDesde] = useState("");
   const [fechaHasta, setFechaHasta] = useState("");
+  const minFechaConsulta = minimumDateForWallet(cartera);
+  const maxFechaConsulta = localDateIso();
   const [consultaData, setConsultaData] = useState([]);
   const [loadingConsulta, setLoadingConsulta] = useState(false);
   const [errorConsulta, setErrorConsulta] = useState(null);
@@ -69,13 +81,7 @@ const ModalSupervisor = ({ onClose }) => {
       .then((data) => {
         console.log("Respuesta infoEjecutivo:", data);
         // Filtrar por idCartera e idProducto sobre data.consultas
-        let filtered = Array.isArray(data?.consultas)
-          ? data.consultas.filter(
-              (item) =>
-                String(item.idCartera) === String(idCartera) &&
-                String(item.idProducto) === String(idProducto),
-            )
-          : [];
+        const filtered = filterExecutiveConsultations(data, { walletId: idCartera, productId: idProducto });
         console.log("Consultas filtradas:", filtered);
         setConsultasOptions(filtered);
       })
@@ -209,6 +215,10 @@ const ModalSupervisor = ({ onClose }) => {
       }
       if (!fechaDesde || !fechaHasta) {
         toast.error("Por favor selecciona ambas fechas");
+        return;
+      }
+      if (fechaDesde < minFechaConsulta || fechaHasta < minFechaConsulta || fechaDesde > maxFechaConsulta || fechaHasta > maxFechaConsulta || fechaDesde > fechaHasta) {
+        toast.error(`Selecciona un rango entre ${minFechaConsulta} y ${maxFechaConsulta}.`);
         return;
       }
 
@@ -557,7 +567,7 @@ const ModalSupervisor = ({ onClose }) => {
             <button
               onClick={handleAsignar}
               disabled={loadingAsignar}
-              className="py-3 px-5 inline-flex items-center justify-center gap-x-2 text-sm font-semibold rounded-lg border border-transparent bg-jerarquia2 text-white hover:bg-jerarquia3 disabled:opacity-50 disabled:pointer-events-none transition-colors cursor-pointer w-full sm:w-auto h-[46px]"
+              className="inline-flex items-center justify-center gap-x-2 rounded-lg border border-transparent bg-jerarquia2 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-jerarquia3 focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50 cursor-pointer w-full sm:w-auto"
             >
               {loadingAsignar && (
                 <span className="animate-spin inline-block size-4 border-[2px] border-current border-t-transparent text-white rounded-full" role="status" aria-label="loading">
@@ -580,6 +590,8 @@ const ModalSupervisor = ({ onClose }) => {
                 type="date"
                 value={fechaDesde}
                 onChange={(e) => setFechaDesde(e.target.value)}
+                min={minFechaConsulta}
+                max={fechaHasta || maxFechaConsulta}
               />
             </div>
             <div className="flex-1">
@@ -589,12 +601,14 @@ const ModalSupervisor = ({ onClose }) => {
                 type="date"
                 value={fechaHasta}
                 onChange={(e) => setFechaHasta(e.target.value)}
+                min={fechaDesde || minFechaConsulta}
+                max={maxFechaConsulta}
               />
             </div>
             <button
               onClick={handleBuscar}
               disabled={loadingConsulta}
-              className="py-3 px-5 inline-flex items-center justify-center gap-x-2 text-sm font-semibold rounded-lg border border-transparent bg-jerarquia2 text-white hover:bg-jerarquia3 disabled:opacity-50 disabled:pointer-events-none transition-colors cursor-pointer w-full sm:w-auto h-[46px]"
+              className="inline-flex items-center justify-center gap-x-2 rounded-lg border border-transparent bg-jerarquia2 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-jerarquia3 focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50 cursor-pointer w-full sm:w-auto"
             >
               {loadingConsulta && (
                 <span className="animate-spin inline-block size-4 border-[2px] border-current border-t-transparent text-white rounded-full" role="status" aria-label="loading">

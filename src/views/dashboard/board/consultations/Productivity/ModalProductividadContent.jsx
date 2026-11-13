@@ -693,7 +693,7 @@ const ModalProductividadContent = ({
 
   return (
     <>
-      <div className="flex gap-4 h-full" style={{ maxHeight: "60vh" }}>
+      <div className="productividad-modal-layout flex h-full min-h-0 min-w-0 flex-col gap-3 md:flex-row md:gap-4">
         {/* Columna izquierda - Jerarquía de Ejecutivos */}
         <JerarquiaConR
           executiveTree={executiveTree}
@@ -705,14 +705,15 @@ const ModalProductividadContent = ({
           setSelectedRows={setSelectedRows}
           setEditValues={setEditValues}
           setSelectedExecutiveNode={setSelectedExecutiveNode}
+          className="min-h-0 flex-1"
+          style={{ height: "100%", maxHeight: "100%", minWidth: 0, flex: "1 1 0%" }}
           renderExecutiveTree={renderExecutiveTree}
           onNodeSelect={handleNodeSelect}
         />
 
         {/* Columna derecha - Tabla de datos con scroll interno */}
         <div
-          className="flex-1 bg-[var(--color-surface)] rounded-lg pt-[1.5vh] pb-3 px-[1vw] shadow border border-[var(--color-jerarquia1)] flex flex-col overflow-hidden transition-colors duration-300"
-          style={{ minWidth: 0, maxHeight: "100%", maxWidth: "70%" }}
+          className="flex min-h-0 w-full min-w-0 flex-1 flex-col rounded-lg border border-[var(--color-jerarquia1)] bg-[var(--color-surface)] px-3 pb-3 pt-3 shadow transition-colors duration-300 md:max-w-[70%]"
         >
           {/* Información del ejecutivo seleccionado */}
           <div className="flex items-center mb-2 w-full flex-shrink-0">
@@ -731,7 +732,7 @@ const ModalProductividadContent = ({
 
           {/* Tabla con scroll horizontal y vertical interno */}
           <div
-            className="scrollbar-gray flex-1 overflow-auto"
+            className="scrollbar-gray min-h-0 min-w-0 flex-1 overflow-auto"
             style={{
               minWidth: "100%",
               WebkitOverflowScrolling: "touch",

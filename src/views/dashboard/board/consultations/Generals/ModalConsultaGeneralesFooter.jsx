@@ -27,37 +27,37 @@ const ModalConsultaGeneralesFooter = () => {
                     <div className="flex items-center justify-between pr-2" style={{ flex: "1", minWidth: 0 }}>
                         {/* Radios al inicio */}
                         <div className="flex items-center gap-3">
-                            <label className={`flex items-center gap-2 px-2 py-1 rounded cursor-pointer bg-surface hover:bg-[var(--color-jerarquia2)/10]`}>
+                            <label className="flex items-center gap-2 rounded-lg bg-surface px-2 py-1 text-sm cursor-pointer hover:bg-jerarquia2/10">
                                 <input
                                     type="radio"
                                     name="tipo"
                                     defaultChecked
                                     className="w-4 h-4 accent-[var(--color-jerarquia3)]"
                                 />
-                                <span className="text-base text-[var(--color-jerarquia4)] font-semibold">Contar</span>
+                                <span className="text-sm text-[var(--color-jerarquia4)] font-medium">Contar</span>
                             </label>
-                            <label className={`flex items-center gap-2 px-2 py-1 rounded cursor-pointer bg-surface hover:bg-[var(--color-jerarquia2)/10]`}>
+                            <label className="flex items-center gap-2 rounded-lg bg-surface px-2 py-1 text-sm cursor-pointer hover:bg-jerarquia2/10">
                                 <input
                                     type="radio"
                                     name="tipo"
                                     defaultChecked
                                     className="w-4 h-4 accent-[var(--color-jerarquia3)]"
                                 />
-                                <span className="text-base text-[var(--color-jerarquia4)] font-semibold">Cuentas</span>
+                                <span className="text-sm text-[var(--color-jerarquia4)] font-medium">Cuentas</span>
                             </label>
-                            <label className={`flex items-center gap-2 px-2 py-1 rounded cursor-pointer bg-surface hover:bg-[var(--color-jerarquia2)/10]`}>
+                            <label className="flex items-center gap-2 rounded-lg bg-surface px-2 py-1 text-sm cursor-pointer hover:bg-jerarquia2/10">
                                 <input
                                     type="radio"
                                     name="tipo"
                                     className="w-4 h-4 accent-[var(--color-jerarquia3)]"
                                 />
-                                <span className="text-base text-[var(--color-jerarquia4)] font-semibold">Detalle</span>
+                                <span className="text-sm text-[var(--color-jerarquia4)] font-medium">Detalle</span>
                             </label>
                         </div>
                         
                         {/* Botón Exportar al centro */}
                         <div className="flex justify-center">
-                            <button className="bg-[var(--color-jerarquia2)] text-white rounded px-3 py-1 font-semibold hover:bg-[var(--color-jerarquia3)] transition">
+                            <button className="btn-success inline-flex items-center justify-center gap-x-2 rounded-lg border border-transparent px-3 py-2 text-sm font-medium transition focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50">
                                 Exportar
                             </button>
                         </div>
@@ -87,7 +87,7 @@ const ModalConsultaGeneralesFooter = () => {
                             onClick={handleOpenModalCampania}
                         />
                         <button
-                            className="bg-[var(--color-background-secondary)] text-white rounded px-3 py-1 font-semibold hover:bg-[var(--color-jerarquia3)] transition flex items-center gap-2"
+                            className="btn-success inline-flex items-center justify-center gap-x-2 rounded-lg border border-transparent px-3 py-2 text-sm font-medium transition focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50"
                             style={{ cursor: "pointer" }}
                         >
                             Consultar

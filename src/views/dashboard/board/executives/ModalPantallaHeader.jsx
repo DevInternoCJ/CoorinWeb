@@ -4,13 +4,13 @@ import { IconPantalla } from "./IconesEjecutives";
 const ModalPantallaHeader = ({ onClose }) => {
     return (
 
-        <div className="flex items-center mb-6 border-b-2 border-jerarquia1 pb-4">
+        <div className="flex shrink-0 items-center gap-3 border-b border-border pb-3">
             <div className="flex items-center gap-3">
                 <IconPantalla
                     className="size-6 text-jerarquia3"
                 />
                 <div>
-                    <h2 className="text-xl font-bold text-jerarquia3 flex justify-start">
+                    <h2 className="text-base font-semibold text-foreground sm:text-lg">
                         Campos Pantalla - Coorin
                     </h2>
                 </div>
@@ -19,7 +19,8 @@ const ModalPantallaHeader = ({ onClose }) => {
             <div className="ml-auto">
                 <button
                     onClick={onClose}
-                    className="text-jerarquia3 hover:text-destructive transition-colors duration-200 rounded-full p-1 text-2xl leading-none"
+                    type="button"
+                    className="inline-flex size-8 items-center justify-center rounded-lg text-xl leading-none text-muted-foreground transition-colors hover:bg-surface-secondary hover:text-destructive focus:outline-none focus:ring-2 focus:ring-jerarquia2"
                     aria-label="Cerrar"
                 >
                     &times;

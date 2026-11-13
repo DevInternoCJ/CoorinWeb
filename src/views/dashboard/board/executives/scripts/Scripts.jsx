@@ -102,7 +102,7 @@ const Scripts = ({ onClose }) => {
         ref={modalRef}
         className={`${
           bounce ? "animate-bounce-modal" : ""
-        } bg-[var(--color-surface-modal)] text-[var(--color-text-primary)] modal-container rounded-xl shadow-2xl w-full max-w-6xl overflow-hidden border border-[var(--color-border)] flex flex-col max-h-[90vh]`}
+        } modal-stable-size w-[min(90vw,50rem)] bg-[var(--color-surface-modal)] text-[var(--color-text-primary)] modal-container rounded-xl shadow-2xl max-w-6xl overflow-hidden border border-[var(--color-border)] flex flex-col`}
         onClick={(e) => e.stopPropagation()}
       >
         <ModalHeader

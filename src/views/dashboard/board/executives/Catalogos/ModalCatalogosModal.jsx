@@ -18,8 +18,8 @@ const CatalogosModal = ({ isOpen, onClose }) => {
             showFooter={true}
             enableBounce={false}
             enableBounceOnBackdropOrEscape={true}
-            contentClassName="flex flex-col gap-4 h-full overflow-hidden"
-            modalClassName="max-h-[90vh]"
+            contentClassName="modal-scroll-body flex min-h-0 flex-col gap-4 overflow-y-auto"
+            modalClassName="modal-stable-size w-[min(92vw,68rem)]"
             footerProps={{
                 children: (
                     <p className="text-sm text-[var(--color-jerarquia3)] text-justify m-0 italic">

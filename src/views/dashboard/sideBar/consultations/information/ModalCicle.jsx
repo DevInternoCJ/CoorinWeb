@@ -243,7 +243,6 @@ const ModalCicle = ({
   mostrarTabla,
   setMostrarTabla,
   onNavigationReady,
-  onSizeChange,
   headerControlsActive = false,
   headerStates = {},
   activeTab: externalActiveTab,
@@ -256,10 +255,9 @@ const ModalCicle = ({
   const setActiveTab = externalSetActiveTab || setInternalActiveTab;
 
   // Estados para props de componentes que los requieren
-  const [mostrarTablaReporting, setMostrarTablaReporting] = useState(false);
   const [mostrarTablaWrongs, setMostrarTablaWrongs] = useState(false);
-  const [mostrarTablaAddresses] = useState(false);
-  const [mostrarTablaEmails] = useState(false);
+  const mostrarTablaAddresses = false;
+  const mostrarTablaEmails = false;
   const [regrestExpanded, setRegrestExpanded] = useState(false);
 
   // Key única para forzar remontaje de componentes al cambiar de tab
@@ -267,9 +265,8 @@ const ModalCicle = ({
 
   // Reiniciar todos los estados cuando cambia el tab activo
   useEffect(() => {
-    // Solo limpiar mostrarTablaReporting si el tab activo NO es Pagos Reportados
+    // Limpiar los resultados expandidos al salir de la pestaña correspondiente.
     if (tabsList[activeTab].key !== COMPONENT_KEYS.REPORTING_PAYMENTS) {
-      setMostrarTablaReporting(false);
       localStorage.removeItem("reportingPaymentsParams");
     }
     // Solo limpiar mostrarTablaWrongs si el tab activo NO es Datos Erróneos
@@ -280,26 +277,6 @@ const ModalCicle = ({
     setRegrestExpanded(false);
     setComponentKey((prev) => prev + 1);
   }, [activeTab]);
-
-  // Notificar al padre cuando cambia el tamaño
-  useEffect(() => {
-    const needsXL =
-      mostrarTablaReporting ||
-      mostrarTablaWrongs ||
-      mostrarTablaAddresses ||
-      mostrarTablaEmails ||
-      regrestExpanded;
-    if (onSizeChange) {
-      onSizeChange(needsXL ? "informacion-xl" : "informacion");
-    }
-  }, [
-    mostrarTablaReporting,
-    mostrarTablaWrongs,
-    mostrarTablaAddresses,
-    mostrarTablaEmails,
-    regrestExpanded,
-    onSizeChange,
-  ]);
 
   const currentTabKey = tabsList[activeTab].key;
 

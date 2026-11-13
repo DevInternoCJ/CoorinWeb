@@ -83,18 +83,18 @@ const dataSidebar = {
                  { id: "2CCC", title: "Procesos-Gespa", icon: "BookOpenIcon" },
               ],
             },
-            // {
-            //   id: "2CC",
-            //   title: "Visitas",
-            //   icon: "UserIcon",
-            //   subMenus2: [
-            //     // { id: "1CCC", title: "Consulta", icon: "EnvelopeIcon" },
-            //     // { id: "2CCC", title: "Captura", icon: "BookOpenIcon" },
-            //     { id: "3CCC", title: "Carga", icon: "BookOpenIcon" },
-            //     { id: "4CCC", title: "Corregir", icon: "BookOpenIcon" },
-            //     { id: "5CCC", title: "Eliminar", icon: "BookOpenIcon" },
-            //   ],
-            // },
+            {
+              id: "2CC",
+              title: "Visitas",
+              icon: "UserIcon",
+              subMenus2: [
+                { id: "1CCC", title: "Consulta", icon: "EnvelopeIcon" },
+                { id: "2CCC", title: "Captura", icon: "BookOpenIcon" },
+                { id: "3CCC", title: "Carga", icon: "BookOpenIcon" },
+                { id: "4CCC", title: "Corregir", icon: "BookOpenIcon" },
+                { id: "5CCC", title: "Eliminar", icon: "BookOpenIcon" },
+              ],
+            },
             // {
             //   id: "3CC",
             //   title: "Correos",
@@ -119,19 +119,19 @@ const dataSidebar = {
               icon: "UserIcon",
               // Sin subMenus2 - abre el modal directamente
             },
-            // {
-            //   id: "5CC",
-            //   title: "Gestiones",
-            //   icon: "UserIcon",
-            //   // Sin subMenus2 - abre el modal directamente
-            // },
+            {
+              id: "5CC",
+              title: "Gestiones",
+              icon: "UserIcon",
+            },
             { id: "6CC", title: "Supervisor", icon: "UserIcon" },
 
 
 
             // { id: "7CC", title: "Domicilios", icon: "UserIcon" },
             // { id: "8CC", title: "Amex", icon: "UserIcon" },//comentado por que no se usa Menu Procesos Carteras proceso nuevo
-            //{ id: "13CC", title: "Metas", icon: "UserIcon" },
+            { id: "13CC", title: "Metas", icon: "UserIcon" },
+            { id: "14CC", title: "Carga de metas", icon: "DocumentArrowDownIcon" },
           ],
         },
       ],
@@ -163,6 +163,16 @@ const dataSidebar = {
               //   },
               //   { id: "2DDD", title: "Catalogos", icon: "BookOpenIcon" },
               // ],
+            },
+            {
+              id: "3DD",
+              title: "Calidad",
+              icon: "DocumentArrowDownIcon",
+            },
+            {
+              id: "4DD",
+              title: "Auditoría",
+              icon: "DocumentArrowDownIcon",
             },
           ],
         },

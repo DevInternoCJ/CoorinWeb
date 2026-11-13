@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { newCampaign } from "../../../../../services/mark/Orochi/LokiServices";
 import { toast } from "sonner";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
+import FloatingInput from "../../../../../components/Select/FloatingInput";
 
 const NewCampaign = ({ onCreated, buttonClassName, selectedProduct }) => {
   const [nuevaCampania, setNuevaCampania] = useState("");
@@ -79,44 +80,21 @@ const NewCampaign = ({ onCreated, buttonClassName, selectedProduct }) => {
   };
 
   return (
-    <div
-      style={{
-        display: "flex",
-        gap: "0.5rem",
-        marginTop: 1,
-        justifyContent: "center",
-        alignItems: "center",
-        flexDirection: "column",
-      }}
-    >
-      <div
-        style={{
-          display: "flex",
-          gap: "0.5rem",
-          justifyContent: "center",
-          alignItems: "center",
-        }}
-      >
-        <div className="relative flex-1 min-w-[420px] max-h-[40px]">
-          <input
-            type="text"
-            className="peer p-2 block w-full bg-surface-secondary border-transparent rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-jerarquia2 focus:border-jerarquia2 disabled:opacity-50 disabled:pointer-events-none focus:pt-4 focus:pb-1 [&:not(:placeholder-shown)]:pt-4 [&:not(:placeholder-shown)]:pb-1 min-w-[420px] max-h-[40px]"
-            value={nuevaCampania}
-            onChange={(e) => setNuevaCampania(e.target.value)}
-            id="nueva-campania-input"
-            placeholder=" "
-            disabled={loadingNueva}
-            maxLength={40}
-          />
-          <label
-            htmlFor="nueva-campania-input"
-            className="absolute top-0 start-0 p-4 h-full truncate pointer-events-none transition ease-in-out duration-100 border border-transparent peer-disabled:opacity-50 peer-disabled:pointer-events-none peer-focus:text-xs peer-focus:-translate-y-2 peer-focus:text-muted-foreground peer-[:not(:placeholder-shown)]:text-xs peer-[:not(:placeholder-shown)]:-translate-y-2 peer-[:not(:placeholder-shown)]:text-muted-foreground"
-          >
-            Ingresa Nueva Campaña
-          </label>
-        </div>
+    <div className="flex w-full min-w-0 flex-col gap-2">
+      <div className="flex w-full min-w-0 flex-col items-stretch justify-center gap-2 sm:flex-row sm:items-end">
+        <FloatingInput
+          id="nueva-campania-input"
+          label="Ingresa Nueva Campaña"
+          value={nuevaCampania}
+          onChange={(e) => setNuevaCampania(e.target.value)}
+          disabled={loadingNueva}
+          maxLength={40}
+          size="sm"
+          className="w-full min-w-0 flex-1"
+        />
         <button
-          className={buttonClassName || "modal-btn modal-btn-primary"}
+          type="button"
+          className={buttonClassName || "inline-flex items-center justify-center rounded-lg border border-transparent bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:bg-jerarquia3 focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50"}
           onClick={handleNuevaCampania}
           disabled={loadingNueva}
         >

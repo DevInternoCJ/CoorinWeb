@@ -57,7 +57,7 @@ export const loginSchema = z.object({
 
 export const consultaVisitasSchema = dateRangeSchema.extend({
   idCartera: positiveId("La cartera"),
-  idConsulta: positiveId("La consulta"),
+  idConsulta: z.coerce.number().int().nonnegative("Selecciona una consulta válida."),
   complemento: z.boolean().default(false),
 });
 
@@ -195,22 +195,38 @@ export const parametroBusquedaApiSchema = z.object({
   campo: requiredText("El campo", 250),
   valores: requiredText("El valor del parámetro", 2000),
   parámetros: requiredText("El parámetro", 2000).nullable().optional(),
-  dato: z.enum(["list", "char", "int", "date"]),
+  dato: z.enum(["list", "char", "int", "date", "time"]),
 });
 
 export const realizarBusquedaRequestSchema = z.object({
   servidor: requiredText("El servidor", 50).nullable(),
   idCartera: positiveId("La cartera"),
-  idProducto: positiveId("El producto"),
+  idProducto: z.coerce.number().int().nonnegative(),
   desdeFecha: z.iso.datetime().nullable(),
   esDetalleResultado: z.boolean(),
   idConsulta: positiveId("La consulta").nullable(),
-  parametros: z.array(parametroBusquedaApiSchema).min(1, "Agregue al menos un filtro."),
+  parametros: z.array(parametroBusquedaApiSchema).default([]),
   agrupar: z.array(z.object({
     campo: requiredText("El campo", 250),
     concepto: requiredText("El concepto", 100),
   })).default([]),
   jerarquiaEjecutivo: z.coerce.number().int().min(0),
+});
+
+export const realizarBusquedaGeneralRequestSchema = z.object({
+  servidor: requiredText("El servidor", 50).nullable(),
+  idCartera: positiveId("La cartera"),
+  idProducto: z.coerce.number().int().nonnegative(),
+  desdeFecha: z.iso.datetime().nullable(),
+  tipoResultado: z.coerce.number().int().min(1).max(4),
+  // Legacy usa -1 para pedir el conjunto general de consultas.
+  idConsulta: z.coerce.number().int().nullable(),
+  jerarquia: z.coerce.number().int().min(0),
+  parametrosExtra: z.array(parametroBusquedaApiSchema).default([]),
+  agruparExtra: z.array(z.object({
+    campo: requiredText("El campo", 250),
+    concepto: requiredText("El concepto", 100),
+  })).default([]),
 });
 
 export const confirmedCatalogFilters = {

@@ -32,9 +32,12 @@ import ProcessGespa from "../dashboard/sideBar/gespa/processgespa/ProcessGespa";
 import Definition from "./sideBar/processes/gespa/definition/Definition";
 import ModalProductividadReporte from "./board/consultations/Productivity/ModalProductividadReporte";
 import ModalReportesCliente from "./board/consultations/ClientReports/ModalReportesCliente";
+import ModalReporteCalidad from "./board/consultations/Quality/ModalReporteCalidad";
+import ModalReporteAuditoria from "./board/reports/Audit/ModalReporteAuditoria";
 import ModalMetas from "./board/executives/Metas/ModalMetasModal";
 import ModalCatalogos from "./board/executives/Catalogos/ModalCatalogosModal";
 import ModalBaseAccionamientos from "./sideBar/processes/accionamientos/ModalBaseAccionamientos";
+import ModalCargaMetas from "./sideBar/processes/goals/ModalCargaMetas";
 import { useDashboardModalUrlSync } from "../../hooks/useDashboardModalUrlSync";
 import { useThemeStore } from "../../contextGlobal/themeStore";
 
@@ -263,6 +266,10 @@ export default function CoorinDashboard() {
         return <ModalProductividadReporte isOpen={modalSidebarOpen} onClose={closeModal} />;
       case "Reportes al Cliente":
         return <ModalReportesCliente isOpen={modalSidebarOpen} onClose={closeModal} />;
+      case "Calidad":
+        return <ModalReporteCalidad isOpen={modalSidebarOpen} onClose={closeModal} />;
+      case "Auditoría":
+        return <ModalReporteAuditoria isOpen={modalSidebarOpen} onClose={closeModal} />;
       case "Campañas":
         return (
           <ModalBaseCampanas open={modalSidebarOpen} onClose={closeModal} />
@@ -309,6 +316,8 @@ export default function CoorinDashboard() {
         return <ModalBaseInformacion tipoInformacion="Gestiones" onClose={closeModal} />;
       case "Metas":
         return <ModalMetas isOpen={modalSidebarOpen} onClose={closeModal} />;
+      case "Carga de metas":
+        return <ModalCargaMetas isOpen={modalSidebarOpen} onClose={closeModal} />;
       case "Catalogos":
         return <ModalCatalogos isOpen={modalSidebarOpen} onClose={closeModal} />;
       default:
@@ -389,10 +398,13 @@ export default function CoorinDashboard() {
       "5CC": "Gestiones",
       "6CC": "Supervisor",
       "13CC": "Metas",
+      "14CC": "Carga de metas",
 
       // === Reportes ===
       "1DD": "Productividad",
       "2DD": "Reportes al Cliente",
+      "3DD": "Calidad",
+      "4DD": "Auditoría",
       "2DD_1DDD": "Plantillas-Correo",
       "2DD_2DDD": "Catalogos",
     };
@@ -403,7 +415,7 @@ export default function CoorinDashboard() {
       "Correos", "Búsquedas", "Ofrecimientos", "Comentarios", "Comentarios-Gespa",
       "Consulta Visitas", "Captura Visitas", "Carga Visitas", "Corregir Visitas",
       "Eliminar Visitas", "Configuración Correos", "Envios Ejecutivos", "Carga Conversación",
-      "Campañas", "Productividad", "Reportes al Cliente", "Plantillas-Correo", "Frases", "Accionamientos", "Informe", "Carga Accionamientos", "Captura Carteo", "Consulta Carteo", "Gestiones", "Supervisor", "Metas", "Catalogos", "Procesos-Gespa", "Definición", "Bloqueo cuentas", "Cargos en línea", "Sucursales", "Estados de cuenta", // Procesos-Gespa (Gespa)
+      "Campañas", "Productividad", "Reportes al Cliente", "Calidad", "Auditoría", "Plantillas-Correo", "Frases", "Accionamientos", "Informe", "Carga Accionamientos", "Captura Carteo", "Consulta Carteo", "Gestiones", "Supervisor", "Metas", "Carga de metas", "Catalogos", "Procesos-Gespa", "Definición", "Bloqueo cuentas", "Cargos en línea", "Sucursales", "Estados de cuenta", // Procesos-Gespa (Gespa)
     ];
 
     if (sidebarOptionsMap[menuId]) {
@@ -471,9 +483,8 @@ export default function CoorinDashboard() {
       />
       <main className="min-w-0 flex-1 h-dvh flex flex-col overflow-hidden">
         <div
-          className="transition-transform duration-200 flex-1 overflow-y-auto overflow-x-hidden"
+          className={`transition-transform duration-200 flex-1 overflow-y-auto overflow-x-hidden ${sidebarMinified ? "lg:ml-[3.25rem]" : "lg:ml-64"}`}
           style={{
-            marginLeft: sidebarMinified ? "2.5rem" : "2.5rem",
             marginBottom: "0",
             marginTop: "0",
             maxHeight: "100dvh",

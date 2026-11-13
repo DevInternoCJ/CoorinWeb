@@ -14,13 +14,13 @@ const MODAL_SIZES = {
     "metas-md": "w-full max-w-[clamp(280px,88vw,1100px)] min-w-[clamp(180px,50vw,700px)]",
     "metas-sm": "w-full max-w-[clamp(220px,80vw,700px)] min-w-[clamp(120px,40vw,400px)]",
     productivity: "w-full max-w-[clamp(320px,92vw,1400px)] min-w-[clamp(220px,60vw,900px)]",
-    "day-executive": "w-full max-w-[clamp(760px,90vw,1180px)]",
+    "day-executive": "w-[min(92vw,74rem)] max-w-[min(92vw,74rem)]",
     catalogos: "w-full max-w-[clamp(280px,88vw,1100px)] min-w-[clamp(180px,50vw,700px)]",
     validadores: "w-full max-w-[clamp(270px,84vw,900px)] min-w-[clamp(180px,45vw,500px)]",
     encargados: "w-full max-w-[clamp(260px,70vw,1000px)] min-w-[clamp(160px,30vw,350px)]",
     historicos: "w-full max-w-5xl",
     "historicos-inicial": "w-full max-w-5xl",
-    custom: ""
+    custom: "w-full"
 };
 
 const ReusableModal = ({
@@ -62,7 +62,7 @@ const ReusableModal = ({
     closeOnBackdropClick = true,
     closeOnEscape = true,
     onBackdropClick,
-    backdropBlur = false,
+    backdropBlur = true,
     // Props adicionales
     ...props
 }) => {
@@ -145,12 +145,13 @@ const ReusableModal = ({
 
     return (
         <div
-            className={`fixed inset-0 flex items-center justify-center z-[1000] 
+            className={`fixed inset-0 flex min-w-0 items-center justify-center z-[1000]
                        coorin-modal-backdrop-enter p-2 sm:p-4 md:p-6 lg:p-8 ${overlayClassName || ''}`}
             role="presentation"
             style={{
-                backgroundColor: "var(--color-modal-backdrop)",
-                backdropFilter: backdropBlur ? "blur(5px)" : "none"
+                backgroundColor: "var(--color-modal-backdrop, rgb(15 23 42 / 0.38))",
+                backdropFilter: backdropBlur ? "blur(5px)" : "none",
+                WebkitBackdropFilter: backdropBlur ? "blur(5px)" : "none",
             }}
             onClick={handleBackdropClick}
             {...props}
@@ -161,7 +162,7 @@ const ReusableModal = ({
                 role="dialog"
                 aria-modal="true"
                 aria-label={title || "Ventana de diálogo"}
-                className={mode === "content" ? `coorin-modal-enter relative inline-flex max-h-[calc(100dvh-1rem)] max-w-[calc(100vw-1rem)] items-center justify-center ${bounce ? 'animate-bounce-modal' : ''} ${shakeAnimation ? 'animate-shake-modal' : ''} ${modalClassName}` : `coorin-modal-enter
+                className={mode === "content" ? `coorin-modal-enter relative inline-flex min-h-0 min-w-0 max-h-[calc(100dvh-1rem)] max-w-[calc(100vw-1rem)] items-center justify-center overflow-x-hidden overflow-y-auto overscroll-contain rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-modal)] text-[var(--color-text-primary)] shadow-2xl sm:rounded-xl ${bounce ? 'animate-bounce-modal' : ''} ${shakeAnimation ? 'animate-shake-modal' : ''} ${modalClassName}` : `coorin-modal-enter
                            bg-[var(--color-surface-modal)]
                            text-[var(--color-text-primary)] border border-[var(--color-border)]
                            rounded-lg sm:rounded-xl shadow-2xl
@@ -172,6 +173,8 @@ const ReusableModal = ({
                            overflow-hidden
                            transition-colors duration-200 ease-out
                            modal-container
+                           modal-stable-size
+                           ${size === "custom" ? "modal-dialog-custom" : ""}
                            ${bounce ? 'animate-bounce-modal' : ''}
                            ${shakeAnimation ? 'animate-shake-modal' : ''}
                            ${modalClassName}`}
@@ -251,3 +254,4 @@ const ReusableModal = ({
 };
 
 export default ReusableModal;
+

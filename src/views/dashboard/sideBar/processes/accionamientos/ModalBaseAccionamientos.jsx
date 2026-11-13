@@ -6,13 +6,13 @@ import ModalCicle from '../../consultations/information/ModalCicle';
 import { tabsListAccionamientos, COMPONENT_ICONS_ACCIONAMIENTOS } from './ModalAccionamientosTabs';
 
 const MODAL_SIZES = {
-    informacion: { maxWidth: "min(1100px, 98vw)", minWidth: "320px", width: "min(1300px, 98vw)", height: "240px", maxHeight: "85vh" },
-    "informacion-xl": { maxWidth: "min(1100px, 98vw)", minWidth: "320px", width: "min(1300px, 98vw)", height: "auto", minHeight: "300px", maxHeight: "90vh" },
-    "pagos-xl": { maxWidth: "min(1800px, 95vw)", minWidth: "320px", width: "min(1700px, 95vw)", height: "85vh", maxHeight: "90vh" },
-    pagos: { maxWidth: "min(420px, 95vw)", minWidth: "280px", width: "min(380px, 95vw)", height: "340px", maxHeight: "85vh" },
-    consultaVisits: { maxWidth: "min(644px, 95vw)", minWidth: "320px", width: "min(483px, 95vw)", height: "506px", maxHeight: "90vh" },
-    capturaVisit: { maxWidth: "min(805px, 95vw)", minWidth: "320px", width: "min(370px, 95vw)", height: "380px", maxHeight: "90vh" },
-    cargaVisitas: { maxWidth: "min(1104px, 95vw)", minWidth: "320px", width: "min(900px, 95vw)", height: "220px", maxHeight: "85vh" },
+    informacion: { maxWidth: "min(1100px, 98vw)", minWidth: "min(320px, calc(100vw - 2rem))", width: "min(1300px, 98vw)", height: "240px", maxHeight: "85vh" },
+    "informacion-xl": { maxWidth: "min(1100px, 98vw)", minWidth: "min(320px, calc(100vw - 2rem))", width: "min(1300px, 98vw)", height: "min(80dvh, 700px)", maxHeight: "90vh" },
+    "pagos-xl": { maxWidth: "min(1800px, 95vw)", minWidth: "min(320px, calc(100vw - 2rem))", width: "min(1700px, 95vw)", height: "85vh", maxHeight: "90vh" },
+    pagos: { maxWidth: "min(420px, 95vw)", minWidth: "min(280px, calc(100vw - 2rem))", width: "min(380px, 95vw)", height: "340px", maxHeight: "85vh" },
+    consultaVisits: { maxWidth: "min(644px, 95vw)", minWidth: "min(320px, calc(100vw - 2rem))", width: "min(483px, 95vw)", height: "506px", maxHeight: "90vh" },
+    capturaVisit: { maxWidth: "min(805px, 95vw)", minWidth: "min(320px, calc(100vw - 2rem))", width: "min(370px, 95vw)", height: "380px", maxHeight: "90vh" },
+    cargaVisitas: { maxWidth: "min(1104px, 95vw)", minWidth: "min(320px, calc(100vw - 2rem))", width: "min(900px, 95vw)", height: "220px", maxHeight: "85vh" },
     custom: {},
 };
 
@@ -26,7 +26,7 @@ const ModalBaseAccionamientos = ({
     modalClassName = "",
     overlayClassName = "",
     enableBounce = true,
-    backdropBlur = false,
+    backdropBlur = true,
     initialTab = 0,
 }) => {
     console.log("ModalBaseAccionamientos renderizado");
@@ -68,7 +68,7 @@ const ModalBaseAccionamientos = ({
     return (
         <GlobalModal isOpen onClose={onClose} onBackdropClick={handleBackdropClick} title="Accionamientos" mode="content" showHeader={false} showCloseButton={!showHeader} closeOnBackdropClick={false} backdropBlur={backdropBlur} overlayClassName={overlayClassName}>
             <div
-                className={`modal-container relative w-full max-w-6xl bg-surface text-foreground border border-border rounded-xl shadow-xl overflow-hidden ${modalClassName} ${localBounce ? 'animate-bounce-modal' : ''}`}
+                className={`modal-container relative flex w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-border bg-surface text-foreground shadow-xl ${modalClassName} ${localBounce ? 'animate-bounce-modal' : ''}`}
                 style={mergedModalStyle}
             >
                 {showHeader && (
@@ -105,9 +105,10 @@ const ModalBaseAccionamientos = ({
                         tabsList={tabsListAccionamientos}
                         componentIcons={COMPONENT_ICONS_ACCIONAMIENTOS}
                         mostrarTabla={false}
-                        setMostrarTabla={() => { }}
+                        setMostrarTabla={(view) => {
+                            if (view === 'consulta') setActiveTab(0);
+                        }}
                         onNavigationReady={() => { }}
-                        onSizeChange={() => { }}
                         activeTab={activeTab}
                         setActiveTab={setActiveTab}
                         headerControlsActive={false}

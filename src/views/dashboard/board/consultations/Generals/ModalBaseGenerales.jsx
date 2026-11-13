@@ -10,8 +10,8 @@ const ModalBaseGenerales = ({ open, onClose, children }) => (
     showCloseButton={false}
     mode="content"
     size="custom"
-    modalClassName="!w-auto !max-w-[calc(100vw-1rem)] !min-h-0 !h-auto !max-h-none !border-0 !bg-transparent !shadow-none !overflow-visible"
-    contentClassName="!p-0 !overflow-visible !flex-none"
+    modalClassName="modal-container modal-stable-size !w-[min(94vw,80rem)] !max-w-[calc(100vw-1rem)] !p-0 !border !border-[var(--color-border)] !bg-[var(--color-surface-modal)] !text-[var(--color-text-primary)] !rounded-xl !shadow-2xl !overflow-hidden"
+    contentClassName="!p-0 !overflow-hidden !flex-1 !min-h-0"
   >
     {children}
   </GlobalModal>

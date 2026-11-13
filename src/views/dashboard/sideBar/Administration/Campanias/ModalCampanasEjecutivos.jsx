@@ -226,8 +226,8 @@ const ModalConsultaCuentasColumnas = ({ idCampaña, nombreCampaña }) => {
 
   return (
     <div
-      className="bg-surface rounded-lg p-3 shadow border border-[var(--color-jerarquia1)] h-full flex flex-col"
-      style={{ minWidth: 0, width: "300px", maxWidth: "300px" }}
+      className="flex h-full min-h-0 min-w-0 flex-col rounded-lg border border-[var(--color-jerarquia1)] bg-surface p-3 shadow"
+      style={{ width: "min(100%, 300px)", maxWidth: "100%" }}
     >
       <div className="flex items-center mb-2 w-full">
         <span
@@ -251,13 +251,13 @@ const ModalConsultaCuentasColumnas = ({ idCampaña, nombreCampaña }) => {
         className="scrollbar-gray"
       >
         <table
-          className="modal-table text-base"
+          className="modal-table text-sm"
           style={{
             borderCollapse: "collapse",
             tableLayout: "fixed",
             minWidth: "260px",
             width: "100%",
-            maxWidth: "260px",
+          maxWidth: "100%",
           }}
         >
           <thead>

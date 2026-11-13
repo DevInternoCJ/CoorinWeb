@@ -3,6 +3,9 @@ import CatalogSelect from "../../../../../components/Select/CatalogSelect";
 import DatePicker from "../../../../../components/Select/DatePicker";
 import FloatingSelect from "../../../../../components/Select/FloatingSelect";
 import { getAccionamientosInforme, infoEjecutivo } from "../../../../../services/mark/Orochi/LokiServices";
+import { useUserStore } from "../../../../../contextGlobal/userStore";
+import { filterExecutiveConsultations, minimumInformationDate } from "../../../../../utils/consultationInfo";
+import { toast } from "sonner";
 
 const asRows = (response) => {
   if (Array.isArray(response)) return response;
@@ -20,20 +23,11 @@ const formatValue = (value) => {
   return typeof value === "object" ? JSON.stringify(value) : String(value);
 };
 
-const getExecutiveId = () => {
-  for (const storage of [sessionStorage, localStorage]) {
-    try {
-      const user = JSON.parse(storage.getItem("userData") || "null");
-      const id = firstValue(user, ["idEjecutivo", "idejecutivo", "id"]);
-      if (id !== undefined && id !== null && id !== "") return id;
-    } catch {
-      // El siguiente almacenamiento puede contener la sesión válida.
-    }
-  }
-  return null;
-};
-
 export default function InformeContent() {
+  const userData = useUserStore((state) => state.user);
+  const executiveId = firstValue(userData, ["idEjecutivo", "idejecutivo", "id"]);
+  const hierarchy = Number(firstValue(userData, ["Jerarquía", "jerarquia", "Jerarquia"]) ?? 0);
+  const accessDenied = hierarchy < 2;
   const [cartera, setCartera] = useState("");
   const [consulta, setConsulta] = useState("");
   const [acercamiento, setAcercamiento] = useState("");
@@ -50,16 +44,18 @@ export default function InformeContent() {
 
   useEffect(() => {
     let active = true;
-    const executiveId = getExecutiveId();
     if (!executiveId) {
+      setConsultas([]);
       setLoadingConsultas(false);
       setError("No se encontró el ejecutivo de la sesión para cargar las consultas.");
       return () => { active = false; };
     }
 
+    setLoadingConsultas(true);
+    setError("");
     infoEjecutivo(executiveId)
       .then((response) => {
-        if (active) setConsultas(asRows(response));
+        if (active) setConsultas(filterExecutiveConsultations(response, { walletId: cartera }));
       })
       .catch(() => {
         if (active) setError("No fue posible cargar el catálogo de consultas.");
@@ -68,7 +64,7 @@ export default function InformeContent() {
         if (active) setLoadingConsultas(false);
       });
     return () => { active = false; };
-  }, []);
+  }, [executiveId, cartera]);
 
   const consultaOptions = useMemo(
     () => consultas.map((item) => {
@@ -81,6 +77,13 @@ export default function InformeContent() {
     }).filter(Boolean),
     [consultas],
   );
+
+  const minDate = minimumInformationDate(cartera);
+  const maxDate = new Date().toISOString().slice(0, 10);
+  useEffect(() => {
+    if (fechaDesde && fechaDesde < minDate) setFechaDesde(minDate);
+    if (fechaHasta && fechaHasta < minDate) setFechaHasta(minDate);
+  }, [fechaDesde, fechaHasta, minDate]);
 
   const columns = useMemo(
     () => [...new Set(results.flatMap((row) => Object.keys(row || {})))],
@@ -96,6 +99,10 @@ export default function InformeContent() {
   };
 
   const handleConsultar = async () => {
+    if (accessDenied) {
+      toast.warning("El informe de accionamientos requiere jerarquía 2 o superior.");
+      return;
+    }
     if (!cartera || !consulta || !fechaDesde || !fechaHasta) {
       setError("Selecciona cartera, consulta, fecha desde y fecha hasta.");
       return;
@@ -121,7 +128,7 @@ export default function InformeContent() {
       setResults(asRows(response));
       setHasQueried(true);
     } catch (requestError) {
-      setError(requestError?.response?.data?.message || requestError?.message || "No fue posible generar el informe de accionamientos.");
+      setError(requestError?.response?.data?.error || requestError?.response?.data?.message || requestError?.response?.data?.mensaje || requestError?.message || "No fue posible generar el informe de accionamientos.");
     } finally {
       setLoading(false);
     }
@@ -139,8 +146,8 @@ export default function InformeContent() {
           <CatalogSelect id="informe-accionamientos-cartera" label="Cartera" value={cartera} onChange={handleCarteraChange} required />
           <FloatingSelect id="informe-accionamientos-consulta" label="Consulta" value={consulta} onChange={(event) => setConsulta(event.target.value)} options={consultaOptions} disabled={!cartera || loadingConsultas} required />
           <CatalogSelect id="informe-accionamientos-acercamiento" label="Acercamiento (opcional)" catalogId={8} value={acercamiento} onChange={(event) => setAcercamiento(event.target.value)} />
-          <DatePicker id="informe-accionamientos-desde" label="Fecha desde" value={fechaDesde} onChange={setFechaDesde} required />
-          <DatePicker id="informe-accionamientos-hasta" label="Fecha hasta" value={fechaHasta} onChange={setFechaHasta} required />
+          <DatePicker id="informe-accionamientos-desde" label="Fecha desde" value={fechaDesde} onChange={setFechaDesde} min={minDate} max={maxDate} required />
+          <DatePicker id="informe-accionamientos-hasta" label="Fecha hasta" value={fechaHasta} onChange={setFechaHasta} min={fechaDesde || minDate} max={maxDate} required />
           <fieldset className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-lg border border-border bg-layer px-4 py-3">
             <legend className="sr-only">Opciones del informe</legend>
             <label className="flex cursor-pointer items-center gap-2 text-sm text-primary">
@@ -158,10 +165,11 @@ export default function InformeContent() {
         {error && <p className="mt-3 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
 
         <div className="mt-5 flex justify-end">
-          <button type="button" onClick={handleConsultar} disabled={loading} className="btn-success min-w-36 px-4 py-2 disabled:cursor-not-allowed disabled:opacity-60">
+          <button type="button" onClick={handleConsultar} disabled={loading || accessDenied} className="btn-success min-w-36 px-4 py-2 disabled:cursor-not-allowed disabled:opacity-60">
             {loading ? "Consultando…" : "Generar informe"}
           </button>
         </div>
+        {accessDenied && <p className="mt-2 text-right text-sm text-danger" role="alert">El informe de accionamientos requiere jerarquía 2 o superior.</p>}
       </section>
 
       <section className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">

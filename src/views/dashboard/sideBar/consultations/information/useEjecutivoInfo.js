@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { infoEjecutivo } from "../../../../../services/mark/Orochi/LokiServices";
+import { filterExecutiveConsultations, getExecutiveConsultations } from "../../../../../utils/consultationInfo";
 
 /**
  * Hook que encapsula la carga de datos del ejecutivo
@@ -27,30 +28,18 @@ const useEjecutivoInfo = ({ idEjecutivo, idProducto, enabled = true }) => {
     infoEjecutivo(idEjecutivo)
       .then((data) => {
         // Extraer carteras únicas del array de respuesta
-        const carterasUnicas = Array.isArray(data)
-          ? Array.from(
-              new Map(
-                data.map((item) => [
-                  item.idCartera,
-                  {
-                    id: item.idCartera,
-                    nombre: item.NombreCartera || `Cartera ${item.idCartera}`,
-                  },
-                ]),
-              ).values(),
-            )
-          : [];
+        const consultas = getExecutiveConsultations(data);
+        const carterasUnicas = Array.from(
+          new Map(consultas.map((item) => [item.idCartera, {
+            id: item.idCartera,
+            nombre: `Cartera ${item.idCartera}`,
+          }])).values(),
+        );
 
         setCarterasOptions(carterasUnicas);
 
         // Filtrar consultas por cartera e idProducto
-        const filtered = Array.isArray(data.consultas)
-          ? data.consultas.filter(
-              (item) =>
-                String(item.idCartera) === String(cartera) &&
-                String(item.idProducto) === String(idProducto),
-            )
-          : [];
+        const filtered = filterExecutiveConsultations(data, { walletId: cartera, productId: idProducto });
 
         setConsultasOptions(filtered);
       })

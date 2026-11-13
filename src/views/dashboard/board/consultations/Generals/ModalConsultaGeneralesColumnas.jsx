@@ -22,7 +22,7 @@ const ModalConsultaGeneralesColumnas = () => (
             }}
             className="scrollbar-gray"
         >
-            <table className="text-xs text-black" style={{ minWidth: "400px", width: "max-content" }}>
+            <table className="text-xs text-foreground" style={{ minWidth: "400px", width: "max-content" }}>
                 <thead style={{ position: "sticky", top: 0, zIndex: 2, background: "var(--color-background-secondary)" }}>
                     <tr className="bg-[var(--color-background-secondary)] text-white border-b border-[var(--color-jerarquia1)]">
                         <th className="px-2 py-1 text-left border-r border-[var(--color-jerarquia1)] rounded-tl-md">Campo</th>

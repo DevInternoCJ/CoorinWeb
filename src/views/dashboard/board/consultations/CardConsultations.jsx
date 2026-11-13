@@ -51,6 +51,12 @@ const CardConsultations = ({ onModalOpen, onModalClose }) => {
                 tabIndex={0}
                 role="button"
                 onClick={onClick}
+                onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        onClick?.();
+                    }
+                }}
             >
                 <div className="pointer-events-none absolute inset-0 rounded-2xl opacity-0 group-hover:opacity-15 transition-opacity duration-100"></div>
                 <div className="card-header p-1">

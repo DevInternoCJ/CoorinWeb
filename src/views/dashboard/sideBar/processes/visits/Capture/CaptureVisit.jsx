@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import GlobalModal from "../../../../../../components/Modal/GlobalModal";
+import FloatingSelect from "../../../../../../components/Select/FloatingSelect";
 import {
   getAddressesCapture,
   guardarVisitaCapturada,
@@ -14,6 +15,7 @@ import CapturaVisitsF5 from "../Capture/CapturaVisitsF5";
 import CapturaVisitsF6 from "../Capture/CapturaVisitsF6";
 import CapturaVisitsF7 from "../Capture/CapturaVisitsF7";
 import useCatalogOptions from "../../../../../../hooks/useCatalogOptions";
+import { useUserStore } from "../../../../../../contextGlobal/userStore";
 
 const CaptureVisit = ({
   mostrarTabla,
@@ -22,11 +24,10 @@ const CaptureVisit = ({
   cuentaData,
   setCuentaData,
 }) => {
-  // Obtener idCartera y jerarquía dinámicos desde localStorage
-  const userData = JSON.parse(localStorage.getItem("userData"));
-  const idEjecutivo = userData?.idEjecutivo || 0;
-  const idCartera = userData?.idCartera || "";
-  const jerarquia = userData?.Jerarquía ?? 0;
+  const userData = useUserStore((state) => state.user);
+  const idEjecutivo = userData?.idEjecutivo ?? userData?.IdEjecutivo ?? 0;
+  const idCartera = userData?.idCartera ?? userData?.IdCartera ?? "";
+  const jerarquia = userData?.Jerarquía ?? userData?.Jerarquia ?? userData?.jerarquia ?? 0;
 
   // Estado para controlar si tiene permiso de captura
   const [tienePermisoCaptura, setTienePermisoCaptura] = useState(true);
@@ -931,26 +932,16 @@ const CaptureVisit = ({
               />
             </div>
             {/* Cartera: más pequeño, responsive */}
-            <div className="relative w-full min-w-0 flex flex-col items-center mb-2 sm:col-span-1 sm:w-[6.66vw] sm:mb-0">
-              <select
-                className="peer p-4 block w-full bg-surface-secondary border-transparent rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-jerarquia2 focus:border-jerarquia2 focus:pt-6 focus:pb-2 not-placeholder-shown:pt-6 not-placeholder-shown:pb-2 autofill:pt-6 autofill:pb-2"
+            <div className="relative w-full min-w-0 flex flex-col items-center mb-2 sm:col-span-3 sm:mb-0">
+              <FloatingSelect
+                id="cartera-visita-carga-select"
+                label="Cartera"
+                size="sm"
+                className="w-full"
                 value={cartera}
                 onChange={(e) => setCartera(e.target.value)}
-                id="cartera-select-carga-visits"
-              >
-                <option value="" hidden></option>
-                {carterasOptions.map((item) => (
-                  <option key={item.value} value={item.value}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-              <label
-                htmlFor="cartera-select-carga-visits"
-                className="absolute top-0 start-0 p-4 h-full truncate pointer-events-none transition ease-in-out duration-100 border border-transparent text-xs peer-disabled:opacity-50 peer-disabled:pointer-events-none peer-focus:text-xs peer-focus:-translate-y-1.5 peer-focus:text-muted-foreground peer-not-placeholder-shown:text-xs peer-not-placeholder-shown:-translate-y-1.5 peer-not-placeholder-shown:text-muted-foreground"
-              >
-                Cartera
-              </label>
+                options={carterasOptions.map((item) => ({ value: item.value, label: item.label }))}
+              />
             </div>
             <div className="w-full flex flex-col items-center justify-center mb-2 sm:col-span-1 sm:w-[6vw] sm:ml-[1vw] sm:mb-0">
               <label
@@ -1004,7 +995,7 @@ const CaptureVisit = ({
                 onBlur={handleCuentaBlur}
                 placeholder=" "
                 style={{ color: "var(--color-jerarquia3)" }}
-                className="peer p-4 block min-w-[150px] w-full bg-surface-secondary border-transparent rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-jerarquia2 focus:border-jerarquia4 focus:pt-6 focus:pb-2 not-placeholder-shown:pt-6 not-placeholder-shown:pb-2 autofill:pt-6 autofill:pb-2"
+                className="peer block w-full min-w-0 rounded-lg border border-border bg-surface-secondary px-3 pt-4 pb-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-jerarquia2"
                 title="Enter"
               />
               <label
@@ -1016,34 +1007,18 @@ const CaptureVisit = ({
             </div>
             {/* Dirección - dropdown animado */}
             <div className="relative w-full max-w-lg flex flex-col items-center justify-center mb-2 sm:col-span-6 sm:w-[28vw] sm:ml-[-1vw] sm:mb-0">
-              <select
-                title={
-                  !tienePermisoCaptura
-                    ? "Sin permisos para capturar visitas"
-                    : "Selecciona alguno"
-                }
-                className={`peer p-4 block w-full border-transparent rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-jerarquia2 focus:border-jerarquia2 focus:pt-6 focus:pb-2 not-placeholder-shown:pt-6 not-placeholder-shown:pb-2 autofill:pt-6 autofill:pb-2 ${
-                  !tienePermisoCaptura
-                    ? "bg-surface-secondary cursor-not-allowed opacity-60"
-                    : "bg-surface-secondary"
-                }`}
+              <FloatingSelect
+                id="direccion-visita-select"
+                label="Dirección"
+                size="sm"
+                disabled={!tienePermisoCaptura}
                 value={direccionSeleccionada}
                 onChange={(e) => setDireccionSeleccionada(e.target.value)}
-                disabled={!tienePermisoCaptura}
-              >
-                <option value="" hidden></option>
-                {cuentaData &&
-                  Array.isArray(cuentaData.domicilios) &&
-                  cuentaData.domicilios.length > 0 &&
-                  cuentaData.domicilios.map((dom, idx) => (
-                    <option key={idx} value={dom.domicilio}>
-                      {dom.domicilio}
-                    </option>
-                  ))}
-              </select>
-              <label className="absolute top-0 start-0 p-4 h-full truncate pointer-events-none transition ease-in-out duration-100 border border-transparent text-xs peer-disabled:opacity-50 peer-disabled:pointer-events-none peer-focus:text-xs peer-focus:-translate-y-1.5 peer-focus:text-muted-foreground peer-not-placeholder-shown:text-xs peer-not-placeholder-shown:-translate-y-1.5 peer-not-placeholder-shown:text-muted-foreground">
-                Dirección
-              </label>
+                placeholder={cuentaData?.domicilios?.length ? "Seleccionar…" : "Sin domicilios"}
+                options={Array.isArray(cuentaData?.domicilios)
+                  ? cuentaData.domicilios.map((dom) => ({ value: dom.domicilio, label: dom.domicilio }))
+                  : []}
+              />
             </div>
           </div>
           {/* Campos y áreas debajo de los elementos principales reorganizados */}
@@ -1125,7 +1100,7 @@ const CaptureVisit = ({
             <button
               id="btn-captura"
               type="button"
-              className={`btn-success w-full sm:w-auto sm:min-w-[120px] px-4 py-2 text-base font-medium rounded-lg shadow-sm flex justify-center items-center gap-2 ${!direccionSeleccionada || !mostrarBtnCaptura || guardando ? "opacity-60 cursor-not-allowed" : ""}`}
+              className={`btn-success inline-flex w-full items-center justify-center gap-2 rounded-lg border border-transparent px-3 py-2 text-sm font-medium shadow-sm transition focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50 sm:w-auto ${!direccionSeleccionada || !mostrarBtnCaptura || guardando ? "opacity-60 cursor-not-allowed" : ""}`}
               disabled={
                 !direccionSeleccionada || !mostrarBtnCaptura || guardando
               }
@@ -1179,26 +1154,16 @@ const CaptureVisit = ({
               </h2>
               <div className="flex flex-row w-full gap-4">
                 {/* Cartera - dropdown animado modal pequeño */}
-                <div className="relative flex-1 min-w-[120px] min-w-0">
-                  <select
-                    className="peer p-4 block w-full bg-surface-secondary border-transparent rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-jerarquia2 focus:border-jerarquia2 focus:pt-6 focus:pb-2 not-placeholder-shown:pt-6 not-placeholder-shown:pb-2 autofill:pt-6 autofill:pb-2"
+                <div className="relative min-w-0 flex-1">
+                  <FloatingSelect
+                    id="cartera-visita-captura-select"
+                    label="Cartera"
+                    size="sm"
+                    className="w-full"
                     value={cartera}
                     onChange={(e) => setCartera(e.target.value)}
-                    id="cartera-select-carga-visits"
-                  >
-                    <option value="" hidden></option>
-                    {carterasOptions.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.nombre}
-                      </option>
-                    ))}
-                  </select>
-                  <label
-                    htmlFor="cartera-select-carga-visits"
-                    className="absolute top-0 start-0 p-4 h-full truncate pointer-events-none transition ease-in-out duration-100 border border-transparent text-xs peer-disabled:opacity-50 peer-disabled:pointer-events-none peer-focus:text-xs peer-focus:-translate-y-1.5 peer-focus:text-muted-foreground peer-not-placeholder-shown:text-xs peer-not-placeholder-shown:-translate-y-1.5 peer-not-placeholder-shown:text-muted-foreground"
-                  >
-                    Cartera
-                  </label>
+                    options={carterasOptions.map((item) => ({ value: item.value, label: item.label }))}
+                  />
                 </div>
                 <div className="flex flex-col flex-1 items-center justify-start">
                   <label
@@ -1272,12 +1237,12 @@ const CaptureVisit = ({
 
       {/* Modal de confirmación: Calles vacías */}
       {modalCallesVacias && (
-        <GlobalModal isOpen={modalCallesVacias} onClose={handleCancelarModal} title="Calles sin capturar" mode="content" showHeader={false} showCloseButton={false}>
-          <div className="bg-surface rounded-xl shadow-xl max-w-md w-full mx-4 p-6">
+        <GlobalModal isOpen={modalCallesVacias} onClose={handleCancelarModal} title="Calles sin capturar" mode="content" showHeader={false} showCloseButton={false} modalClassName="w-[min(92vw,32rem)] max-w-[calc(100vw-1rem)]">
+          <div className="w-full rounded-xl border border-border bg-surface p-4 text-foreground shadow-xl sm:p-6">
             <div className="flex items-center gap-3 mb-4">
-              <div className="flex-shrink-0 w-10 h-10 flex items-center justify-center rounded-full bg-yellow-100">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-warning/10">
                 <svg
-                  className="w-6 h-6 text-yellow-600"
+                  className="size-6 text-warning"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -1306,14 +1271,14 @@ const CaptureVisit = ({
             <div className="flex justify-end gap-3">
               <button
                 type="button"
-                className="px-4 py-2 text-sm font-medium text-foreground bg-surface-secondary rounded-lg hover:bg-surface-secondary transition-colors"
+                className="inline-flex items-center justify-center rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-foreground transition hover:bg-surface-secondary focus:outline-none focus:ring-2 focus:ring-jerarquia2"
                 onClick={handleCancelarModal}
               >
                 No, regresar
               </button>
               <button
                 type="button"
-                className="px-4 py-2 text-sm font-medium text-white bg-jerarquia1 rounded-lg hover:bg-jerarquia2 transition-colors"
+                className="inline-flex items-center justify-center rounded-lg border border-transparent bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:bg-jerarquia3 focus:outline-none focus:ring-2 focus:ring-jerarquia2"
                 onClick={handleConfirmarCallesVacias}
               >
                 Sí, continuar
@@ -1325,12 +1290,12 @@ const CaptureVisit = ({
 
       {/* Modal de confirmación: Fecha de visita */}
       {modalConfirmacionFecha && datosValidados && (
-        <GlobalModal isOpen={modalConfirmacionFecha && Boolean(datosValidados)} onClose={handleCancelarModal} title="Confirmar captura" mode="content" showHeader={false} showCloseButton={false}>
-          <div className="bg-surface rounded-xl shadow-xl max-w-md w-full mx-4 p-6">
+        <GlobalModal isOpen={modalConfirmacionFecha && Boolean(datosValidados)} onClose={handleCancelarModal} title="Confirmar captura" mode="content" showHeader={false} showCloseButton={false} modalClassName="w-[min(92vw,32rem)] max-w-[calc(100vw-1rem)]">
+          <div className="w-full rounded-xl border border-border bg-surface p-4 text-foreground shadow-xl sm:p-6">
             <div className="flex items-center gap-3 mb-4">
-              <div className="flex-shrink-0 w-10 h-10 flex items-center justify-center rounded-full bg-blue-100">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10">
                 <svg
-                  className="w-6 h-6 text-blue-600"
+                  className="size-6 text-primary"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -1368,14 +1333,14 @@ const CaptureVisit = ({
             <div className="flex justify-end gap-3">
               <button
                 type="button"
-                className="px-4 py-2 text-sm font-medium text-foreground bg-surface-secondary rounded-lg hover:bg-surface-secondary transition-colors"
+                className="inline-flex items-center justify-center rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-foreground transition hover:bg-surface-secondary focus:outline-none focus:ring-2 focus:ring-jerarquia2"
                 onClick={handleCancelarModal}
               >
                 No, cancelar
               </button>
               <button
                 type="button"
-                className="px-4 py-2 text-sm font-medium text-white bg-green-600 rounded-lg hover:bg-green-700 transition-colors"
+                className="inline-flex items-center justify-center rounded-lg border border-transparent bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:bg-jerarquia3 focus:outline-none focus:ring-2 focus:ring-jerarquia2"
                 onClick={handleConfirmarFecha}
               >
                 Sí, capturar

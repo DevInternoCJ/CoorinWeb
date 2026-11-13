@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from "react";
 import ReusableModal from "../../../../../components/Modal/GlobalModal";
 import DefaultModalHeader from "../../../../../components/Modal/DefaultModalHeader";
+import CatalogSelect from "../../../../../components/Select/CatalogSelect";
+import { useUserStore } from "../../../../../contextGlobal/userStore";
 import { IconEjecutivos } from "../../../board/consultations/IconesConsultations";
 import ConsorcioLogo from "../../../../../assets/logo_coorin_7.svg";
 import {
@@ -35,8 +37,9 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
     return fd > yesterdayISO ? yesterdayISO : fd;
   })();
 
-  const [cartera, setCartera] = useState("american_express");
-  const [producto, setProducto] = useState("american_express");
+  const user = useUserStore((state) => state.user);
+  const [cartera, setCartera] = useState("");
+  const [producto, setProducto] = useState("");
   const [encargado, setEncargado] = useState("");
   const [desde, setDesde] = useState(firstDayISO);
   const [hasta, setHasta] = useState(yesterdayISO);
@@ -49,6 +52,12 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
   const [rawJerarquia, setRawJerarquia] = useState([]);
   const [dropdownsEncargados, setDropdownsEncargados] = useState([]);
   const [selectedRowKey, setSelectedRowKey] = useState(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setCartera(String(user?.idCartera ?? user?.IdCartera ?? user?.idcartera ?? ""));
+    setProducto(String(user?.idProducto ?? user?.IdProducto ?? user?.idproducto ?? ""));
+  }, [isOpen, user]);
 
   // Funciones placeholder para los botones
   const handleBuscar = async () => {
@@ -71,66 +80,37 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
         setLoading(false);
         return;
       }
-      const userData = JSON.parse(localStorage.getItem("userData")) || {};
-      console.log(
-        "ModalConsultaEjecutivos - userData from localStorage:",
-        userData,
-      );
-      const idCartera = userData?.idCartera || 1;
-      const idProducto = userData?.idProducto || 1;
-      // Resolver qué enviar en 'encargado': preferimos enviar el Usuario (código) si existe para el NombreEjecutivo seleccionado.
-      // El select guarda ahora el NombreEjecutivo como value. Buscamos el objeto en encargadosOptions para obtener Usuario.
+      const idCartera = Number(cartera);
+      const idProducto = Number(producto) || null;
+      if (!idCartera || idCartera <= 0) {
+        setError("Selecciona una cartera válida.");
+        setLoading(false);
+        return;
+      }
       let encargadoToSend = null;
       if (encargado) {
-        // El select ahora puede devolver:
-        // - Usuario (código) si existe
-        // - NombreEjecutivo (texto)
-        // - idEjecutivo (número como string)
         const val = String(encargado).trim();
-        // Buscar por Usuario primero
         let match = (encargadosOptions || []).find(
           (e) =>
             e.Usuario && String(e.Usuario).toUpperCase() === val.toUpperCase(),
         );
         if (!match) {
-          // Buscar por NombreEjecutivo
           match = (encargadosOptions || []).find(
             (e) =>
               String(e.NombreEjecutivo ?? e.nombreEjecutivo ?? e.nombre) ===
               val,
           );
         }
-        if (!match) {
-          // Buscar por idEjecutivo
-          match = (encargadosOptions || []).find(
-            (e) => String(e.idEjecutivo ?? "") === val,
-          );
+        const usuarioEncargado = match?.Usuario ?? (!match && !/^\d+$/.test(val) ? val : null);
+        if (!usuarioEncargado) {
+          setError("El encargado seleccionado no tiene un usuario válido para consultar el reporte.");
+          setLoading(false);
+          return;
         }
-        if (match && match.Usuario) {
-          encargadoToSend = String(match.Usuario).toUpperCase();
-        } else if (match && (match.NombreEjecutivo || match.idEjecutivo)) {
-          // fallback: enviar el valor más robusto disponible
-          encargadoToSend = match.Usuario
-            ? String(match.Usuario).toUpperCase()
-            : match.idEjecutivo
-              ? Number(match.idEjecutivo)
-              : String(match.NombreEjecutivo ?? val);
-        } else {
-          // fallback: enviar el valor seleccionado tal cual
-          encargadoToSend = val;
-        }
+        encargadoToSend = String(usuarioEncargado).toUpperCase();
       } else {
-        // Si no hay selección en UI, preferir datos de sesión
-        if (userData?.usuario)
-          encargadoToSend = String(userData.usuario).toUpperCase();
-        else if (userData?.idEjecutivo)
-          encargadoToSend = Number(userData.idEjecutivo);
-        else encargadoToSend = null;
+        encargadoToSend = null;
       }
-      console.log(
-        "ModalConsultaEjecutivos - encargado resolved value (to send):",
-        encargadoToSend,
-      );
 
       const body = {
         idCartera,
@@ -139,10 +119,6 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
         fechaInicial: desde,
         fechaFinal: hasta,
       };
-      console.log(
-        "ModalConsultaEjecutivos - request body for ReportEjecutives:",
-        body,
-      );
       // Log JSON stringified payload so we can see exactly what is sent over the wire
       try {
         console.log(
@@ -157,7 +133,6 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
       }
 
       const resp = await ReportEjecutives(body);
-      console.log("ModalConsultaEjecutivos - ReportEjecutives response:", resp);
       const data = resp?.data ?? [];
       if (Array.isArray(data)) setResultados(data);
       else setResultados([]);
@@ -264,16 +239,16 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
 
         // Construir entrada del ejecutivo de sesión (mostrar NombreEjecutivo pero cuando se envíe, se usará Usuario)
         const sessionNombre =
-          (userData?.NombreEjecutivo ??
-            userData?.nombreEjecutivo ??
-            userData?.nombre ??
-            userData?.usuario) ||
+          (user?.NombreEjecutivo ??
+            user?.nombreEjecutivo ??
+            user?.nombre ??
+            user?.usuario) ||
           "";
-        const sessionUsuario = userData?.usuario
-          ? String(userData.usuario).toUpperCase()
+        const sessionUsuario = user?.usuario
+          ? String(user.usuario).toUpperCase()
           : null;
-        const sessionIdEj = userData?.idEjecutivo
-          ? Number(userData.idEjecutivo)
+        const sessionIdEj = user?.idEjecutivo ?? user?.IdEjecutivo
+          ? Number(user.idEjecutivo ?? user.IdEjecutivo)
           : null;
         const sessionEntry = {
           NombreEjecutivo:
@@ -357,8 +332,7 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
         );
       }
     } catch (err) {
-      console.error(err);
-      setError("Ocurrió un error al consultar el reporte");
+      setError(err?.response?.data?.error ?? err?.response?.data?.message ?? err?.message ?? "Ocurrió un error al consultar el reporte");
       setResultados([]);
     } finally {
       setLoading(false);
@@ -545,8 +519,7 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
     if (!isOpen) return;
     const loadEncargados = async () => {
       try {
-        const userData = JSON.parse(localStorage.getItem("userData")) || {};
-        const idEj = userData?.idEjecutivo;
+        const idEj = user?.idEjecutivo ?? user?.IdEjecutivo;
         if (!idEj) return;
         // Obtener jerarquía
         const resp = await obetenerJerarquiaEncargados(idEj);
@@ -583,17 +556,10 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
         setDropdownsEncargados(dd);
 
         // Prefill encargado select with session Usuario when possible (most robust for sending). Si no existe, usar NombreEjecutivo para mostrar.
-        const sessionUsuario = userData?.usuario
-          ? String(userData.usuario).toUpperCase()
+        const sessionUsuario = user?.usuario
+          ? String(user.usuario).toUpperCase()
           : null;
-        const sessionNombre =
-          userData?.NombreEjecutivo ??
-          userData?.nombreEjecutivo ??
-          userData?.nombre ??
-          userData?.usuario ??
-          "";
-        if (sessionUsuario) setEncargado(String(sessionUsuario));
-        else if (sessionNombre) setEncargado(String(sessionNombre));
+        setEncargado(sessionUsuario ? String(sessionUsuario) : "");
       } catch (err) {
         console.error(
           "Error cargando jerarquía de encargados o dropdowns:",
@@ -602,7 +568,7 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
       }
     };
     loadEncargados();
-  }, [isOpen]);
+  }, [isOpen, user]);
 
   // Recalcular la lista visible de encargados cuando cambien los datos crudos o el producto seleccionado
   useEffect(() => {
@@ -610,16 +576,8 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
       setEncargadosOptions([]);
       return;
     }
-    const userData = JSON.parse(localStorage.getItem("userData")) || {};
-    const idNum = Number(userData?.idEjecutivo ?? 0);
-    // Preferir el producto de la sesión (userData.idProducto). Si no existe, usar el producto seleccionado en UI.
-    const sessionProduct = Number(userData?.idProducto ?? 0);
-    const productoSelected =
-      sessionProduct && sessionProduct > 0
-        ? sessionProduct
-        : producto && !isNaN(Number(producto))
-          ? Number(producto)
-          : 0;
+    const idNum = Number(user?.idEjecutivo ?? user?.IdEjecutivo ?? 0);
+    const productoSelected = Number(producto) || 0;
 
     // función auxiliar para normalizar claves
     const getVal = (obj, ...keys) => {
@@ -628,13 +586,6 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
       }
       return undefined;
     };
-
-    console.log(
-      "sessionProduct:",
-      sessionProduct,
-      "productoSelected:",
-      productoSelected,
-    );
 
     const filtered = (rawJerarquia || []).filter((item) => {
       const jer =
@@ -674,20 +625,7 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
           // Si no hay matches en dropdowns para este ejecutivo, excluir
           return false;
         }
-        // Filtrado por producto: prioridad al producto de la sesión (sessionProduct). Si existe, exigir coincidencia.
-        if (sessionProduct && sessionProduct > 0) {
-          const prodMatchSession = matches.some((d) => {
-            const pid = getVal(d, "idProducto", "idProd", "id_producto");
-            // Si pid es null/undefined, lo tratamos como comodín (match)
-            if (pid === null || pid === undefined) return true;
-            return (
-              Number(pid) === sessionProduct ||
-              String(pid).trim() === String(sessionProduct).trim()
-            );
-          });
-          if (!prodMatchSession) return false;
-        } else if (productoSelected && productoSelected > 0) {
-          // Si no hay producto en sesión pero sí se seleccionó uno en UI, aplicar ese filtro
+        if (productoSelected > 0) {
           const prodMatch = matches.some((d) => {
             const pid = getVal(d, "idProducto", "idProd", "id_producto");
             if (pid === null || pid === undefined) return true;
@@ -782,14 +720,14 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
     }));
 
     // Asegurar que la entrada del ejecutivo de sesión esté presente como primera opción
-    const sessionUsuario = userData?.usuario
-      ? String(userData.usuario).toUpperCase()
+    const sessionUsuario = user?.usuario
+      ? String(user.usuario).toUpperCase()
       : null;
     const sessionNombre =
-      userData?.NombreEjecutivo ??
-      userData?.nombreEjecutivo ??
-      userData?.nombre ??
-      userData?.usuario ??
+      user?.NombreEjecutivo ??
+      user?.nombreEjecutivo ??
+      user?.nombre ??
+      user?.usuario ??
       "";
     const sessionOption = {
       NombreEjecutivo: sessionNombre || sessionUsuario || "",
@@ -819,7 +757,7 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
       })),
     );
     setEncargadosOptions(normalized);
-  }, [rawJerarquia, dropdownsEncargados, producto, isOpen]);
+  }, [rawJerarquia, dropdownsEncargados, producto, isOpen, user]);
 
   // Helper para formatear celdas en la tabla (moneda, porcentajes, números preservando decimales)
   const formatCellByKey = (h, v) => {
@@ -943,8 +881,8 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
           onMouseLeave: (e) => (e.target.style.color = "#147f5e"),
         },
       }}
-      contentClassName="h-[92vh] overflow-y-auto"
-      modalClassName="h-[98vh]"
+      contentClassName="modal-scroll-body max-h-[calc(100dvh-6rem)] overflow-y-auto"
+      modalClassName="modal-stable-size modal-stable-tall max-h-[calc(100dvh-2rem)]"
       enableBounce={false}
       enableBounceOnBackdropOrEscape={true}
       closeOnBackdropClick={false}
@@ -969,51 +907,40 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
             {/* Row 1: 3 columnas, Cartera, Producto, Encargado */}
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2 w-full min-w-0 justify-center">
               {/* Cartera */}
-              <div className="relative w-full">
-                <select
-                  className="peer p-4 pe-9 block w-full bg-surface-secondary border border-border text-foreground rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-jerarquia2 focus:border-jerarquia2 disabled:opacity-50 disabled:pointer-events-none focus:pt-6 focus:pb-2 not-placeholder-shown:pt-6 not-placeholder-shown:pb-2 autofill:pt-6 autofill:pb-2"
-                  value={cartera}
-                  onChange={(e) => setCartera(e.target.value)}
-                  id="cartera-select"
-                >
-                  <option value="" disabled hidden></option>
-                  <option value="american_express">American Express</option>
-                </select>
-                <label
-                  htmlFor="cartera-select"
-                  className="absolute top-0 start-0 p-4 h-full truncate pointer-events-none transition ease-in-out duration-100 border border-transparent peer-disabled:opacity-50 peer-disabled:pointer-events-none peer-focus:text-xs peer-focus:-translate-y-1.5 peer-focus:text-muted-foreground peer-not-placeholder-shown:text-xs peer-not-placeholder-shown:-translate-y-1.5 peer-not-placeholder-shown:text-muted-foreground"
-                >
-                  Cartera
-                </label>
-              </div>
+              <CatalogSelect
+                id="ejecutivos-cartera-select"
+                label="Cartera"
+                value={cartera}
+                onChange={(event) => {
+                  setCartera(event.target.value);
+                  setProducto("");
+                  setResultados([]);
+                }}
+                required
+              />
               {/* Producto */}
-              <div className="relative w-full">
-                <select
-                  className="peer p-4 pe-9 block w-full bg-surface-secondary border border-border text-foreground rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-jerarquia2 focus:border-jerarquia2 disabled:opacity-50 disabled:pointer-events-none focus:pt-6 focus:pb-2 not-placeholder-shown:pt-6 not-placeholder-shown:pb-2 autofill:pt-6 autofill:pb-2"
-                  value={producto}
-                  onChange={(e) => setProducto(e.target.value)}
-                  id="producto-select"
-                >
-                  <option value="" disabled hidden></option>
-                  <option value="american_express">American Express</option>
-                </select>
-                <label
-                  htmlFor="producto-select"
-                  className="absolute top-0 start-0 p-4 h-full truncate pointer-events-none transition ease-in-out duration-100 border border-transparent peer-disabled:opacity-50 peer-disabled:pointer-events-none peer-focus:text-xs peer-focus:-translate-y-1.5 peer-focus:text-muted-foreground peer-not-placeholder-shown:text-xs peer-not-placeholder-shown:-translate-y-1.5 peer-not-placeholder-shown:text-muted-foreground"
-                >
-                  Producto
-                </label>
-              </div>
+              <CatalogSelect
+                id="ejecutivos-producto-select"
+                label="Producto (opcional)"
+                type="producto"
+                idCartera={cartera}
+                value={producto}
+                onChange={(event) => {
+                  setProducto(event.target.value);
+                  setResultados([]);
+                }}
+                disabled={!cartera}
+              />
 
               {/* Encargado moved here (after Indicador) */}
               <div className="relative w-full">
                 <select
-                  className="peer p-4 pe-9 block w-full bg-surface-secondary border border-border text-foreground rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-jerarquia2 focus:border-jerarquia2 disabled:opacity-50 disabled:pointer-events-none focus:pt-6 focus:pb-2 not-placeholder-shown:pt-6 not-placeholder-shown:pb-2 autofill:pt-6 autofill:pb-2"
+                  className="peer block w-full rounded-lg border border-border bg-surface-secondary px-3 pt-4 pb-2 pe-9 text-sm text-foreground transition-colors focus:border-jerarquia2 focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50"
                   value={encargado}
                   onChange={(e) => setEncargado(e.target.value)}
                   id="encargado-select-row2"
                 >
-                  <option value="" disabled hidden></option>
+                  <option value="">Todos los encargados</option>
                   {encargadosOptions && encargadosOptions.length > 0 ? (
                     encargadosOptions.map((item, idx) => (
                       <option
@@ -1037,7 +964,7 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
                 </select>
                 <label
                   htmlFor="encargado-select-row2"
-                  className="absolute top-0 start-0 p-4 h-full truncate pointer-events-none transition ease-in-out duration-100 border border-transparent peer-disabled:opacity-50 peer-disabled:pointer-events-none peer-focus:text-xs peer-focus:-translate-y-1.5 peer-focus:text-muted-foreground peer-not-placeholder-shown:text-xs peer-not-placeholder-shown:-translate-y-1.5 peer-not-placeholder-shown:text-muted-foreground"
+                  className="absolute top-0 start-0 h-full truncate border border-transparent px-3 pt-2.5 pb-2 pointer-events-none transition ease-in-out duration-150 peer-disabled:pointer-events-none peer-disabled:opacity-50 peer-focus:-translate-y-1.5 peer-focus:text-xs peer-focus:text-muted-foreground peer-not-placeholder-shown:-translate-y-1.5 peer-not-placeholder-shown:text-xs peer-not-placeholder-shown:text-muted-foreground"
                 >
                   Encargado
                 </label>
@@ -1045,7 +972,7 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
               {/* Indicador moved to row1 col4 (replaces placeholder) */}
               <div className="relative w-full">
                 <select
-                  className="peer p-4 pe-9 block w-full bg-surface-secondary border border-border text-foreground rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-jerarquia2 focus:border-jerarquia2 disabled:opacity-50 disabled:pointer-events-none focus:pt-6 focus:pb-2 not-placeholder-shown:pt-6 not-placeholder-shown:pb-2 autofill:pt-6 autofill:pb-2"
+                  className="peer block w-full rounded-lg border border-border bg-surface-secondary px-3 pt-4 pb-2 pe-9 text-sm text-foreground transition-colors focus:border-jerarquia2 focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50"
                   value={indicador}
                   onChange={(e) => setIndicador(e.target.value)}
                   id="indicador-select-row1"
@@ -1060,7 +987,7 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
                 </select>
                 <label
                   htmlFor="indicador-select-row1"
-                  className="absolute top-0 start-0 p-4 h-full truncate pointer-events-none transition ease-in-out duration-100 border border-transparent peer-disabled:opacity-50 peer-disabled:pointer-events-none peer-focus:text-xs peer-focus:-translate-y-1.5 peer-focus:text-muted-foreground peer-not-placeholder-shown:text-xs peer-not-placeholder-shown:-translate-y-1.5 peer-not-placeholder-shown:text-muted-foreground"
+                  className="absolute top-0 start-0 h-full truncate border border-transparent px-3 pt-2.5 pb-2 pointer-events-none transition ease-in-out duration-150 peer-disabled:pointer-events-none peer-disabled:opacity-50 peer-focus:-translate-y-1.5 peer-focus:text-xs peer-focus:text-muted-foreground peer-not-placeholder-shown:-translate-y-1.5 peer-not-placeholder-shown:text-xs peer-not-placeholder-shown:text-muted-foreground"
                 >
                   Indicador
                 </label>
@@ -1077,7 +1004,7 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
                   <input
                     type="date"
                     max={yesterdayISO}
-                    className="bg-surface-secondary text-foreground py-2.5 sm:py-3 px-4 block w-full border border-border rounded-lg sm:text-sm focus:border-jerarquia2 focus:ring-jerarquia2 disabled:opacity-50 disabled:pointer-events-none"
+                    className="bg-surface-secondary text-foreground py-2 px-3 block w-full border border-border rounded-lg text-sm focus:border-jerarquia2 focus:ring-jerarquia2 disabled:opacity-50 disabled:pointer-events-none"
                     value={desde}
                     onChange={(e) => setDesde(e.target.value)}
                   />
@@ -1093,7 +1020,7 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
                   <input
                     type="date"
                     max={yesterdayISO}
-                    className="bg-surface-secondary text-foreground py-2.5 sm:py-3 px-4 block w-full border border-border rounded-lg sm:text-sm focus:border-jerarquia2 focus:ring-jerarquia2 disabled:opacity-50 disabled:pointer-events-none"
+                    className="bg-surface-secondary text-foreground py-2 px-3 block w-full border border-border rounded-lg text-sm focus:border-jerarquia2 focus:ring-jerarquia2 disabled:opacity-50 disabled:pointer-events-none"
                     value={hasta}
                     onChange={(e) => setHasta(e.target.value)}
                   />
@@ -1104,7 +1031,7 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
               <div className="flex justify-center">
                 <button
                   type="button"
-                  className="btn-success w-full sm:w-auto sm:min-w-[120px] px-4 py-2 text-base font-medium rounded-lg shadow-sm flex justify-center"
+                  className="btn-success inline-flex w-full sm:w-auto items-center justify-center gap-x-2 rounded-lg border border-transparent px-3 py-2 text-sm font-medium shadow-sm transition focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50"
                   onClick={handleBuscar}
                 >
                   Buscar
@@ -1114,7 +1041,7 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
               {/* Exportar - col 4 */}
               <div className="flex justify-center">
                 <button
-                  className="btn-info w-full sm:w-auto sm:min-w-[120px] px-4 py-2 text-base font-medium rounded-lg shadow-sm flex justify-center"
+                  className="btn-info inline-flex w-full sm:w-auto items-center justify-center gap-x-2 rounded-lg border border-transparent px-3 py-2 text-sm font-medium shadow-sm transition focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50"
                   type="button"
                   onClick={handleExportar}
                 >
@@ -1130,7 +1057,7 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
         {/* Tabla de resultados */}
         <div
           className="overflow-x-auto overflow-y-scroll relative"
-          style={{ maxHeight: "600px", overflowY: "scroll", overflowX: "auto" }}
+          style={{ maxHeight: "min(600px, 60dvh)", overflowY: "auto", overflowX: "auto" }}
         >
           {/* Spinner overlay centered */}
           {loading && (

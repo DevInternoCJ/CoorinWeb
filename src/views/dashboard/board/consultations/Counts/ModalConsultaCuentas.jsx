@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect, useRef } from "react";
 import ModalConsultaCuentasHeader from "./ModalConsultaCuentasHeader";
 import ModalConsultaCuentasFiltros from "./ModalConsultaCuentasFiltros";
 import ModalConsultaCuentasColumnas from "./ModalConsultaCuentasColumnas";
@@ -11,8 +11,18 @@ import { useUserStore } from "../../../../../contextGlobal/userStore";
 import { ACTIVE_SERVER } from "../../../../../config/backend";
 import { buildSearchCriteria } from "../../../../../forms/queryAdapters";
 import { realizarBusquedaRequestSchema } from "../../../../../schemas/formSchemas";
+import { useConsultationStore } from "../../../../../contextGlobal/consultationStore";
+import FloatingInput from "../../../../../components/Select/FloatingInput";
+import FloatingSelect from "../../../../../components/Select/FloatingSelect";
+import { normalizeSavedQuery, toAgruparDto, toParametroDto } from "../../../../../forms/queryAdapters";
 const ModalConsultaCuentas = ({ onClose }) => {
   const user = useUserStore((state) => state.user);
+  const consultasGuardadas = useConsultationStore((state) => state.consultasGuardadas);
+  const consultasStatus = useConsultationStore((state) => state.consultasStatus);
+  const loadConsultas = useConsultationStore((state) => state.loadConsultas);
+  const loadConsulta = useConsultationStore((state) => state.loadConsulta);
+  const saveConsulta = useConsultationStore((state) => state.saveConsulta);
+  const deleteConsulta = useConsultationStore((state) => state.deleteConsulta);
   const jerarquia = user?.Jerarquía;
   const [situacionOptions, setSituacionOptions] = useState([]);
   const [allAvailableOptions, setAllAvailableOptions] = useState([]);
@@ -28,6 +38,13 @@ const ModalConsultaCuentas = ({ onClose }) => {
     excelUrl: "",
   });
   const [excelBlob, setExcelBlob] = useState(null);
+  const [consultaSeleccionada, setConsultaSeleccionada] = useState("");
+  const [nombreConsulta, setNombreConsulta] = useState("");
+  const [initialFilters, setInitialFilters] = useState([]);
+  const [initialColumns, setInitialColumns] = useState([]);
+  const [initialTipoConsulta, setInitialTipoConsulta] = useState("contar");
+  const [querySaving, setQuerySaving] = useState(false);
+  const previousContext = useRef({ idCartera: null, idProducto: null });
 
   const handleGetSituacionOptions = useCallback((options) => {
     setSituacionOptions(options);
@@ -46,10 +63,138 @@ const ModalConsultaCuentas = ({ onClose }) => {
   }, []);
 
   const handleHeaderDataChange = useCallback((data) => {
+    const contextChanged = previousContext.current.idCartera !== data.idCartera
+      || previousContext.current.idProducto !== data.idProducto;
+    previousContext.current = { idCartera: data.idCartera, idProducto: data.idProducto };
+    if (contextChanged) {
+      setConsultaSeleccionada("");
+      setNombreConsulta("");
+      setInitialFilters([]);
+      setInitialColumns([]);
+    }
     setHeaderData(data);
     setResultData({ data: [], totalRows: 0, excelUrl: "" });
     setExcelBlob(null);
   }, []);
+
+  useEffect(() => {
+    if (!headerData.idCartera) return;
+    loadConsultas(headerData.idCartera, true).catch((error) => {
+      toast.error(error?.response?.data?.error ?? "No se pudieron cargar las consultas guardadas");
+    });
+  }, [headerData.idCartera, loadConsultas]);
+
+  const savedQueries = consultasGuardadas.filter((query) => {
+    const queryWallet = Number(query.idCartera ?? 0);
+    const queryProduct = Number(query.idProducto ?? 0);
+    return queryWallet === Number(headerData.idCartera)
+      && (!headerData.idProducto || !queryProduct || queryProduct === Number(headerData.idProducto));
+  });
+
+  const handleSavedQueryChange = async (event) => {
+    const idConsulta = event.target.value;
+    setConsultaSeleccionada(idConsulta);
+    setResultData({ data: [], totalRows: 0, excelUrl: "" });
+    setExcelBlob(null);
+    if (!idConsulta) {
+      setNombreConsulta("");
+      setInitialFilters([]);
+      setInitialColumns([]);
+      setFiltros([]);
+      setColumnas([]);
+      return;
+    }
+    try {
+      const config = normalizeSavedQuery(await loadConsulta(idConsulta, headerData.idCartera));
+      setNombreConsulta(config.nombreConsulta);
+      setInitialFilters(config.parametros);
+      setInitialColumns(config.agrupaciones);
+      setFiltros(config.parametros);
+      setColumnas(config.agrupaciones);
+      setFechaDesde(config.desde ? String(config.desde).slice(0, 10) : "");
+      setTipoConsulta("contar");
+      setInitialTipoConsulta("contar");
+    } catch (error) {
+      setConsultaSeleccionada("");
+      toast.error(error?.response?.data?.error ?? "No se pudo cargar la consulta guardada");
+    }
+  };
+
+  const buildRequest = () => buildSearchCriteria({
+    servidor: ACTIVE_SERVER,
+    idCartera: headerData.idCartera,
+    idProducto: headerData.idProducto,
+    idConsulta: consultaSeleccionada || null,
+    desdeFecha: fechaDesde || undefined,
+    esDetalleResultado: tipoConsulta === "detalle",
+    parametros: filtros,
+    agrupar: columnas,
+    jerarquiaEjecutivo: jerarquia ?? 0,
+  });
+
+  const handleSaveQuery = async () => {
+    if (!headerData.idCartera) return toast.warning("Selecciona una cartera");
+    if (!nombreConsulta.trim()) return toast.warning("Escribe el nombre de la consulta");
+    setQuerySaving(true);
+    try {
+      await saveConsulta({
+        idConsulta: Number(consultaSeleccionada) || 0,
+        nombreConsulta: nombreConsulta.trim(),
+        idProducto: Number(headerData.idProducto) || 0,
+        idCartera: Number(headerData.idCartera),
+        desde: fechaDesde ? new Date(`${fechaDesde}T00:00:00`).toISOString() : new Date().toISOString(),
+        idEjecutivo: Number(user?.idEjecutivo ?? user?.IdEjecutivo ?? 0),
+        parametros: filtros.map(toParametroDto),
+        agrupar: columnas.map(toAgruparDto),
+      });
+      const saved = useConsultationStore.getState().consultasGuardadas.find((item) => item.nombreConsulta === nombreConsulta.trim());
+      if (saved) setConsultaSeleccionada(String(saved.idConsulta));
+      toast.success("Consulta guardada");
+    } catch (error) {
+      const message = error?.response?.data?.error ?? error?.message ?? "No se pudo guardar la consulta";
+      if (error?.persisted) toast.warning(`La consulta se guardó, pero no se actualizó la lista. ${message}`);
+      else toast.error(message);
+    } finally {
+      setQuerySaving(false);
+    }
+  };
+
+  const handleDeleteQuery = async () => {
+    if (!consultaSeleccionada) return;
+    setQuerySaving(true);
+    try {
+      await deleteConsulta({
+        idConsulta: Number(consultaSeleccionada),
+        idCartera: Number(headerData.idCartera),
+        nombreConsulta: "",
+        idProducto: Number(headerData.idProducto) || 0,
+        idEjecutivo: Number(user?.idEjecutivo ?? user?.IdEjecutivo ?? 0),
+        parametros: [],
+        agrupar: [],
+        desde: fechaDesde ? new Date(`${fechaDesde}T00:00:00`).toISOString() : new Date().toISOString(),
+      });
+      setConsultaSeleccionada("");
+      setNombreConsulta("");
+      setInitialFilters([]);
+      setInitialColumns([]);
+      setFiltros([]);
+      setColumnas([]);
+      toast.success("Consulta eliminada");
+    } catch (error) {
+      const message = error?.response?.data?.error ?? error?.message ?? "No se pudo eliminar la consulta";
+      if (error?.persisted) {
+        setConsultaSeleccionada("");
+        setNombreConsulta("");
+        setInitialFilters([]);
+        setInitialColumns([]);
+        setFiltros([]);
+        setColumnas([]);
+        toast.warning(`La consulta se eliminó, pero no se actualizó la lista. ${message}`);
+      } else toast.error(message);
+    } finally {
+      setQuerySaving(false);
+    }
+  };
 
   const handleExportResults = useCallback(() => {
     if (!resultData.data?.length) {
@@ -98,27 +243,12 @@ const ModalConsultaCuentas = ({ onClose }) => {
       return;
     }
 
-    // Validar que haya filtros y columnas
-    if (filtros.length === 0) {
-      toast.warning("Debe agregar al menos un filtro");
+    if (filtros.length === 0 && columnas.length === 0 && !consultaSeleccionada) {
+      toast.warning("Agrega filtros, agrupaciones o selecciona una consulta guardada");
       return;
     }
 
-    if (columnas.length === 0) {
-      toast.warning("Debe agregar al menos una columna");
-      return;
-    }
-
-    const consultaJSON = buildSearchCriteria({
-      servidor: ACTIVE_SERVER,
-      idCartera: headerData.idCartera,
-      idProducto: headerData.idProducto || undefined,
-      desdeFecha: fechaDesde || undefined,
-      esDetalleResultado: tipoConsulta === "detalle",
-      parametros: filtros,
-      agrupar: columnas,
-      jerarquiaEjecutivo: jerarquia ? jerarquia : 0,
-    });
+    const consultaJSON = buildRequest();
 
     const validation = realizarBusquedaRequestSchema.safeParse(consultaJSON);
     if (!validation.success) {
@@ -150,7 +280,15 @@ const ModalConsultaCuentas = ({ onClose }) => {
           response.datos &&
           response.datos.length > 0
         ) {
-          const blob = generateExcelFromData(response.datos);
+          let blob = null;
+          if (response.rutaDescargaExcel) {
+            try {
+              blob = await ConsultationService.descargarExcelBusqueda(response.rutaDescargaExcel);
+            } catch (downloadError) {
+              console.error("No se pudo descargar el Excel seguro del servidor:", downloadError);
+            }
+          }
+          blob ||= generateExcelFromData(response.datos);
           if (blob) {
             setExcelBlob(blob); // Esto activará la descarga una sola vez
           } else {
@@ -171,9 +309,10 @@ const ModalConsultaCuentas = ({ onClose }) => {
   };
 
   const filtersEnabled = Boolean(headerData.idCartera && headerData.tipoConsulta);
+  const queueCriteria = buildRequest();
 
   return (
-    <div className="modal-xl-container flex flex-col w-full gap-3 p-3 sm:gap-4 sm:p-4 md:p-5 sm:max-h-[95vh] sm:max-w-[95vw] max-h-[90vh] max-w-[90vw]">
+    <div className="modal-xl-container flex h-[min(80dvh,700px)] max-h-[calc(100dvh-1rem)] w-full flex-col gap-3 overflow-hidden p-3 sm:gap-4 sm:p-4 md:p-5 sm:max-w-[95vw] max-w-[90vw]">
       {/* Header fijo */}
       <div className="flex-shrink-0 px-2 sm:px-0">
           <ModalConsultaCuentasHeader
@@ -183,20 +322,35 @@ const ModalConsultaCuentas = ({ onClose }) => {
         />
       </div>
 
+      <section className="grid shrink-0 grid-cols-1 gap-2 rounded-lg border border-border bg-surface p-3 sm:grid-cols-2 xl:grid-cols-4" aria-label="Consultas guardadas">
+        <FloatingSelect id="cuentas-consulta-guardada" label="Consulta guardada" value={consultaSeleccionada} onChange={handleSavedQueryChange} disabled={!headerData.idCartera || querySaving || consultasStatus === "loading"} options={[
+          { value: "", label: consultasStatus === "loading" ? "Cargando consultas…" : "Nueva consulta" },
+          ...savedQueries.map((query) => ({ value: String(query.idConsulta), label: query.nombreConsulta })),
+        ]} />
+        <FloatingInput id="cuentas-nombre-consulta" label="Nombre de consulta" value={nombreConsulta} onChange={(event) => setNombreConsulta(event.target.value)} disabled={!headerData.idCartera || querySaving} />
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" onClick={handleSaveQuery} disabled={querySaving || !headerData.idCartera} className="inline-flex items-center justify-center rounded-lg border border-transparent bg-primary px-3 py-2 text-sm font-medium text-primary-foreground focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50">{querySaving ? "Guardando…" : consultaSeleccionada ? "Actualizar" : "Guardar"}</button>
+          {consultaSeleccionada && <button type="button" onClick={handleDeleteQuery} disabled={querySaving} className="inline-flex items-center justify-center rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-destructive hover:bg-destructive/10 focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50">Eliminar</button>}
+        </div>
+        <p className="self-center text-xs text-muted-foreground">Guarda filtros, agrupaciones y fecha para reutilizar la consulta.</p>
+      </section>
+
       {/* Contenido con scroll */}
       <div
-        className="modal-scroll-body scrollbar-gray py-1"
+        className="modal-scroll-body flex min-h-0 flex-1 flex-col scrollbar-gray py-1"
         style={{ minHeight: 0 }}
       >
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 w-full">
+        <div className="grid min-w-0 min-h-0 flex-none grid-cols-1 gap-3 sm:gap-4 w-full lg:flex-1 lg:grid-cols-12">
           {/* Sección de Filtros - Toma todo el ancho en móvil, 8/12 columnas en desktop */}
-          <div className="lg:col-span-8 w-full min-w-0 flex flex-col">
+          <div className="lg:col-span-8 w-full min-w-0 min-h-0 flex flex-col">
             <ModalConsultaCuentasFiltros
               onGetSituacionOptions={handleGetSituacionOptions}
               onGetAllAvailableOptions={handleGetAllAvailableOptions}
               idProducto={headerData.idProducto}
               idCartera={headerData.idCartera}
               onFiltrosChange={handleFiltrosChange}
+              initialFilters={initialFilters}
+              queueCriteria={queueCriteria}
               fechaDesde={fechaDesde}
               onFechaDesdeChange={setFechaDesde}
               onExport={handleExportResults}
@@ -206,27 +360,31 @@ const ModalConsultaCuentas = ({ onClose }) => {
           </div>
 
           {/* Sección de Columnas - Toma todo el ancho en móvil, 4/12 columnas en desktop */}
-          <div className="lg:col-span-4 w-full min-w-0 flex flex-col">
+          <div className="lg:col-span-4 w-full min-w-0 min-h-0 flex flex-col">
             <ModalConsultaCuentasColumnas
               situacionOptions={situacionOptions}
               allAvailableOptions={allAvailableOptions}
               onColumnasChange={handleColumnasChange}
+              initialColumns={initialColumns}
+              initialTipoConsulta={initialTipoConsulta}
               onTipoChange={setTipoConsulta}
               enabled={filtersEnabled}
             />
           </div>
         </div>
 
-        {/* Footer fijo */}
-        <div className="flex-shrink-0 w-full px-2 sm:px-0">
-          <ModalConsultaCuentasFooter
-            onConsultar={handleConsultar}
-            isLoading={isLoading}
-            resultData={resultData}
-            isDetail={tipoConsulta === "detalle"}
-          />
-        </div>
       </div>
+
+      {/* Footer fijo fuera del área desplazable */}
+      <div className="w-full shrink-0 px-2 sm:px-0">
+        <ModalConsultaCuentasFooter
+          onConsultar={handleConsultar}
+          isLoading={isLoading}
+          resultData={resultData}
+          isDetail={tipoConsulta === "detalle"}
+        />
+      </div>
+
 
       {/* Componente para descargar Excel */}
       {excelBlob && (

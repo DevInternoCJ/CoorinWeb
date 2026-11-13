@@ -6,19 +6,12 @@ import FieldError from "../../../../../components/Formulario/FieldError";
 import useZodValidation from "../../../../../hooks/useZodValidation";
 import { visitFileSchema } from "../../../../../schemas/formSchemas";
 import VisitService from "../../../../../services/visits/VisitService";
-
-const getInitialWallet = () => {
-  try {
-    const user = JSON.parse(sessionStorage.getItem("userData") || localStorage.getItem("userData") || "{}");
-    return user.idCartera ? String(user.idCartera) : "";
-  } catch {
-    return "";
-  }
-};
+import { useUserStore } from "../../../../../contextGlobal/userStore";
 
 const DeleteVisits = () => {
+  const user = useUserStore((state) => state.user);
   const inputRef = useRef(null);
-  const [idCartera, setIdCartera] = useState(getInitialWallet);
+  const [idCartera, setIdCartera] = useState(() => user?.idCartera ? String(user.idCartera) : "");
   const [archivo, setArchivo] = useState(null);
   const [complemento, setComplemento] = useState(false);
   const [headers, setHeaders] = useState([]);

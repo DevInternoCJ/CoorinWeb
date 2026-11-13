@@ -87,9 +87,9 @@ const ProcessGespa = ({ onClose, initialTab = "definicion" }) => {
     <GlobalModal isOpen onClose={onClose} title="Procesos" mode="content" showHeader={false} showCloseButton={false}>
       <div
         ref={modalRef}
-        className={`${
+        className={`modal-stable-size ${
           bounce ? "animate-bounce-modal" : ""
-        } bg-[var(--color-surface)] text-[var(--color-text-primary)] modal-container rounded-2xl shadow-2xl w-full max-w-6xl overflow-hidden border border-[var(--color-border)] flex flex-col max-h-[90vh]`}
+        } w-[min(92vw,72rem)] bg-[var(--color-surface)] text-[var(--color-text-primary)] modal-container rounded-2xl shadow-2xl max-w-6xl overflow-hidden border border-[var(--color-border)] flex flex-col`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

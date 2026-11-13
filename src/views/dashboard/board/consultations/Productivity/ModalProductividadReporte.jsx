@@ -72,7 +72,7 @@ export default function ModalProductividadReporte({ isOpen, onClose, size = "pro
           <DatePicker id="productividad-hasta" label="Fecha final" value={hasta} onChange={setHasta} min={desde || undefined} className="w-full" />
         </div>
         {error && <p className="mt-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
-        <div className="mt-4 flex justify-end"><button type="submit" disabled={state === "loading"} className="inline-flex items-center gap-x-2 rounded-lg border border-transparent bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition hover:bg-jerarquia3 focus:outline-none focus:ring-2 focus:ring-primary disabled:pointer-events-none disabled:opacity-50">{state === "loading" ? "Generando Excel…" : "Generar Excel"}</button></div>
+        <div className="mt-4 flex justify-end"><button type="submit" disabled={state === "loading"} className="inline-flex items-center gap-x-2 rounded-lg border border-transparent bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:bg-jerarquia3 focus:outline-none focus:ring-2 focus:ring-primary disabled:pointer-events-none disabled:opacity-50">{state === "loading" ? "Generando Excel…" : "Generar Excel"}</button></div>
       </section>
       <section className="rounded-xl border border-border bg-layer px-4 py-5 text-center">
         {state === "idle" && <p className="text-sm text-muted-foreground">Selecciona los filtros y genera el archivo Excel.</p>}

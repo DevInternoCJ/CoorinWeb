@@ -8,10 +8,12 @@ import { VisitService } from "../../../../../services/visits/VisitService";
 import FieldError from "../../../../../components/Formulario/FieldError";
 import useZodValidation from "../../../../../hooks/useZodValidation";
 import { consultaVisitasSchema } from "../../../../../schemas/formSchemas";
+import { useUserStore } from "../../../../../contextGlobal/userStore";
+import { useCatalogOptions } from "../../../../../hooks/useCatalogOptions";
+import { filterExecutiveConsultations, getConsultationWalletOptions, minimumInformationDate } from "../../../../../utils/consultationInfo";
 
 const ConsultVisitContent = ({ onClose }) => {
-  // Obtener datos de usuario desde localStorage
-  const userData = JSON.parse(sessionStorage.getItem("userData") || localStorage.getItem("userData") || "{}");
+  const userData = useUserStore((state) => state.user);
   const idCartera = userData?.idCartera || 1;
   const idProducto =
     userData?.idProducto ?? userData?.idproducto ?? userData?.producto ?? 1;
@@ -23,7 +25,8 @@ const ConsultVisitContent = ({ onClose }) => {
 
   // Estados para selects y fechas
   const [cartera, setCartera] = useState(idCartera);
-  const [carterasOptions, setCarterasOptions] = useState([]);
+  const { carteraOptions: catalogWalletOptions } = useCatalogOptions({ loadProducts: false });
+  const [consultationWalletOptions, setConsultationWalletOptions] = useState([]);
   const [consulta, setConsulta] = useState("");
   const [consultasOptions, setConsultasOptions] = useState([]);
   const [desde, setDesde] = useState(new Date().toISOString().slice(0, 10));
@@ -40,44 +43,37 @@ const ConsultVisitContent = ({ onClose }) => {
     setErrorConsultas(null);
     infoEjecutivo(idEjecutivo)
       .then((data) => {
-        // Extraer carteras únicas
-        const carterasUnicas = Array.isArray(data)
-          ? Array.from(
-              new Map(
-                data.map((item) => [
-                  item.idCartera,
-                  {
-                    id: item.idCartera,
-                    nombre: item.NombreCartera || `Cartera ${item.idCartera}`,
-                  },
-                ]),
-              ).values(),
-            )
-          : [];
-        setCarterasOptions(carterasUnicas);
-        // Filtrar consultas por cartera e idProducto
-        const filtered = Array.isArray(data)
-          ? data.filter(
-              (item) =>
-                String(item.idCartera) === String(cartera) &&
-                String(item.idProducto) === String(idProducto),
-            )
-          : [];
+        setConsultationWalletOptions(getConsultationWalletOptions(data));
+        const filtered = filterExecutiveConsultations(data, {
+          walletId: cartera,
+          productId: idProducto,
+        });
         setConsultasOptions(filtered);
       })
       .catch(() => {
         setErrorConsultas("Error al cargar las consultas");
         setConsultasOptions([]);
-        setCarterasOptions([]);
+        setConsultationWalletOptions([]);
       })
       .finally(() => setLoadingConsultas(false));
   }, [idEjecutivo, cartera, idProducto]);
+
+  const carterasOptions = catalogWalletOptions.length
+    ? catalogWalletOptions.map((item) => ({ id: item.value, nombre: item.label }))
+    : consultationWalletOptions;
+  const minDate = minimumInformationDate(cartera);
+  const maxDate = new Date().toISOString().slice(0, 10);
+
+  useEffect(() => {
+    if (desde < minDate) setDesde(minDate);
+    if (hasta < minDate) setHasta(minDate);
+  }, [desde, hasta, minDate]);
 
   // Handler para exportar búsquedas a Excel/CSV
   const handleDownloadExcel = async () => {
     const parsed = validate({
       idCartera: cartera,
-      idConsulta: consulta,
+      idConsulta: consulta === "" ? 0 : consulta,
       fechaInicio: desde,
       fechaFin: hasta,
       complemento: false,
@@ -225,6 +221,8 @@ const ConsultVisitContent = ({ onClose }) => {
                 id="fecha-desde-consults-visits"
                 className="peer p-4 block w-full bg-surface-secondary border-transparent rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-jerarquia1 focus:border-jerarquia1 focus:pt-6 focus:pb-2 not-placeholder-shown:pt-6 not-placeholder-shown:pb-2 autofill:pt-6 autofill:pb-2"
                 value={desde}
+                min={minDate}
+                max={maxDate}
                 onChange={(e) => {
                   setDesde(e.target.value);
                   clearError("fechaInicio");
@@ -252,6 +250,8 @@ const ConsultVisitContent = ({ onClose }) => {
                 id="fecha-hasta-consults-visits"
                 className="peer p-4 block w-full bg-surface-secondary border-transparent rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-jerarquia1 focus:border-jerarquia1 focus:pt-6 focus:pb-2 not-placeholder-shown:pt-6 not-placeholder-shown:pb-2 autofill:pt-6 autofill:pb-2"
                 value={hasta}
+                min={desde || minDate}
+                max={maxDate}
                 onChange={(e) => {
                   setHasta(e.target.value);
                   clearError("fechaFin");
@@ -274,7 +274,7 @@ const ConsultVisitContent = ({ onClose }) => {
               type="button"
               className="btn-success"
               onClick={handleDownloadExcel}
-              disabled={loadingExcel || !consulta}
+              disabled={loadingExcel || !cartera}
             >
               {loadingExcel ? "Exportando..." : "Guardar Excel"}
             </button>

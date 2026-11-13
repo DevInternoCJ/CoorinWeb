@@ -145,8 +145,8 @@ const ValidadoresModal = ({
             enableShakeOnBackdropClick={enableShakeOnBackdropClick}
             enableBounceOnBackdropOrEscape={enableBounceOnBackdropOrEscape}
             closeOnBackdropClick={closeOnBackdropClick}
-            contentClassName="flex flex-col gap-4 h-auto"
-            modalClassName="border-0 shadow-2xl overflow-hidden"
+            contentClassName="modal-scroll-body flex min-h-0 flex-col gap-4 overflow-y-auto"
+            modalClassName="modal-stable-size border-0 shadow-2xl overflow-hidden"
             {...props}
         >
             {/* Contenido principal con filtros */}

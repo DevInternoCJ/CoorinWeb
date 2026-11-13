@@ -170,6 +170,24 @@ Request: EstadosDeCuentaGespaModificar:
 
 La modificación se realiza por registro. El nombre contractual es fechaInsert, no fecha.
 
+## Comentarios Gespa
+
+### POST /api/Comentarios/modificar
+
+Request `ComentariosGespacs`:
+
+    {
+      "situacion": 0,
+      "idSituacion": 0,
+      "idCartera": 1,
+      "idCuenta": "string",
+      "comentario": "string",
+      "idEjecutivo": 1,
+      "servidor": null
+    }
+
+NORI obtiene `idEjecutivo` y `Servidor` del token y los sobrescribe desde el servidor. La ruta recibe una cuenta, no un expediente. Para aceptar un expediente, primero se debe resolver su `idCuenta`. El backend actual no publica una ruta para cargar comentarios masivamente.
+
 ## Respuestas
 
 Scalar publica 200 OK para estas operaciones, pero no publica esquema de respuesta. Los formularios deben normalizar respuestas tolerando:

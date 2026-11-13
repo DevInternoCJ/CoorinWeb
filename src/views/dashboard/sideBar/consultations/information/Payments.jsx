@@ -8,14 +8,37 @@ import {
 import { Toaster, toast } from "sonner";
 import { exportFromAPIResponse } from "../../../../../utils/ExcelExporter";
 import useCatalogOptions from "../../../../../hooks/useCatalogOptions";
+import { useUserStore } from "../../../../../contextGlobal/userStore";
+import { filterExecutiveConsultations } from "../../../../../utils/consultationInfo";
 
-const PaymentsContent = ({ headerControlsActive = false }) => {
-  // Obtener datos de usuario desde localStorage
-  const userData = JSON.parse(localStorage.getItem("userData"));
+const localDateIso = (date = new Date()) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const minimumDateForWallet = (walletId) => {
+  if (Number(walletId) === 1) return "2016-01-01";
+  const date = new Date();
+  date.setFullYear(date.getFullYear() - 1);
+  date.setDate(1);
+  return localDateIso(date);
+};
+
+const PaymentsContent = ({
+  headerControlsActive = false,
+  queryService = getPaymentsInformation,
+  reportName = "Pagos",
+  exportPrefix = "pagos",
+  requiresHierarchy = false,
+}) => {
+  const userData = useUserStore((state) => state.user);
   const idCartera = userData?.idCartera || 0;
   const idProducto = userData?.idProducto ?? 0;
   const jerarquia = userData?.Jerarquía ?? 0;
   const idEjecutivo = userData?.idEjecutivo ?? null;
+  const accessDenied = requiresHierarchy && Number(jerarquia) < 2;
 
   // El valor mostrado en el dropdown es idCartera
   const [cartera, setCartera] = useState(() => {
@@ -24,8 +47,8 @@ const PaymentsContent = ({ headerControlsActive = false }) => {
   });
   const { carteraOptions: carterasOptions } = useCatalogOptions();
   const [consulta, setConsulta] = useState("");
-  const [desde, setDesde] = useState(new Date().toISOString().slice(0, 10));
-  const [hasta, setHasta] = useState(new Date().toISOString().slice(0, 10));
+  const [desde, setDesde] = useState(localDateIso());
+  const [hasta, setHasta] = useState(localDateIso());
   const [consultasOptions, setConsultasOptions] = useState([]);
   const [loadingConsultas, setLoadingConsultas] = useState(false);
   const [errorConsultas, setErrorConsultas] = useState(null);
@@ -34,8 +57,13 @@ const PaymentsContent = ({ headerControlsActive = false }) => {
   const [, setConsultaSinRegistros] = useState(false);
   const [abortController, setAbortController] = useState(null);
 
-  const minDate = "2016-01-01";
-  const maxDate = new Date().toISOString().slice(0, 10);
+  const minDate = minimumDateForWallet(cartera);
+  const maxDate = localDateIso();
+
+  useEffect(() => {
+    if (desde < minDate) setDesde(minDate);
+    if (hasta < minDate) setHasta(minDate);
+  }, [desde, hasta, minDate]);
 
   useEffect(() => {
     localStorage.setItem("selectedCartera", cartera);
@@ -48,14 +76,10 @@ const PaymentsContent = ({ headerControlsActive = false }) => {
     infoEjecutivo(idEjecutivo)
       .then((data) => {
         console.log("Respuesta infoEjecutivo:", data);
-        // Filtrar por idCartera e idProducto sobre data.consultas
-        let filtered = Array.isArray(data?.consultas)
-          ? data.consultas.filter(
-              (item) =>
-                String(item.idCartera) === String(idCartera) &&
-                String(item.idProducto) === String(idProducto),
-            )
-          : [];
+        const filtered = filterExecutiveConsultations(data, {
+          walletId: cartera,
+          productId: idProducto,
+        });
         console.log("Consultas filtradas:", filtered);
         setConsultasOptions(filtered);
       })
@@ -65,13 +89,17 @@ const PaymentsContent = ({ headerControlsActive = false }) => {
         console.error("Error en infoEjecutivo:", err);
       })
       .finally(() => setLoadingConsultas(false));
-  }, [idCartera, idProducto, idEjecutivo]);
+  }, [cartera, idProducto, idEjecutivo]);
 
   // Función para consumir el endpoint y descargar el Excel usando ExcelExporter
   const handleDownloadExcel = async () => {
+    if (accessDenied) {
+      toast.warning(`${reportName} requiere jerarquía 2 o superior.`);
+      return;
+    }
     setLoadingExcel(true);
     setErrorExcel(null);
-    const toastId = toast.loading(`Exportando pagos...`);
+    const toastId = toast.loading(`Exportando ${reportName.toLowerCase()}...`);
     const controller = new AbortController();
     setAbortController(controller);
     try {
@@ -84,27 +112,27 @@ const PaymentsContent = ({ headerControlsActive = false }) => {
         hasta,
         jerarquia,
       };
-      const response = await getPaymentsInformation(params, {
+      const response = await queryService(params, {
         signal: controller.signal,
       });
 
       const result = await exportFromAPIResponse(
         response,
-        `pagos_${desde}_a_${hasta}`,
+        `${exportPrefix}_${desde}_a_${hasta}`,
         {
-          consultaName: "Pagos",
+          consultaName: reportName,
           accountFields: ["cuenta"],
           dateFields: ["fechapago", "fechaPago"],
           currencyFields: ["montopago", "montoPago"],
           showToast: true,
           successMessage:
-            "Archivo descargado correctamente. Abre el archivo en Excel para visualizar los pagos.",
+            `Archivo de ${reportName.toLowerCase()} descargado correctamente. Ábrelo en Excel para visualizarlo.`,
         },
       );
 
       if (result) {
         toast.success(
-          "Archivo descargado correctamente. Abre el archivo en Excel para visualizar los pagos.",
+          `Archivo de ${reportName.toLowerCase()} descargado correctamente. Ábrelo en Excel para visualizarlo.`,
         );
       } else {
         setConsultaSinRegistros(true);
@@ -116,8 +144,7 @@ const PaymentsContent = ({ headerControlsActive = false }) => {
         return;
       }
       const status = err?.response?.status;
-      const statusText = err?.response?.statusText;
-      if (status === 404 && statusText === "Not Found") {
+      if (status === 404) {
         setConsultaSinRegistros(true);
         setErrorExcel(null);
         toast.warning("Consulta terminada sin registros");
@@ -129,8 +156,8 @@ const PaymentsContent = ({ headerControlsActive = false }) => {
         );
       } else {
         setConsultaSinRegistros(false);
-        setErrorExcel("Error al obtener los pagos.");
-        toast.error("No se pudo descargar el archivo de pagos.");
+        setErrorExcel(`Error al obtener ${reportName.toLowerCase()}.`);
+        toast.error(`No se pudo descargar el archivo de ${reportName.toLowerCase()}.`);
       }
     } finally {
       setLoadingExcel(false);
@@ -154,6 +181,7 @@ const PaymentsContent = ({ headerControlsActive = false }) => {
       className="w-full flex flex-col items-center"
       style={{ minHeight: 0, height: "auto" }}
     >
+      {accessDenied && <p className="mx-3 mb-3 w-full rounded-lg border border-border bg-surface-secondary px-3 py-2 text-sm text-muted-foreground" role="alert">{reportName} requiere jerarquía 2 o superior.</p>}
       {headerControlsActive ? (
         /* Contenido cuando los controles están en el header */
         <div className="w-full p-4 text-center">
@@ -217,10 +245,9 @@ const PaymentsContent = ({ headerControlsActive = false }) => {
             <div className="flex items-center justify-center">
               <button
                 type="button"
-                className="btn-success w-full min-w-[120px] max-w-full px-6 py-1 text-base font-medium rounded-lg shadow-sm flex justify-center self-center"
-                style={{ margin: "0 auto", display: "block", height: "32px" }}
+                className="btn-success inline-flex w-auto items-center justify-center gap-x-2 rounded-lg px-3 py-2 text-sm font-medium shadow-sm"
                 onClick={handleDownloadExcel}
-                disabled={loadingExcel}
+                disabled={loadingExcel || accessDenied}
               >
                 {loadingExcel ? "Exportando..." : "Guardar Excel"}
               </button>
@@ -286,10 +313,9 @@ const PaymentsContent = ({ headerControlsActive = false }) => {
             <div className="grid grid-cols-1 gap-3">
               <button
                 type="button"
-                className="btn-success w-full min-w-[120px] max-w-full px-6 py-1 text-base font-medium rounded-lg shadow-sm flex justify-center self-center"
-                style={{ margin: "0 auto", display: "block", height: "32px" }}
+                className="btn-success inline-flex w-auto items-center justify-center gap-x-2 rounded-lg px-3 py-2 text-sm font-medium shadow-sm"
                 onClick={handleDownloadExcel}
-                disabled={loadingExcel}
+                disabled={loadingExcel || accessDenied}
               >
                 {loadingExcel ? "Exportando..." : "Guardar Excel"}
               </button>
@@ -350,10 +376,9 @@ const PaymentsContent = ({ headerControlsActive = false }) => {
             </div>
             <button
               type="button"
-              className="btn-success w-full min-w-[120px] max-w-full px-6 py-1 text-base font-medium rounded-lg shadow-sm flex justify-center self-center"
-              style={{ margin: "0 auto", display: "block", height: "32px" }}
+              className="btn-success inline-flex w-auto items-center justify-center gap-x-2 rounded-lg px-3 py-2 text-sm font-medium shadow-sm"
               onClick={handleDownloadExcel}
-              disabled={loadingExcel}
+                disabled={loadingExcel || accessDenied}
             >
               {loadingExcel ? "Exportando..." : "Guardar Excel"}
             </button>

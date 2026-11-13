@@ -1,8 +1,9 @@
 // useCommentsLogic.js
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { getCatalogoValueCard, UpdateComments, InserExpedientComments, LoadDrivesComments} from "../../../../../services/mark/Orochi/LokiServices";
+import { getCatalogoValueCard, UpdateComments } from "../../../../../services/mark/Orochi/LokiServices";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
+import { VisitService } from "../../../../../services/visits/VisitService";
 
 const VIEW_TYPES = Object.freeze({ ADD: "add", LIST: "list" });
 
@@ -108,11 +109,11 @@ export const useSaveComment = ({
   form,
   situationOptions, 
   onSaveComment, 
-  idCartera = 1,
   changeSituationActive = false,
 } = {}) => {
   const user = useUserStore((state) => state.user);
   const idEjecutivo = user?.idEjecutivo;
+  const idCartera = Number(user?.idCartera ?? user?.IdCartera ?? 0);
 
   const handleSave = useCallback(async (opts = {}) => {
     const text = String(form.commentText || "").trim();
@@ -129,6 +130,11 @@ export const useSaveComment = ({
       toast.error(`El comentario debe tener al menos 10 caracteres (actual: ${text.length}).`);
       const ta = document.getElementById("comment-textarea");
       if (ta) ta.focus();
+      return false;
+    }
+
+    if (idCartera <= 0) {
+      toast.error("La sesión no tiene una cartera asignada.");
       return false;
     }
 
@@ -152,7 +158,7 @@ export const useSaveComment = ({
         ? (selectedId ? (isNaN(Number(selectedId)) ? selectedId : Number(selectedId)) : null)
         : 0,
       idCartera: idCartera || null,
-      idCuenta: form.searchValue || null,
+      idCuenta: String(form.searchValue || "").trim() || null,
       comentario: form.commentText || null,
       idEjecutivo: idEjecutivo || null,
     };
@@ -161,10 +167,16 @@ export const useSaveComment = ({
     
     try {
       let resp;
-      // Si la cartera seleccionada es 'expediente', usar el servicio específico
       if (String(form.selectedWallet).toLowerCase() === "expediente") {
-        payload.esExpediente = true;
-        resp = await InserExpedientComments(payload);
+        const accountResponse = await VisitService.buscarCuenta({
+          idCartera,
+          cuentaOrExpediente: String(form.searchValue || "").trim(),
+          esExpediente: true,
+        });
+        const account = accountResponse?.Cuenta ?? accountResponse?.cuenta ?? accountResponse;
+        const resolvedAccountId = account?.IdCuenta ?? account?.idCuenta;
+        if (!resolvedAccountId) throw new Error("No se encontró una cuenta asociada al expediente.");
+        resp = await UpdateComments({ ...payload, idCuenta: String(resolvedAccountId) });
         toast.success("Comentario insertado correctamente (expediente)");
       } else {
         resp = await UpdateComments(payload);
@@ -216,126 +228,3 @@ export const useSaveComment = ({
   return { handleSave };
 };
 
-/**
- * Hook para guardar comentarios con archivo (carga masiva)
- */
-export const useSaveCommentWithFile = ({ 
-  form,  
-  onSaveComment, 
-  idCartera = 1,
-  changeSituationActive = false,
-} = {}) => {
-  const user = useUserStore((state) => state.user);
-  const idEjecutivo = user?.idEjecutivo;
-
-  const handleSaveWithFile = useCallback(async (file) => {
-    if (!file) {
-      toast.error("Debe seleccionar un archivo");
-      return false;
-    }
-
-    console.log(" Iniciando carga de archivo:", file.name);
-
-    // Validar tamaño del archivo (máx 10MB)
-    const maxSize = 10 * 1024 * 1024;
-    if (file.size > maxSize) {
-      toast.error(`El archivo es demasiado grande. Tamaño máximo: 10MB`);
-      return false;
-    }
-
-    // Validar tipo de archivo
-    const allowedTypes = [
-      'application/vnd.ms-excel', // .xls
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', // .xlsx
-      'text/csv', // .csv
-    ];
-    
-    if (!allowedTypes.includes(file.type) && !file.name.match(/\.(xls|xlsx|csv)$/i)) {
-      toast.error("Tipo de archivo no permitido. Use Excel (.xls, .xlsx) o CSV");
-      return false;
-    }
-
-    // Preparar datos adicionales para enviar junto al archivo
-    const datosAdicionales = {
-      situacion: changeSituationActive ? 1 : 0,
-      idSituacion: changeSituationActive
-        ? (form.selectedSituation ? Number(form.selectedSituation) : 0)
-        : 0,
-      idCartera: idCartera || null,
-      idCuenta: form.searchValue || null,
-      comentario: form.commentText || null,
-      idEjecutivo: idEjecutivo || null,
-    };
-
-    console.log(" Datos adicionales a enviar:", datosAdicionales);
-
-    try {
-      const resp = await LoadDrivesComments(file, datosAdicionales);
-      
-      console.log("Archivo cargado exitosamente:", resp);
-      
-      // Verificar cuántos registros se guardaron
-      if (resp?.guardados !== undefined && resp?.total !== undefined) {
-        if (resp.guardados < resp.total) {
-          toast.warning(
-            `Se guardaron ${resp.guardados} de ${resp.total} registros. Revise los errores.`
-          );
-          console.warn("Resumen de guardado:", {
-            total: resp.total,
-            guardados: resp.guardados,
-            errores: resp.errores || []
-          });
-        } else {
-          toast.success(`Archivo procesado: ${resp.guardados} comentarios insertados correctamente`);
-        }
-      } else {
-        toast.success("Archivo cargado correctamente");
-      }
-
-      if (onSaveComment) onSaveComment(form, resp);
-      form.resetForm();
-      
-      return resp ?? true;
-      
-    } catch (err) {
-      console.error("Error cargando archivo:", err);
-      console.error("Detalles del error:", err.response?.data);
-      
-      let serverMsg = "Error al cargar el archivo";
-      const body = err?.response?.data;
-      
-      if (body) {
-        if (typeof body === "string") {
-          serverMsg = body;
-        } else if (body?.message) {
-          serverMsg = String(body.message);
-        } else if (body?.errors && typeof body.errors === "object") {
-          const parts = Object.entries(body.errors).map(([k, v]) => {
-            if (Array.isArray(v)) return `${k}: ${v.join(", ")}`;
-            return `${k}: ${String(v)}`;
-          });
-          serverMsg = parts.join(" | ");
-        } else {
-          try {
-            serverMsg = JSON.stringify(body);
-          } catch {
-            serverMsg = String(body);
-          }
-        }
-      } else if (err?.message) {
-        serverMsg = String(err.message);
-      }
-      
-      toast.error(serverMsg);
-      return false;
-    }
-  }, [
-    form,
-    onSaveComment,
-    idCartera,
-    idEjecutivo,
-    changeSituationActive,
-  ]);
-
-  return { handleSaveWithFile };
-};

@@ -17,7 +17,7 @@ evidencia de una ruta HTTP.
 | `frmCargaGestionesTel` | cargar archivo | `/Gestiones/carga-llamadas` | verificado en servicio |
 | `frmConsultaGestionesTel` | consultar/exportar | `/Gestiones/consulta-llamadas` | verificado en servicio |
 | `frmEditarGestiones` | buscar / editar | `/Gestiones/gestiones-cuenta`, `/Gestiones/editar-gestiones` | verificado en servicio |
-| `frmComentariosCuentas` | modificar / insertar expediente | `/Comentarios/modificar`, `/Comentarios/insertar-expediente` | verificado en servicio |
+| `frmComentariosGespa` | guardar comentario individual / cambiar situación | `/Comentarios/modificar` | verificado en controlador NORI |
 | `frmRevisiónSupervisor` | consultar / insertar / exportar | `/Supervisores/supervisores`, `/Supervisores/inserta-cuentas`, `/Supervisores/cuentas` | verificado en servicio |
 
 ## Hallazgos que bloquean escrituras
@@ -25,6 +25,7 @@ evidencia de una ruta HTTP.
 - La carga de visitas usa ahora `/procesos/visitas/carga`, separado de `/Gestiones/carga-llamadas`.
 - Corregir y eliminar visitas tienen rutas documentadas; las pantallas nuevas ya pueden consumirlas después de validar el payload.
 - Los marcadores de BBVA, HSBC, Daimler, correos y reportes no contienen controles ni contratos suficientes. Deben auditarse contra Designer/eventos legacy y backend antes de definir esquemas.
+- NORI no publica rutas `/Comentarios/insertar-expediente` ni `/Comentarios/carga-accionamientos`; la pantalla debe resolver el expediente a `idCuenta` y usar `/Comentarios/modificar`. La carga masiva sigue pendiente de un endpoint backend.
 - Se consolidó la lectura del token con `getToken()` (`sessionStorage` primero y `localStorage` como compatibilidad) y la limpieza con `clearAuth()`. Ya no se sobrescriben métodos nativos de `localStorage`.
 
 ## Convención implementada

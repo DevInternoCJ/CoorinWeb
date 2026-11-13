@@ -1,11 +1,14 @@
-import React from 'react'
+import React from "react";
+import PaymentsContent from "./Payments";
+import { getVgpInformation } from "../../../../../services/mark/Orochi/LokiServices";
 
-const VGP = () => {
+export default function VGP() {
   return (
-    <div className="w-full text-center py-8 text-[var(--color-text-primary)]">
-      Hola
-    </div>
-  )
+    <PaymentsContent
+      queryService={getVgpInformation}
+      reportName="VGP"
+      exportPrefix="vgp"
+      requiresHierarchy
+    />
+  );
 }
-
-export default VGP

@@ -35,6 +35,8 @@ const ModalConsultaCuentasFiltros = ({
   onExport,
   canExport = false,
   onFiltrosChange,
+  initialFilters,
+  queueCriteria,
   enabled = false,
 }) => {
   const [campoSeleccionado, setCampoSeleccionado] = useState("Situación");
@@ -47,6 +49,10 @@ const ModalConsultaCuentasFiltros = ({
   const [nieganOptions, setNieganOptions] = useState([]);
   const valoresFor = useCatalogStore((state) => state.valoresFor);
   const catalogValues = useCatalogStore((state) => state.valores);
+
+  React.useEffect(() => {
+    setFiltros(Array.isArray(initialFilters) ? initialFilters : []);
+  }, [initialFilters]);
   const explicitFieldOptions = React.useMemo(
     () => (fieldOptions[cuenta] || []).map((field) => ({ value: field, label: field, concepto: cuenta })),
     [cuenta],
@@ -458,7 +464,7 @@ const ModalConsultaCuentasFiltros = ({
 
   return (
     <>
-      <fieldset className={!enabled ? "opacity-60" : ""}>
+      <fieldset className={`min-w-0 ${!enabled ? "opacity-60" : ""}`}>
       <div className="bg-surface rounded-lg p-3 h-auto min-h-[400px] flex flex-col">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 mb-3 flex-shrink-0">
           <IconCircular
@@ -704,6 +710,7 @@ const ModalConsultaCuentasFiltros = ({
         <ModalSeleccionCampania
           open={openSeleccionCampania}
           onClose={() => setOpenSeleccionCampania(false)}
+          criterios={queueCriteria}
           onCargar={() => setOpenSeleccionCampania(false)}
         />
       )}
