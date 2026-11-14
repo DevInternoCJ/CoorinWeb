@@ -2137,16 +2137,16 @@ export const getSearchesInformation = async (body) => {
     if (!token) {
       throw new Error('No hay token de autenticación disponible. Por favor, inicie sesión nuevamente.');
     }
-    console.log('Enviando a /informacion/BusquedasInfo/consultar:', body);
+    console.log('Enviando a /BusquedasInfo/consultar:', body);
     // El interceptor añade el token automáticamente
-    const response = await api.post('/informacion/BusquedasInfo/consultar', body, {
+    const response = await api.post('/BusquedasInfo/consultar', body, {
       headers: {
         'Accept': '*/*',
         'Content-Type': 'application/json'
       },
       responseType: 'blob'
     });
-    console.log(' Respuesta de /informacion/BusquedasInfo/consultar:', response);
+    console.log(' Respuesta de /BusquedasInfo/consultar:', response);
     return response;
   } catch (error) {
     console.error('Error al obtener busquedas', error);

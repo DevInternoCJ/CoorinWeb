@@ -1,354 +1,286 @@
-# Contexto consolidado de formularios para Coorin Web
+# Contexto consolidado de endpoints para Coorin Web
 
 Fecha de revisión: 2026-09-10.
 
-Fuente primaria: archivos `*.cs` dentro de `D:\CésarRdz\1 Coorin Piso TODOS\VERSIONES EN CURSO\Coorin_Piso_v02 - Sor Lay CalidadEstad\Forms`. El árbol contiene 92 formularios legacy distintos, sin contar diseñadores, recursos, copias `.csold` ni archivos empaquetados.
+Fuente: controladores reales de `D:\CésarRdz\Coorin Web\CoorinWeb\Mark` y documentación frontend existente. Las rutas marcadas como `api/[controller]` se muestran abajo con su expansión real.
 
-## Mapa real
+## Contrato transversal
 
-### Base y utilidades
-
-| Formulario | Ruta relativa | Rol |
-|---|---|---|
-| `frmLogin` | raíz | autenticación |
-| `frmMenu` | `Menú/` | shell/RBAC |
-| `frmHistóricoCRM` | `Menú/` | histórico CRM |
-| `frmMessageBox` | raíz | modal global |
-| `frmReporteVista` | raíz | visor tabular/exportación |
-| `frmComplemento` | `Menú/6 Ayuda/` | complemento |
-| `frmVersionamiento` | `Menú/6 Ayuda/` | changelog |
-
-### Administración
-
-`frmCampañas`, `frmCargaFilas`, `frmMuestraFilas` (`Menú/1 Administración/Campañas/`); `frmCambioEncargado`, `frmMetasEjecutivos`, `frmSesiones`, `frmValidadores` (`.../Personal/`); `frmCamposPantalla`, `frmCatálogos`, `frmPlantillasCorreos`, `frmScripts` (`.../Collection App/`); `frmReseteoContraseña`, `frmSoporte`, `Frases` (`Menú/1 Administración/`).
-
-### Consulta e información
-
-`frmCuentas`, `frmGenerales`, `frmHistórico`, `frmInformeArrepentimientos`, `frmListasNegras`, `frmProductividad` en `Menú/2 Consulta/`; `frmBúsquedas`, `frmConsultaComentarios`, `frmCorreos`, `frmDatosErroneos`, `frmDomicilios`, `frmOfrecimientos`, `frmPagosNegociaciones`, `frmPagosReportados`, `frmVGP` en `Menú/2 Consulta/Información/`.
-
-### Procesos generales
-
-En `Menú/3 Procesos/`: `Cargas`, `frmMetas`, `frmSpeechSorianaCalidad`.
-
-En `Collection App/`: `frmArrepentimientos`, `frmAutorizacionCargos`, `frmBloqueoCuentas`, `frmComentariosCuentas`, `frmDefinirCuentas`, `frmEstadosDeCuenta`, `frmNegociacionesPermanentes`, `frmSucursales`.
-
-En `Gestiones/`: `frmCargaGestionesTel`, `frmConsultaGestionesTel`, `frmEditarGestiones`, `frmIntentosViciDial`.
-
-En `Correos/`: `frmConfiguraciónCorreo`, `frmEnvíoEjecutivos`.
-
-En `Domicilios/`: `frmLimpiezaDomicilios`.
-
-En `Negociaciones/`: `frmNegociacionesComplemento`.
-
-En `Supervisor/`: `frmRevisiónSupervisor`.
-
-### Visitas y accionamientos
-
-Visitas (`Menú/3 Procesos/Visitas/`): `frmCapturaVisitas`, `frmCargaVisitas`, `frmConsultaVisitas`, `frmEditarVisitas`, `frmEliminaVisitas`.
-
-Accionamientos (`Menú/3 Procesos/Accionamientos/`): `frmAccionamientos`, `frmAccionamientosResultado`, `frmCapturaCarteoDevuelto`, `frmConsultaCarteoDevuelto`, `frmInformeAccionamientos`.
-
-### Carteras y procesos especiales
-
-- BBVA (`.../BBVA/`): `frmBBVACarteo`, `frmBBVACondonaciones`, `frmBBVAProyeccion`, `frmBBVARemanentes`, `frmBBVAUsuariosCyber`, `frmBBVAVinculaciones`.
-- AMEX (`.../Amex/`): `frmCargaConversacion`, `frmCodificaciónAmex`, `frmLanas`, `frmNegociacionesSinValidación`.
-- HSBC (`.../HSBC/`): `frmHSBC_Demograficos`, `frmHSBCasistencia`.
-- Santander (`.../Santander/`): `frmReportesSantander`, `frmNoConfirmadosSantander` (`No confirmados/`).
-- Toyota (`.../Toyota/`): `frmDocumentacionAmexLegal`, `frmProcesoJudicial`.
-- Daimler (`.../Daimler/`): `frmDaimler`.
-
-### Reportes y auditoría
-
-Reportes (`Menú/4 Reportes/`): `frmDíaEjecutivo`, `frmExportTxt`, `frmProductividadMensual`, `frmReporteCalidad`, `frmReporteEjecutivos`, `frmReportesAlCliente`.
-
-Auditoría (`Menú/5 Auditoría/`): `frmCalidad`, `frmAuditoría_Detalle`.
-
-## Formularios que faltaban en el contexto previo
-
-`frmAccionamientosResultado`, `frmBBVAProyeccion`, `frmBBVARemanentes`, `frmBBVAUsuariosCyber`, `frmBBVAVinculaciones`, `frmCargaGestionesTel`, `frmConsultaGestionesTel`, `frmEditarGestiones`, `frmConfiguraciónCorreo`, `frmEnvíoEjecutivos`, `frmDaimler`, `frmDocumentacionAmexLegal`, `frmHSBC_Demograficos`, `frmHSBCasistencia`, `frmLimpiezaDomicilios`, `frmNegociacionesComplemento`, `frmNegociacionesPermanentes`, `frmNegociacionesSinValidación`, `frmNoConfirmadosSantander`, `frmProcesoJudicial`, `frmReporteCalidad`, `frmReportesSantander`, `frmRevisiónSupervisor`, `frmSucursales`, `frmCargaFilas`, `frmMuestraFilas`, `frmPagosNegociaciones`, `frmEditarVisitas` y `frmEliminaVisitas`.
-
-También deben registrarse `Frases`, `Cargas` y `frmReporteVista`, pues son pantallas/clases reales aunque no sigan el patrón `frm...` o estén fuera del árbol funcional documentado.
-
-## Correcciones de nomenclatura
-
-| Nombre previo | Nombre físico canónico |
-|---|---|
-| `frmConsultaVGP` | `frmVGP` |
-| `frmCorregirVisitas` | `frmEditarVisitas` |
-| `frmEliminarVisitas` | `frmEliminaVisitas` |
-| `frmGestiones` | `frmCargaGestionesTel`, `frmConsultaGestionesTel`, `frmEditarGestiones`, `frmIntentosViciDial` |
-| `frmSupervisor` | `frmRevisiónSupervisor` |
-
-## Estado de integración frontend
-
-1. **Con contrato ya documentado:** autenticación, Collection App, visitas, búsqueda, reportes base, catálogos, campos por pantalla, frases y scripts.
-2. **Requiere consolidación de contrato:** negociaciones, gestiones, domicilios, correos, accionamientos y reportes especializados.
-3. **Requiere auditoría específica:** BBVA adicional, HSBC, Santander, Toyota y Daimler.
-
-Cada `FormContext` debe conservar `formId` canónico, `legacyPath`, módulo, permisos mínimos, esquema Zod, endpoints de lectura/escritura, cargas de archivo y configuración de grids/exportación. Si la ruta HTTP no fue verificada en Loki, usar `pending-audit`; no inferir endpoints por el nombre del formulario.
-
-## Evidencia y límite
-
-Este inventario confirma existencia y ubicación física. No implica que exista un endpoint Loki equivalente. El siguiente paso técnico es auditar los handlers de cada `.cs` y compararlos con controladores, DAOs y modelos de `CoorinWeb`.
-
-## Especificación frontend con Zod
-
-La implementación propuesta usa Zod 4 como validador TypeScript-first: el esquema valida datos no confiables y permite inferir el tipo del formulario con `z.infer`. El proyecto frontend debe tener `strict: true` en `tsconfig.json` y registrar los esquemas mediante React Hook Form/Zod resolver o el adaptador de formularios equivalente. Referencia oficial: [Zod](https://zod.dev/).
-
-### Primitivas compartidas
+- Base URL: configurable por ambiente; no debe quedar hardcodeada en componentes.
+- Autenticación: `Authorization: Bearer <JWT>` para rutas protegidas.
+- El JWT contiene el servidor y la identidad del ejecutivo; el frontend no debe enviar esos valores si el backend los obtiene del claim.
+- `GET`: query/path parameters.
+- `POST`, `PUT`: JSON salvo endpoints de carga, que usan `multipart/form-data`.
+- Archivos: `archivoExcel` u otro nombre definido por el controlador; enviar `File` y campos auxiliares en `FormData`.
+- Error normalizado recomendado: `{ status, message, details?, validation? }`.
+- Estados de cliente: `idle`, `loading`, `success`, `error`; cancelar consultas anteriores cuando cambie cartera, producto, cuenta o rango.
 
 ```ts
 import * as z from "zod";
 
-const id = z.coerce.number().int().positive();
-const requiredText = (label: string) => z.string().trim().min(1, `${label} es obligatorio.`);
-const optionalText = z.string().trim().max(500).optional().or(z.literal(""));
-const dateOnly = z.coerce.date({ error: "La fecha no es válida." });
-const dateRange = z.object({
-  fechaInicio: dateOnly,
-  fechaFin: dateOnly,
-}).refine((v) => v.fechaFin >= v.fechaInicio, {
-  path: ["fechaFin"], message: "La fecha final debe ser igual o posterior a la inicial."
-});
+export const apiErrorSchema = z.object({
+  error: z.string().optional(),
+  mensaje: z.string().optional(),
+  message: z.string().optional(),
+  details: z.unknown().optional(),
+}).passthrough();
 
-export const accountSearchSchema = z.object({
-  idCartera: id,
-  parametro: requiredText("El parámetro"),
-  tipoBusqueda: id,
-});
-
-export const fileUploadSchema = z.object({
-  idCartera: id,
-  archivo: z.instanceof(File, { error: "Seleccione un archivo." }),
-  complemento: z.boolean().default(false),
+export const idSchema = z.coerce.number().int().positive();
+export const accountContextSchema = z.object({
+  idCartera: idSchema,
+  idCuenta: z.string().trim().min(1),
 });
 ```
 
-### Formularios ya documentados y validados
+## Autenticación
 
-| Formulario | Inputs | Dropdowns | Checks/radios | Botones | Columnas/grid |
-|---|---|---|---|---|---|
-| `frmLogin` | usuario, contraseña, nueva contraseña, repetición | servidor | — | acceder, sí, no | — |
-| `frmCuentas` | valores dinámicos, periodo | concepto, campo, cartera, producto, signo, consulta | general, contar/detalle | agregar, agrupar, consultar, guardar, exportar | parámetros, agrupación, cuentas |
-| `frmCapturaVisitas` | cuenta, visitador, atendió, observación, teléfono, domicilio, auto, medidor, monto | cartera, domicilio, causa, sucursal, contacto, situación, parentesco, fachada, puerta, herrería, niveles, vivienda, habitación, económicos, marca, año, mapeo, fotografía, acuse, energía | expediente | capturar, eliminar fila | teléfonos de visita |
-| `frmCargaVisitas` | ruta/archivo | cartera | complemento | seleccionar archivo, cargar | vista previa de visitas |
-| `frmConsultaVisitas` | fecha inicio/fin | consulta, cartera | complemento | consultar, exportar | resultado dinámico |
-| `frmEditarVisitas` | cuenta, usuario, comentario, fecha | cartera, dato, sucursal | — | buscar, editar | visitas encontradas |
-| `frmEliminaVisitas` | ruta/archivo | cartera | complemento | seleccionar archivo, cargar | vista previa |
-| `frmBBVACondonaciones` | fecha | — | — | generar, exportar | resultado batch |
-| `frmBBVACarteo` | fecha asignación, primer pago, segundo pago | segmento, cartera | — | generar, exportar | resultado |
-| `frmCodificaciónAmex` | desarrollo, comentario, rango de fechas | codificación, etapa | header, archivo, ACORN, validar por fila | filtrar, aplicar etapa, guardar comentario, exportar | id, cuenta, codificación, códigos, condiciones, creado, validado, enviado, etapa, desarrollo |
-| `frmReporteEjecutivos` | fecha inicio/fin | cartera, producto, indicador, encargado | porcentajes | buscar, exportar | productividad |
-| `frmReportesAlCliente` | fecha desde/hasta | cartera, producto, reporte, segmento | — | generar, exportar | archivo generado |
-| `frmSoporte` | extensión, desarrollo, comentario, objetivo de cambio, usuario, fecha compromiso | refacción, cartera | prioridad alto/medio/bajo, tipo de solicitud | reportar, comentario, contraseña, exportar, cerrar fila | reportes de soporte |
-| `frmReseteoContraseña` | usuario | — | — | buscar, resetear | datos de usuario |
-| `frmExportTxt` | — | valores definidos por el reporte | — | exportar | layout generado |
-
-### Esquemas Zod de los formularios principales
-
-```ts
-export const loginSchema = z.object({
-  usuario: requiredText("El usuario"),
-  contraseña: z.string().min(1, "La contraseña es obligatoria."),
-  servidor: requiredText("El servidor"),
-});
-
-export const capturaVisitaSchema = z.object({
-  idCartera: id,
-  cuenta: requiredText("La cuenta"),
-  idDomicilio: id,
-  fechaVisita: dateOnly,
-  horaVisita: z.string().regex(/^([01]\\d|2[0-3]):[0-5]\\d$/, "La hora no es válida."),
-  usuarioVisitador: requiredText("El visitador"),
-  idHabitacion: id,
-  idContacto: id,
-  idParentesco: id,
-  idSituacion: id,
-  idCausaNoPago: id,
-  idSucursal: id,
-  atendio: requiredText("La persona que atendió"),
-  comentario: optionalText,
-  colorFachada: optionalText,
-  colorPuerta: optionalText,
-  colorHerreria: optionalText,
-  pisos: z.coerce.number().int().min(0).max(100),
-  idVivienda: id,
-  idEconomico: id,
-  nombrePropietario: optionalText,
-  autoMarca: optionalText,
-  autoModelo: optionalText,
-  autoColor: optionalText,
-  autoPlacas: optionalText,
-});
-
-export const consultaVisitasSchema = dateRange.extend({
-  idCartera: id,
-  idConsulta: id,
-  complemento: z.boolean().default(false),
-});
-
-export const bbvaCondonacionesSchema = z.object({ fecha: dateOnly });
-
-export const bbvaCarteoSchema = z.object({
-  fechaAsignacion: dateOnly,
-  fechaPrimerPago: dateOnly,
-  fechaSegundoPago: dateOnly,
-  segmento: z.enum(["Auto", "Consumo", "Pyme", "Tdc Banco", "Tdc Finanzia"]),
-  cartera: z.enum(["Castigada", "Fallida", "Vencida", "Vigente"]),
-}).refine((v) => v.fechaPrimerPago >= v.fechaAsignacion, {
-  path: ["fechaPrimerPago"], message: "El primer pago no puede ser anterior a la asignación."
-}).refine((v) => v.fechaSegundoPago >= v.fechaPrimerPago, {
-  path: ["fechaSegundoPago"], message: "El segundo pago no puede ser anterior al primero."
-});
-
-export const codificacionAmexFilterSchema = dateRange.extend({
-  idCodificacion: id.optional(),
-  acorn: z.boolean().default(false),
-  archivo: z.boolean().default(false),
-});
-
-export const reporteEjecutivosSchema = dateRange.extend({
-  idCartera: id,
-  idProducto: id.optional(),
-  idIndicador: id,
-  idEncargado: id.optional(),
-  porcentajes: z.boolean().default(false),
-});
-
-export const soporteSchema = z.object({
-  idRefaccion: id.optional(),
-  idCartera: id.optional(),
-  extension: requiredText("La extensión"),
-  tipo: z.enum(["Reposición", "Mantenimiento", "Falla técnica", "Otro"]),
-  comentario: requiredText("El comentario"),
-  prioridad: z.enum(["alto", "medio", "bajo"]),
-  fechaCompromiso: dateOnly.optional(),
-});
-
-export type CapturaVisitaValues = z.infer<typeof capturaVisitaSchema>;
-export type ReporteEjecutivosValues = z.infer<typeof reporteEjecutivosSchema>;
-```
-
-### Matriz para formularios restantes
-
-| Grupo | Formularios | Estructura mínima a implementar |
+| Método | Ruta | Uso |
 |---|---|---|
-| Collection App | `frmArrepentimientos`, `frmAutorizacionCargos`, `frmBloqueoCuentas`, `frmComentariosCuentas`, `frmDefinirCuentas`, `frmEstadosDeCuenta`, `frmNegociacionesPermanentes`, `frmSucursales` | búsqueda por cuenta/cartera, datos dinámicos, acción principal, comentario opcional, tabla de resultados |
-| Gestiones | `frmCargaGestionesTel`, `frmConsultaGestionesTel`, `frmEditarGestiones`, `frmIntentosViciDial` | archivo o cuenta, rango de fechas, filtros de gestión, grid editable y exportación |
-| Consulta | `frmGenerales`, `frmHistórico`, `frmInformeArrepentimientos`, `frmListasNegras`, `frmBúsquedas`, `frmConsultaComentarios`, `frmCorreos`, `frmDatosErroneos`, `frmDomicilios`, `frmOfrecimientos`, `frmPagosNegociaciones`, `frmPagosReportados`, `frmVGP` | cartera/cuenta, filtros específicos, grid, exportar; marcar endpoint como `pending-audit` hasta verificarlo |
-| Especiales | `frmBBVAProyeccion`, `frmBBVARemanentes`, `frmBBVAUsuariosCyber`, `frmBBVAVinculaciones`, `frmLanas`, `frmCargaConversacion`, `frmNegociacionesSinValidación`, `frmDaimler`, `frmHSBC_Demograficos`, `frmHSBCasistencia`, `frmReportesSantander`, `frmNoConfirmadosSantander`, `frmDocumentacionAmexLegal`, `frmProcesoJudicial` | no fijar nombres de campos ni endpoint por inferencia; extraer controles del Designer y reglas del handler antes de crear el schema |
-| Administración | `frmCampañas`, `frmCargaFilas`, `frmMuestraFilas`, `frmCambioEncargado`, `frmMetasEjecutivos`, `frmSesiones`, `frmValidadores`, `frmCamposPantalla`, `frmCatálogos`, `frmPlantillasCorreos`, `frmScripts`, `Frases` | formularios CRUD, selects de catálogos, grids con acciones por fila y permisos por jerarquía |
-| Reportes/auditoría | `frmDíaEjecutivo`, `frmProductividad`, `frmProductividadMensual`, `frmReporteCalidad`, `frmCalidad`, `frmAuditoría_Detalle`, `frmAccionamientos`, `frmAccionamientosResultado`, `frmCapturaCarteoDevuelto`, `frmConsultaCarteoDevuelto`, `frmInformeAccionamientos` | rango de fechas, cartera/producto, filtros, grid, exportación y estado de ejecución |
+| POST | `/api/Auth/login` | iniciar sesión |
+| POST | `/api/Auth/reintentar-login` | reintentar sesión |
+| POST | `/api/Auth/validar-contrasenia` | validar contraseña |
+| GET | `/api/Auth/validar-sesion` | validar JWT/sesión |
+| GET | `/api/Auth/auth-tester` | prueba de autenticación |
+| POST | `/api/Auth/restablecer-contrasenia` | restablecer contraseña |
+| PUT | `/api/Auth/cerrar-sesion` | cerrar sesión |
 
-### Reglas de UI y restricciones
+## Administración
 
-- Los `ComboBox` se representan como `select` con opciones `{label, value}`; el schema valida el `value`, no el texto mostrado.
-- Los `DataGridView` se representan como tablas con `columns`, `rows`, selección por fila y acciones explícitas; cada columna editable debe tener un schema de fila separado.
-- Los `CheckBox` siempre deben tener valor booleano con `.default(false)`.
-- Los botones de consulta deben validar el filtro; los botones de escritura deben validar el payload completo y deshabilitarse durante la petición.
-- Fechas y números provenientes de HTML deben usar `z.coerce`; las fechas se deben normalizar a ISO antes de enviar al API.
-- Los archivos deben validarse por extensión/tamaño en UI y nuevamente en el backend; no confiar solo en el nombre del archivo.
-- No se deben crear schemas basados únicamente en el nombre de una pantalla especial: primero se debe verificar su Designer y su código de eventos.
+| Módulo | Método y ruta |
+|---|---|
+| Campañas | GET `/api/campañas/carteras`, GET `/api/campañas/carteras-productos`, GET `/api/campañas/campañas-encargado/{idEncargado}/{idCartera}/{idProducto}` |
+| Campañas/carteras | POST `/api/carteras/nueva-campania`, DELETE `/api/carteras/eliminar-campania`, PUT `/api/carteras/limpiar-campania`, POST `/api/carteras/asigna-ejecutivos-campaña`, GET `/api/carteras/FilasRestantesPorCampaña`, GET `/api/carteras/Top100Filas`, POST `/api/carteras/cargar-consulta`, POST `/api/carteras/cargar-archivo`, GET `/api/carteras/ejecutivos-campaña` |
+| Ejecutivo | GET `/api/info-ejecutivo/consultas/{idEjecutivo}` |
+| Encargados | GET `/api/Encargados/encargados`, GET `/api/Encargados/ejecutivos-propios/{idEjecutivo}` |
+| Metas | POST `/api/carteras/metas-productividad`, POST `/api/carteras/establecer-metasproductividad` |
+| Sesiones | GET `/api/Sesiones/get-sesiones-ejecutivos/{idEjecutivo}`, POST `/api/Sesiones/reset-password-ejecutivo` |
+| Validadores | GET `/api/ejecutivos/validadores`, GET `/api/ejecutivos/validadores-arrepentimientos`, POST `/api/ejecutivos/inserta-elimina-validador`, POST `/api/ejecutivos/inserta-elimina-validadores-arrepentimientos` |
+| Campos pantalla | GET `/api/CamposPantalla/existe-tabla-producto/{idProducto}`, GET `/api/CamposPantalla/obtener/{idProducto}`, GET `/api/CamposPantalla/mostrar/{idProducto}`, POST `/api/CamposPantalla/mostrar/{idProducto}` (fila seleccionada en `DatosProducto`), GET `/api/CamposPantalla/grid-producto-sample/{idProducto}/{porcentaje}/{maximo}`, POST `/api/CamposPantalla/guardar` |
 
-## Comportamiento legacy que debe replicarse
+| Catálogos | GET `/api/Catalogos/catalogos`, GET `/api/Catalogos/valores-catalogo` |
+| Frases | POST `/api/Frases/guardar`, GET `/api/Frases/frases`, PUT `/api/Frases/activar-frase` |
+| Scripts | PUT `/api/Scripts/Actualizar - Irene`, POST `/api/Scripts/Guardar`, DELETE `/api/Scripts/Eliminar`, POST `/api/Scripts/carga-datos-producto` |
+| Plantillas | PUT `/api/PlantillasCorreo/actualizar-plantillas`, POST `/api/PlantillasCorreo/crear-plantilla`, DELETE `/api/PlantillasCorreo/eliminar-plantillas`, POST `/api/PlantillasCorreo/carga-datos` |
+| Auditoría | POST `/api/Auditoria/consulta-auditoria` |
 
-La revisión de los `.cs` y `.Designer.cs` encontró que la interacción legacy es principalmente reactiva a eventos de selección, carga y consulta. No se encontraron llamadas explícitas a `DoDragDrop`, `DragEnter`, `DragOver`, `DragDrop`, `ItemDrag` ni uso de `Clipboard` en los formularios auditados. Por tanto, el “arrastre de información” no aparece como una funcionalidad implementada; lo que sí existe es transferencia automática de datos entre controles después de seleccionar una fila, cartera, producto o domicilio.
+#### Consultas guardadas de un ejecutivo
 
-### 1. Visibilidad dinámica y RBAC
+GET /api/info-ejecutivo/consultas/{idEjecutivo} requiere JWT. idEjecutivo es un entero positivo en la ruta; no lleva body ni query parameters. El backend obtiene Servidor e identidad autenticada del token y permite consultar al propio ejecutivo o a alguien de su jerarquía. Respuestas relevantes: 200 con datos, 400 con ID inválido, 401 si el JWT no tiene los claims requeridos, 403 si el ejecutivo está fuera de la jerarquía y 404 si no hay consultas guardadas.
 
-`frmMenu` oculta o muestra módulos según jerarquía, servidor y configuración. En el arranque aparecen ocultos, entre otros, AMEX, BBVA, HSBC, Daimler, Santander, auditoría, domicilios, complemento, ciertos reportes, visitas, gestiones y accionamientos; después se habilitan selectivamente para perfiles permitidos. Esto debe ser una política de navegación y también una protección de ruta, no solo CSS.
+El endpoint ejecuta [dbo].[1.5.ConsultasEjecutivo] y devuelve tres arreglos planos relacionados por idConsulta:
 
-`frmReportesAlCliente` muestra u oculta fecha desde, fecha hasta, cartera, producto y segmento según metadatos del reporte (`ParamDesde`, `ParamHasta`, `ParamProducto`) y según si el ejecutivo ya tiene producto asignado. `frmReporteEjecutivos` cambia las columnas del grid según el indicador seleccionado y solo muestra porcentajes cuando el indicador lo requiere. `frmHistórico` activa selectores de archivo/individual, periodo y tipos de histórico de acuerdo con el modo de consulta. `frmVGP` y otras consultas ocultan cartera cuando el usuario ya tiene una cartera fija.
+Tipo de respuesta:
 
-Contrato recomendado para frontend:
+    interface ConsultasEjecutivoResponse {
+      consultas: ConsultaEjecutivo[];
+      parametros: ParametroConsultaEjecutivo[];
+      agrupar: AgruparConsultaEjecutivo[];
+    }
+    interface ConsultaEjecutivo {
+      idConsulta: number;
+      nombreConsulta: string;
+      idProducto: number;
+      idCartera: number;
+      desde: string; // DateTime serializado como ISO
+    }
+    interface ParametroConsultaEjecutivo {
+      "idParámetro": number;
+      idConsulta: number;
+      concepto: string;
+      campo: string;
+      valores: string;
+      "parámetros": string;
+      dato: string; // por ejemplo char, list, int
+    }
+    interface AgruparConsultaEjecutivo {
+      idAgrupar: number;
+      idConsulta: number;
+      campo: string;
+      concepto: string;
+    }
+
+Las listas no vienen anidadas dentro de cada consulta. Selecciona una consulta de consultas y filtra las listas restantes por su id:
+
+    const consulta = data.consultas.find(x => x.idConsulta === idSeleccionado);
+    const filtros = data.parametros.filter(x => x.idConsulta === idSeleccionado);
+    const agrupaciones = data.agrupar.filter(x => x.idConsulta === idSeleccionado);
+
+concepto indica el grupo funcional (por ejemplo Cuenta o Producto); campo identifica la columna/campo guardado. En filtros, dato indica la interpretación: para list, valores puede contener la etiqueta y parámetros el ID de catálogo; en char e int, parámetros conserva la expresión/valor que se reutiliza para reconstruir el criterio. Conserva literalmente las claves JSON acentuadas "idParámetro" y "parámetros". Este endpoint es distinto de /api/Busquedas/consultas: aquel lista/detalla consultas propias de frmCuentas filtradas por cartera; este devuelve en una respuesta consultas del ejecutivo solicitado junto con sus filtros y agrupaciones.
+
+#### Vista previa de CamposPantalla con fila elegida
+
+Para replicar `frmCamposPantalla`, carga `GET /api/CamposPantalla/grid-producto-sample/{idProducto}/70/5`, deja que la persona seleccione una fila y envía esa misma fila a `POST /api/CamposPantalla/mostrar/{idProducto}`:
+
+```json
+{
+  "datosProducto": {
+    "NombreColumnaA": 123.45,
+    "NombreColumnaB": "valor"
+  }
+}
+```
+
+El POST usa los nombres y valores de la fila para evaluar los campos configurados y responde el diccionario por alias con `Valor`, `FontWeight` y `Color`. El backend no persiste esos valores ni los incorpora a SQL. La muestra excluye `idCuenta`, como hace Legacy. El GET `/mostrar/{idProducto}` se mantiene por compatibilidad y devuelve valores de ejemplo; no usarlo para renderizar la vista previa de una fila seleccionada.
+
+## Consulta
+
+| Módulo | Método y ruta |
+|---|---|
+| Arrepentimientos | GET `/api/arrepentimientos/get-arrepentimientos` |
+| Búsqueda de cuentas | POST `/api/Busqueda/realizar-busqueda`, POST `/api/Busqueda/guardar-consulta` |
+| Catálogos consulta | GET `/api/Catalogo/cargaCatalogos`, GET `/api/Catalogo/ColumnasProducto`, GET `/api/Catalogo/UsuariosRH`, GET `/api/Catalogo/Versionamiento` |
+| Reportes consulta | GET `/api/Reportes/generar-excel`, POST `/api/Reportes/generar-excel-post` |
+| Generales | GET `/api/Generales/carga-herramientas`, GET `/api/Generales/carga-municipios`, POST `/api/Generales/busqueda-general` |
+| Histórico | POST `/api/Historico/individual`, POST `/api/Historico/archivo` |
+| Búsquedas información | POST `/api/informacion/BusquedasInfo/consultar` |
+| Comentarios información | POST `/api/informacion/comentarios-info/consultar` |
+| Correos | GET `/api/informacion/Correos/consultar` |
+| Datos erróneos | POST `/api/informacion/DatosErroneos/consultar` |
+| Domicilios | GET `/api/informacion/Domicilios/consultar` |
+| Ofrecimientos | POST `/api/informacion/Ofrecimientos/consultar` |
+| Pagos | POST `/api/informacion/Pagos/consultar` |
+| Pagos reportados | POST `/api/informacion/PagosReportados/consultar` |
+| Lista negra | GET `/api/ListaNegra/lista-negra` |
+| Productividad | POST `/api/Productividad/get-productividad` |
+
+#### Request de Productividad
+
+Mantén las propiedades actuales `Indicador`, `IdsEjecutivos`, `IdEjecutivoPrincipal` y `EsModoHora`. Incluye `IdsEjecutivos` en todos los requests: para un ejecutivo hoja envía explícitamente `[]`; no omitas la propiedad ni mandes `null`, porque el DTO Web la declara no anulable y `[ApiController]` puede responder 400 antes de ejecutar la consulta. Ejemplo de hoja:
+
+```json
+{
+  "Indicador": "Sesiones",
+  "IdsEjecutivos": [],
+  "IdEjecutivoPrincipal": 123,
+  "EsModoHora": false
+}
+```
+
+Autenticación de descarga Excel: `GET /api/Reportes/generar-excel` y `POST /api/Reportes/generar-excel-post` requieren ahora `Authorization: Bearer <JWT>` mediante `[Authorize]` en `ReportesController`. No cambiaron query params, body ni respuesta binaria.
+
+## Procesos
+
+### Gespa y Collection App
+
+| Método | Ruta | Operación |
+|---|---|---|
+| POST | `/api/DefinicionGespaBusca/Buscar` | buscar cuenta para definir |
+| POST | `/api/DefinicionGespaBusca/Define` | aplicar definición |
+| POST | `/api/ArrepentimientosGespa/Buscar` | buscar arrepentimiento |
+| POST | `/api/ArrepentimientosGespa/Arrepentimiento` | aplicar arrepentimiento |
+| POST | `/api/BloqueoCuentasGespa/Buscar` | consultar bloqueo |
+| POST | `/api/BloqueoCuentasGespa/Bloqueo` | bloquear/desbloquear |
+| POST | `/api/CargoEnLineaGespa/BusquedaAutorizar` | buscar autorización |
+| POST | `/api/CargoEnLineaGespa/EjecutaAutorizar` | autorizar/no autorizar |
+| POST | `/api/CargoEnLineaGespa/BusquedaCorregir` | buscar corrección |
+| POST | `/api/CargoEnLineaGespa/EjecutaCorregir` | ejecutar corrección |
+| POST | `/api/Comentarios/modificar` | guardar comentario |
+| POST | `/api/EstadosDeCuentaGespa/EstadosDeCuenta` | consultar solicitudes |
+| POST | `/api/EstadosDeCuentaGespa/EstadosDeCuenta/Modificar` | modificar solicitud |
+| GET | `/api/Gestiones/comentarios` | consultar comentarios |
+| PUT | `/api/Gestiones/actualiza-comentarios` | actualizar comentarios |
+| POST | `/api/Gestiones/carga-llamadas` | carga masiva |
+| GET | `/api/Gestiones/consulta-llamadas` | consultar llamadas |
+| GET | `/api/Gestiones/gestiones-cuenta` | gestiones por cuenta |
+| PUT | `/api/Gestiones/editar-gestiones` | editar gestiones |
+| POST | `/api/Gestiones/cargar-intentos-vicidial` | cargar intentos |
+| GET | `/api/Supervisores/supervisores` | supervisores |
+| GET | `/api/Supervisores/cuentas` | cuentas supervisables |
+| POST | `/api/Supervisores/inserta-cuentas` | asignar cuentas |
+
+### Visitas
+
+| Método | Ruta | Payload |
+|---|---|---|
+| GET | `/api/procesos/visitas/captura/buscar-cuenta` | query: `idCartera`, `cuentaOrExpediente`, `esExpediente?` |
+| POST | `/api/procesos/visitas/captura/guardar` | JSON de captura de visita |
+| POST | `/api/procesos/visitas/carga` | multipart de archivo/cartera/complemento |
+| POST | `/api/procesos/visitas/consulta` | JSON de cartera, fechas, consulta y complemento |
+| GET | `/api/procesos/visitas/corregir/buscar` | query: cartera y cuenta |
+| PUT | `/api/procesos/visitas/corregir/editar` | JSON de visita editada |
+| POST | `/api/procesos/visitas/eliminar` | multipart de archivo/cartera |
+
+### Accionamientos
+
+| Método | Ruta |
+|---|---|
+| POST | `/api/procesos/accionamientos/carga` |
+| GET | `/api/procesos/carteo/buscar-cuenta` |
+| POST | `/api/procesos/carteo/guardar-manual` |
+| POST | `/api/procesos/carteo/carga-masiva` |
+| POST | `/api/procesos/accionamientos/Informe/consultar` |
+
+### Carga de accionamientos: contrato frontend
+
+POST /api/procesos/accionamientos/carga requiere JWT y recibe multipart/form-data mediante CargaAccionamientosRequestDto. Conserva los nombres de los campos existentes:
+
+| Campo | Tipo | Uso |
+|---|---|---|
+| IdCartera | entero | Requerido; cartera seleccionada. |
+| IdAcercamiento | entero | Requerido; idValor del catálogo 8, filtrado por Legacy a 1604, 1605, 1607, 1606, 1608, 1609, 1614, 1618 y 1619. |
+| NombrePaquete | texto | Requerido por DTO; vacío permitido funcionalmente para cartera 1 y actualización del catálogo SMS Amex. |
+| Descripcion | texto | Mismas condiciones que NombrePaquete. |
+| UsarComplemento | booleano | Requerido; selecciona la base de destino en carga normal. |
+| EsActualizacion | booleano | Opcional; activa el alta del catálogo SMS Amex (cartera 1, acercamiento 1606). |
+| TieneTipoMensaje | booleano | Opcional; representa chkTipoM en cartera 7 para carga por tipo SMS/Email/Carteo. |
+| FechaAccionamiento | fecha ISO | Campo opcional agregado para representar la fecha elegida en Legacy. Omitido significa hoy; no se aceptan fechas futuras. El catálogo SMS Amex usa hoy. |
+| ArchivoExcel | archivo | Requerido; el servidor procesa la primera hoja. |
+
+Legacy selecciona el formato Excel por cantidad y posición de columnas, no por el texto de encabezados. Esquemas observados: SMS/WhatsApp genérico 4 columnas; SMS Amex normal 5; Email/Carteo de cartera 1, 6; Email/Carteo de otras carteras, 5; TieneTipoMensaje=true en cartera 7: SMS 4 y Email/Carteo 5. La columna Resultados corresponde a estado/previsualización y no es dato de entrada. El backend revisado aún exige encabezados internos y no cubre todos los formatos; por ello no renombres ni elimines columnas desde el frontend para compensarlo. La corrección backend sigue pendiente. No se añade un selector Agregar/Modificar al contrato de carga.
+
+La respuesta vigente entrega TotalRegistrosLeidos, TotalRegistrosCargados, TotalErrores, Mensaje y RegistrosConError. Mostrar el resumen y permitir revisar/exportar las filas erróneas; evitar cargas duplicadas mientras una operación está en curso.
+
+Excel y limpieza: la descarga de detalle de búsquedas reutiliza el filename devuelto por la búsqueda y requiere el JWT del ejecutivo propietario. No implementar limpieza automática ni retención/borrado programado por edad. La exportación genérica de reportes se devuelve inmediatamente como archivo y no requiere guardar un Excel temporal para el cliente.
+
+## Reportes
+
+| Método | Ruta |
+|---|---|
+| GET | `/api/reportes-cliente/definiciones` |
+| POST | `/api/reportes-cliente/generar` |
+| POST | `/api/DiaDelEjecutivo/DiaDelEjecutivo` |
+| POST | `/api/reportes/ReporteEjecutivos/consultar` |
+| POST | `/api/reportes/ProductividadInfo/consultar` |
+
+## Schemas base para servicios frontend
 
 ```ts
-export type FieldVisibility = Record<string, boolean>;
+export const visitasBuscarQuerySchema = z.object({
+  idCartera: idSchema,
+  cuentaOrExpediente: z.string().trim().min(1),
+  esExpediente: z.coerce.boolean().default(false),
+});
 
-export type FormUiState = {
-  loading: boolean;
-  submitting: boolean;
-  visible: FieldVisibility;
-  enabled: Record<string, boolean>;
-  readOnly: Record<string, boolean>;
-  visibleColumns: string[];
-  message?: { type: "info" | "success" | "error"; text: string };
-};
+export const visitasConsultaSchema = z.object({
+  idCartera: idSchema,
+  fechaInicio: z.coerce.date(),
+  fechaFin: z.coerce.date(),
+  idConsulta: idSchema,
+  complemento: z.boolean().default(false),
+}).refine((v) => v.fechaFin >= v.fechaInicio, {
+  path: ["fechaFin"], message: "La fecha final no puede ser anterior a la inicial."
+});
 
-export const reportParamsSchema = z.object({
-  paramDesde: z.boolean(),
-  paramHasta: z.boolean(),
-  paramProducto: z.boolean(),
-  ejecutivoTieneProducto: z.boolean(),
+export const reporteClienteSchema = z.object({
+  idReporte: idSchema,
+  idCartera: idSchema.optional(),
+  idProducto: idSchema.optional(),
+  fechaDesde: z.coerce.date().optional(),
+  fechaHasta: z.coerce.date().optional(),
+  idSegmento: idSchema.optional(),
+});
+
+export const endpointRequestSchema = z.object({
+  method: z.enum(["GET", "POST", "PUT", "DELETE"]),
+  path: z.string().startsWith("/api/"),
+  auth: z.boolean().default(true),
+  contentType: z.enum(["application/json", "multipart/form-data"]).default("application/json"),
 });
 ```
 
-### 2. Cascada de selects y transferencia de información
+## Pendientes y precauciones
 
-Los eventos `SelectedIndexChanged` cargan o recalculan información dependiente. El patrón encontrado es: cartera seleccionada → productos/encargados/sucursales; producto seleccionado → filtros disponibles; indicador o reporte seleccionado → columnas y campos visibles; cuenta seleccionada → domicilios, teléfonos, datos del deudor y controles de captura.
-
-En frontend se debe usar estado derivado y consultas cancelables:
-
-```ts
-const selectionSchema = z.object({
-  idCartera: z.coerce.number().int().positive(),
-  idProducto: z.coerce.number().int().positive().optional(),
-  idCuenta: z.string().trim().optional(),
-});
-
-// Al cambiar idCartera:
-// 1. limpiar producto/encargado/sucursal anterior;
-// 2. cargar opciones dependientes;
-// 3. conservar solo valores válidos;
-// 4. recalcular visibilidad y columnas;
-// 5. invalidar resultados de una consulta anterior.
-```
-
-No se debe copiar el texto visible como identificador. Cada opción debe mantener `{ value: id, label: texto }`.
-
-### 3. Flujos de archivo y estados de carga
-
-`frmCargaVisitas`, `frmEliminaVisitas`, `frmCargaGestionesTel` y `frmCodificaciónAmex` tienen flujo por etapas: seleccionar archivo, mostrar ruta/preview, cargar datos, mostrar registros y ejecutar. Mientras se procesa, el botón de archivo o acción se oculta/deshabilita, el grid puede aparecer, se muestra `picWait` y al terminar se restablece la acción. Este patrón debe implementarse como máquina de estados:
-
-`idle → selected → preview → processing → success | error`.
-
-Los reportes y consultas tienen el mismo patrón `idle → loading → data | error`; durante `loading` se oculta o deshabilita consultar/generar y exportar solo se muestra cuando hay resultados.
-
-### 4. Grids interactivos
-
-- `frmCuentas`: agrega parámetros a un grid, permite borrar filas, agrupar parámetros y alternar contar/detalle.
-- `frmCapturaVisitas`: permite eliminar teléfonos de la visita desde una columna de acción.
-- `frmCodificaciónAmex`: selección por checkbox de filas, aplicación masiva de etapa, comentario masivo y exportación.
-- `frmSoporte`: columnas de cierre/acción por fila y grids separados para reportes y otros registros.
-- `frmReporteEjecutivos`: grid de solo lectura con columnas que cambian por indicador.
-- `frmMessageBox` y `frmReporteVista`: columnas ocultas para datos internos y acciones de fila mediante `CellContentClick`.
-
-Modelo frontend recomendado:
-
-```ts
-export const gridActionSchema = z.object({
-  rowId: z.union([z.string(), z.number()]),
-  action: z.enum(["delete", "close", "select", "edit", "export"]),
-});
-
-export const batchSelectionSchema = z.object({
-  selectedIds: z.array(z.union([z.string(), z.number()])).min(1, "Seleccione al menos un registro."),
-  etapa: z.coerce.number().int().positive().optional(),
-  comentario: z.string().trim().max(500).optional(),
-});
-```
-
-### 5. Doble clic, teclado y modal
-
-`frmMenu` tiene doble clic sobre el logo; `frmLogin` maneja teclado y enter en los controles de acceso; los formularios de mensajes usan modal para confirmaciones, errores y encuestas. El frontend debe conservar navegación por teclado, `Enter` para enviar cuando corresponda, foco después de errores y confirmación antes de acciones destructivas como eliminar visitas, bloquear cuentas o cerrar tickets.
-
-### 6. Columnas ocultas y datos técnicos
-
-Algunas columnas se esconden deliberadamente (`id`, usuario, fechas internas, cartera, encargado, campos de ordenamiento o columnas auxiliares). En el frontend deben existir dos configuraciones: `dataColumns` para el modelo completo y `displayColumns` para la vista. No eliminar del response las columnas técnicas necesarias para acciones por fila.
-
-### 7. Prioridad de replicación
-
-1. **Alta:** estados de carga, visibilidad por permisos, cascadas cartera/producto, preview de archivos y botones condicionados.
-2. **Alta:** selección múltiple, acciones por fila, columnas dinámicas y exportación.
-3. **Media:** doble clic, atajos de teclado, foco y menús/modales.
-4. **No implementar aún:** drag & drop nativo; no hay evidencia en legacy. Solo agregarlo si el producto frontend lo solicita como mejora nueva.
+- Los controladores especiales BBVA, AMEX, HSBC, Santander, Toyota y Daimler no aparecen en el inventario actual de controladores de `CoorinWeb`; deben marcarse `pending-audit` y no recibir rutas inventadas.
+- La documentación anterior usaba algunas rutas que no coinciden con el código actual, por ejemplo `/api/busqueda` frente a `/api/Busqueda/realizar-busqueda`, y `PUT .../corregir/actualizar` frente a `PUT .../corregir/editar`. El frontend debe usar las rutas verificadas en este documento.
+- Confirmar los DTOs y respuestas leyendo cada método del controlador antes de tipar respuestas específicas.
+- Mantener una capa `apiClient` única para token, serialización de fechas, `FormData`, manejo de 401/403 y normalización de errores.

@@ -101,14 +101,16 @@ export const normalizeSavedQuery = (query = {}) => {
     nombreConsulta: query.nombreConsulta ?? query.NombreConsulta ?? "",
     desde: query.desde ?? query.Desde ?? null,
     parametros: rawParameters.map((row, index) => {
-      const expression = String(row.valores ?? row.Valores ?? row.parámetros ?? row.Parametros ?? "");
+      const expression = String(row.apiValores ?? row.valores ?? row.Valores ?? row["parámetros"] ?? row["Parámetros"] ?? row.parametros ?? row.Parametros ?? "");
+      const displayValue = String(row.valorTexto ?? row.valores ?? row.Valores ?? expression);
       return {
         ...row,
-        id: row.id ?? row.Id ?? `${query.idConsulta ?? query.IdConsulta ?? "saved"}-${index}`,
+        id: row.id ?? row.Id ?? row["idParámetro"] ?? row["IdParámetro"] ?? `${query.idConsulta ?? query.IdConsulta ?? "saved"}-${index}`,
         concepto: row.concepto ?? row.Concepto ?? "",
         campo: row.campo ?? row.Campo ?? "",
         apiValores: expression,
-        valores: expression,
+        valorTexto: displayValue,
+        valores: displayValue,
         tipoValor: ({ list: "catalogo", char: "texto", int: "numero", date: "fecha", time: "tiempo" })[
           String(row.dato ?? row.Dato ?? "char").toLowerCase()
         ] ?? "texto",
@@ -117,7 +119,7 @@ export const normalizeSavedQuery = (query = {}) => {
     }),
     agrupaciones: rawGroups.map((row, index) => ({
       ...row,
-      id: row.id ?? row.Id ?? `${query.idConsulta ?? query.IdConsulta ?? "saved"}-group-${index}`,
+      id: row.id ?? row.Id ?? row.idAgrupar ?? row.IdAgrupar ?? `${query.idConsulta ?? query.IdConsulta ?? "saved"}-group-${index}`,
       concepto: row.concepto ?? row.Concepto ?? "",
       campo: row.campo ?? row.Campo ?? "",
       nombre: row.nombre ?? row.Nombre ?? row.campo ?? row.Campo ?? "",

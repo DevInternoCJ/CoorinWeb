@@ -47,8 +47,12 @@ const partialTextFields = new Set(["NombreContacto", "Comentario"]);
 const phoneFields = new Set(["Teléfono", "NúmeroTelefónico"]);
 const userFields = new Set(["Usuario", "Validador"]);
 const signValue = (value) => ({ "≤": "<=", "≥": ">=", "≠": "<>" })[value] ?? value;
-const fieldsForCartera = (concepto, idCartera) => {
-  const fields = CONCEPT_FIELDS[concepto] ?? [];
+const fieldsForCartera = (concepto, idCartera, savedQueries = []) => {
+  const savedFields = savedQueries.flatMap((query) => [
+    ...(query.parametros ?? []),
+    ...(query.agrupaciones ?? []),
+  ].filter((item) => item.concepto === concepto).map((item) => item.campo));
+  const fields = [...new Set([...(CONCEPT_FIELDS[concepto] ?? []), ...savedFields])];
   if (concepto !== "Teléfonos" && concepto !== "Negociaciones") return fields;
   const cartera = Number(idCartera);
   const phoneStatsCarteras = [5, 24, 17, 6, 21, 10, 28, 33, 38, 39, 31, 44, 43];
@@ -57,7 +61,6 @@ const fieldsForCartera = (concepto, idCartera) => {
   return fields;
 };
 
-const conceptOptions = Object.keys(CONCEPT_FIELDS).map((value) => ({ value, label: value }));
 const operators = ["=", "≠", ">", "<", "≤", "≥"];
 const rowsFrom = (value) => Array.isArray(value) ? value : value?.datos ?? value?.Datos ?? value?.rows ?? value?.Rows ?? [];
 const idValue = (row) => row?.idValor ?? row?.IdValor ?? row?.idHerramienta ?? row?.IdHerramienta ?? row?.id ?? row?.Id ?? row?.municipio ?? row?.Municipio ?? row;
@@ -69,12 +72,14 @@ const isHighBound = (sign) => [">", ">="].includes(signValue(sign));
 
 export default function QueryBuilder({ idCartera, idProducto, onResult }) {
   const user = useUserStore((state) => state.user);
-  const consultasGuardadas = useConsultationStore((state) => state.consultasGuardadas);
-  const consultasStatus = useConsultationStore((state) => state.consultasStatus);
-  const loadConsultas = useConsultationStore((state) => state.loadConsultas);
-  const loadConsulta = useConsultationStore((state) => state.loadConsulta);
-  const saveConsulta = useConsultationStore((state) => state.saveConsulta);
-  const deleteConsulta = useConsultationStore((state) => state.deleteConsulta);
+  const ejecutivoId = user?.idEjecutivo ?? user?.IdEjecutivo;
+  const consultasEjecutivoKey = String(Number(ejecutivoId ?? 0));
+  const consultasGuardadas = useConsultationStore((state) => state.consultasEjecutivo[consultasEjecutivoKey] ?? []);
+  const consultasStatus = useConsultationStore((state) => state.consultasEjecutivoStatus[consultasEjecutivoKey] ?? "idle");
+  const loadConsultasEjecutivo = useConsultationStore((state) => state.loadConsultasEjecutivo);
+  const loadConsultaEjecutivo = useConsultationStore((state) => state.loadConsultaEjecutivo);
+  const saveConsulta = useConsultationStore((state) => state.saveConsultaEjecutivo);
+  const deleteConsulta = useConsultationStore((state) => state.deleteConsultaEjecutivo);
   const [concepto, setConcepto] = useState("Teléfonos");
   const [campo, setCampo] = useState(CONCEPT_FIELDS.Teléfonos[0]);
   const [signo, setSigno] = useState("=");
@@ -92,9 +97,20 @@ export default function QueryBuilder({ idCartera, idProducto, onResult }) {
   const [nombreConsulta, setNombreConsulta] = useState("");
   const [querySaving, setQuerySaving] = useState(false);
 
+  const savedQueriesForCartera = useMemo(() => consultasGuardadas.filter((item) => {
+    if (Number(item.idCartera) !== Number(idCartera)) return false;
+    return !idProducto || !Number(item.idProducto) || Number(item.idProducto) === Number(idProducto);
+  }), [consultasGuardadas, idCartera, idProducto]);
+  const availableConceptOptions = useMemo(() => {
+    const concepts = new Set(Object.keys(CONCEPT_FIELDS));
+    savedQueriesForCartera.forEach((query) => [...(query.parametros ?? []), ...(query.agrupaciones ?? [])].forEach((item) => {
+      if (item.concepto) concepts.add(item.concepto);
+    }));
+    return [...concepts].map((value) => ({ value, label: value }));
+  }, [savedQueriesForCartera]);
   const fieldOptions = useMemo(
-    () => fieldsForCartera(concepto, idCartera).map((item) => ({ value: item, label: item })),
-    [concepto, idCartera],
+    () => fieldsForCartera(concepto, idCartera, savedQueriesForCartera).map((item) => ({ value: item, label: item })),
+    [concepto, idCartera, savedQueriesForCartera],
   );
   const catalogConfig = catalogByField[campo];
   const isCatalog = Boolean(catalogConfig);
@@ -107,11 +123,7 @@ export default function QueryBuilder({ idCartera, idProducto, onResult }) {
     : campo === "Recordatorio" || campo === "Realizado"
       ? ["="]
       : ["=", "≠"];
-  const currentConsultas = useMemo(() => consultasGuardadas.filter((item) => {
-    if (Number(item.idCartera) !== Number(idCartera)) return false;
-    const productId = Number(item.idProducto ?? 0);
-    return !idProducto || !productId || productId === Number(idProducto);
-  }), [consultasGuardadas, idCartera, idProducto]);
+  const currentConsultas = savedQueriesForCartera;
 
   useEffect(() => {
     setParametros([]);
@@ -121,10 +133,10 @@ export default function QueryBuilder({ idCartera, idProducto, onResult }) {
     setResult(null);
     setExcelBlob(null);
     onResult?.(null);
-    if (idCartera) loadConsultas(idCartera, true).catch((error) => {
-      toast.error(error?.response?.data?.error ?? "No se pudieron cargar las consultas guardadas");
+    if (ejecutivoId) loadConsultasEjecutivo(ejecutivoId).catch((error) => {
+      toast.error(error?.response?.data?.error ?? "No se pudieron cargar las consultas del ejecutivo");
     });
-  }, [idCartera, loadConsultas, onResult]);
+  }, [idCartera, ejecutivoId, loadConsultasEjecutivo, onResult]);
 
   useEffect(() => {
     if (!idCartera || !isDynamic) {
@@ -160,9 +172,13 @@ export default function QueryBuilder({ idCartera, idProducto, onResult }) {
       return;
     }
     try {
-      const config = normalizeSavedQuery(await loadConsulta(nextId, idCartera));
+      const config = normalizeSavedQuery(loadConsultaEjecutivo(nextId, ejecutivoId));
+      if (!config.idConsulta) throw new Error("La consulta seleccionada ya no está disponible para este ejecutivo.");
       setParametros(config.parametros);
       setAgrupaciones(config.agrupaciones);
+      const firstCriterion = config.parametros[0] ?? config.agrupaciones[0];
+      if (firstCriterion?.concepto) setConcepto(firstCriterion.concepto);
+      if (firstCriterion?.campo) setCampo(firstCriterion.campo);
       setDesdeFecha(config.desde ? String(config.desde).slice(0, 10) : "");
       setNombreConsulta(config.nombreConsulta ?? "");
       if (config.idProducto) toast.info("Se cargó la configuración guardada para este producto");
@@ -187,7 +203,7 @@ export default function QueryBuilder({ idCartera, idProducto, onResult }) {
         parametros: parametros.map(toParametroDto),
         agrupar: agrupaciones.map(toAgruparDto),
       });
-      const saved = useConsultationStore.getState().consultasGuardadas.find((item) => item.nombreConsulta === nombreConsulta.trim());
+      const saved = useConsultationStore.getState().consultasEjecutivo[consultasEjecutivoKey]?.find((item) => item.nombreConsulta === nombreConsulta.trim());
       if (saved) setIdConsulta(String(saved.idConsulta));
       toast.success("Consulta guardada");
     } catch (error) {
@@ -329,11 +345,11 @@ export default function QueryBuilder({ idCartera, idProducto, onResult }) {
         <FloatingSelect id="qb-concepto" label="Concepto" value={concepto} onChange={(event) => {
           const next = event.target.value;
           setConcepto(next);
-          setCampo(CONCEPT_FIELDS[next][0]);
+          setCampo(fieldsForCartera(next, idCartera, savedQueriesForCartera)[0] ?? "");
           setParametros([]);
           setAgrupaciones([]);
           setValor("");
-        }} options={conceptOptions} />
+        }} options={availableConceptOptions} />
         <FloatingSelect id="qb-campo" label="Campo" value={campo} onChange={(event) => { setCampo(event.target.value); setValor(""); }} options={fieldOptions} />
         <FloatingSelect id="qb-signo" label="Operador" value={signo} onChange={(event) => setSigno(event.target.value)} options={allowedOperators} />
         {isCatalog ? (

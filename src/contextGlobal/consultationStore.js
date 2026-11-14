@@ -5,6 +5,8 @@ import { normalizeSavedQuery } from "../forms/queryAdapters";
 
 const initialState = {
   consultasGuardadas: [],
+  consultasEjecutivo: {},
+  consultasEjecutivoStatus: {},
   consultasCampania: {},
   consultaActual: null,
   consultasStatus: "idle",
@@ -53,6 +55,56 @@ export const useConsultationStore = create(
         return consultaActual;
       },
 
+      loadConsultasEjecutivo: async (idEjecutivo, force = false) => {
+        const ejecutivo = Number(idEjecutivo);
+        if (!Number.isInteger(ejecutivo) || ejecutivo <= 0) return [];
+        const key = String(ejecutivo);
+        if (!force && ["ready", "loading"].includes(get().consultasEjecutivoStatus[key])) return get().consultasEjecutivo[key] ?? [];
+
+        set((state) => ({ consultasEjecutivoStatus: { ...state.consultasEjecutivoStatus, [key]: "loading" } }));
+        try {
+          const result = await ConsultationService.listarConsultasEjecutivo(ejecutivo);
+          const consultas = result?.consultas ?? result?.Consultas ?? [];
+          const parametros = result?.parametros ?? result?.Parametros ?? [];
+          const agrupaciones = result?.agrupar ?? result?.Agrupar ?? [];
+          const normalized = consultas.map((consulta) => {
+            const consultaId = Number(consulta.idConsulta ?? consulta.IdConsulta);
+            const queryParameters = parametros
+              .filter((row) => Number(row.idConsulta ?? row.IdConsulta) === consultaId)
+              .map((row) => ({
+                ...row,
+                apiValores: row["parámetros"] ?? row["Parámetros"] ?? row.parametros ?? row.Parametros ?? row.valores ?? row.Valores ?? "",
+                valorTexto: row.valores ?? row.Valores ?? row["parámetros"] ?? row["Parámetros"] ?? "",
+              }));
+            return normalizeSavedQuery({
+              ...consulta,
+              parametros: queryParameters,
+              agrupar: agrupaciones.filter((row) => Number(row.idConsulta ?? row.IdConsulta) === consultaId),
+            });
+          });
+          set((state) => ({
+            consultasEjecutivo: { ...state.consultasEjecutivo, [key]: normalized },
+            consultasEjecutivoStatus: { ...state.consultasEjecutivoStatus, [key]: "ready" },
+          }));
+          return normalized;
+        } catch (error) {
+          if (error?.response?.status === 404) {
+            set((state) => ({
+              consultasEjecutivo: { ...state.consultasEjecutivo, [key]: [] },
+              consultasEjecutivoStatus: { ...state.consultasEjecutivoStatus, [key]: "ready" },
+            }));
+            return [];
+          }
+          set((state) => ({ consultasEjecutivoStatus: { ...state.consultasEjecutivoStatus, [key]: "error" } }));
+          throw error;
+        }
+      },
+
+      loadConsultaEjecutivo: (idConsulta, idEjecutivo) => {
+        const key = String(Number(idEjecutivo));
+        return (get().consultasEjecutivo[key] ?? []).find((consulta) => Number(consulta.idConsulta) === Number(idConsulta)) ?? null;
+      },
+
       cacheConsultasCampania: (cacheKey, consultas) => set((state) => ({
         consultasCampania: { ...state.consultasCampania, [cacheKey]: consultas },
       })),
@@ -61,6 +113,17 @@ export const useConsultationStore = create(
         const result = await ConsultationService.guardarConsulta(payload);
         try {
           await get().loadConsultas(payload.idCartera ?? payload.IdCartera, true);
+        } catch (error) {
+          error.persisted = true;
+          throw error;
+        }
+        return result;
+      },
+
+      saveConsultaEjecutivo: async (payload) => {
+        const result = await ConsultationService.guardarConsulta(payload);
+        try {
+          await get().loadConsultasEjecutivo(payload.idEjecutivo ?? payload.IdEjecutivo, true);
         } catch (error) {
           error.persisted = true;
           throw error;
@@ -83,6 +146,17 @@ export const useConsultationStore = create(
         return result;
       },
 
+      deleteConsultaEjecutivo: async (payload) => {
+        const result = await ConsultationService.guardarConsulta({ ...payload, nombreConsulta: "" });
+        try {
+          await get().loadConsultasEjecutivo(payload.idEjecutivo ?? payload.IdEjecutivo, true);
+        } catch (error) {
+          error.persisted = true;
+          throw error;
+        }
+        return result;
+      },
+
       clearConsultas: () => set(initialState),
     }),
     {
@@ -90,6 +164,8 @@ export const useConsultationStore = create(
       storage: createJSONStorage(() => sessionStorage),
       partialize: (state) => ({
         consultasGuardadas: state.consultasGuardadas,
+        consultasEjecutivo: state.consultasEjecutivo,
+        consultasEjecutivoStatus: state.consultasEjecutivoStatus,
         consultasCampania: state.consultasCampania,
         carteraConsultada: state.carteraConsultada,
       }),

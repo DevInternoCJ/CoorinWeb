@@ -22,6 +22,7 @@ const ConsultationService = {
 
   async realizarBusquedaGeneral(payload) {
     ensureAuthenticated();
+    console.log(payload)
     const response = await api.post("/Generales/busqueda-general", {
       ...payload,
       servidor: ACTIVE_SERVER,
@@ -45,6 +46,14 @@ const ConsultationService = {
   async listarConsultas(idCartera) {
     ensureAuthenticated();
     const response = await api.get("/Busquedas/consultas", { params: { idCartera } });
+    return unwrapData(response);
+  },
+
+  async listarConsultasEjecutivo(idEjecutivo) {
+    ensureAuthenticated();
+    const id = Number(idEjecutivo);
+    if (!Number.isInteger(id) || id <= 0) throw new Error("No se pudo identificar al ejecutivo.");
+    const response = await api.get(`/info-ejecutivo/consultas/${id}`);
     return unwrapData(response);
   },
 
