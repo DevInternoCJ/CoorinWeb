@@ -62,7 +62,7 @@ namespace CoorinWeb.Loki.Mark.Auth.DAOs
 
             foreach (var param in parameters)
             {
-                dapperParams.Add(param.ParameterName, param.Value);
+                dapperParams.Add(param.ParameterName, param.Value is DBNull ? null : param.Value); // Dapper no admite DBNull
             }
 
             if (sqlConnection.State != ConnectionState.Open)
@@ -162,7 +162,7 @@ namespace CoorinWeb.Loki.Mark.Auth.DAOs
             var dapperParams = new DynamicParameters();
             foreach (var param in parameters)
             {
-                dapperParams.Add(param.ParameterName, param.Value);
+                dapperParams.Add(param.ParameterName, param.Value is DBNull ? null : param.Value); // Dapper no admite DBNull
             }
 
             if (sqlConnection.State != ConnectionState.Open)

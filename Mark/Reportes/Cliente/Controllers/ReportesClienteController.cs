@@ -78,6 +78,10 @@ namespace Loki.Mark.Reportes.Cliente.Controllers
 			{
 				return BadRequest(new { error = ex.Message });
 			}
+			catch (KeyNotFoundException ex)
+			{
+				return NotFound(new { message = ex.Message });
+			}
 
 			// Legacy solo considera generado el reporte si la primera tabla contiene filas.
 			if (resultados == null || resultados.Count == 0 || !resultados.First().Value.Any())

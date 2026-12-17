@@ -19,6 +19,7 @@ Documento de referencia para construir peticiones HTTP contra la API. El inventa
 | Método | Ruta | Entrada | Auth |
 |---|---|---|---|
 | POST | `/api/Auth/login` | JSON `AuthRequest` | pública |
+| POST | `/api/Auth/renovar-token` | sin cuerpo; responde `{ token }`. 401 si el token venció o la sesión ya no está activa | JWT |
 | POST | `/api/Auth/validate-user-retry` | JSON `AuthRequest` | pública |
 | POST | `/api/Auth/validar-contrasenia` | JSON `ValidatePasswordEjecutivoRequest` | pública |
 | GET | `/api/Auth/validar-sesion?servidor={servidor}&idEjecutivo={id}` | query | pública |
@@ -46,8 +47,8 @@ Documento de referencia para construir peticiones HTTP contra la API. El inventa
 | GET | `/api/informacion/Domicilios/consultar?idCartera={id}&idConsulta={id}` | query | requerida |
 | GET | `/api/informacion/Correos/consultar?idCartera={id}&idConsulta={id}` | query | requerida |
 | POST | `/api/Arrepentimientos/arrepentimientos` | parámetros del método | revisar firma |
-| POST | `/api/Historico/buscar-individual` | JSON `ConsultaIndividualRequest` | revisar atributo |
-| POST | `/api/Historico/buscar-por-archivo` | multipart `HistoricoArchivo` | revisar atributo |
+| POST | `/api/Historico/individual` | JSON `ConsultaIndividualRequest` | revisar atributo |
+| POST | `/api/Historico/archivo` | multipart `HistoricoArchivo` | revisar atributo |
 | POST | `/api/Cuenta/GenerarReporteExcelPost` | JSON `ReporteRequestModel` | revisar atributo |
 | GET | `/api/Cuenta/GenerarReporteExcel` | parámetros del método | revisar firma |
 
@@ -57,13 +58,13 @@ Documento de referencia para construir peticiones HTTP contra la API. El inventa
 |---|---|---|---|
 | GET | `/api/Generales/carga-herramientas?idCartera={id}` | query | revisar atributo |
 | GET | `/api/Generales/carga-municipios?idCartera={id}` | query | revisar atributo |
-| POST | `/api/Generales/realiza-busqueda` | JSON `SearchGeneral` | revisar atributo |
-| POST | `/api/Cuenta/realizar-busqueda` | JSON `SearchCriteriaDto` | revisar atributo |
-| POST | `/api/Cuenta/guardar-consulta` | JSON `GuardarConsultaRequest` | revisar atributo |
-| GET | `/api/Catalogo/cargar-catalogos?servidor={servidor}` | query | revisar atributo |
-| GET | `/api/Catalogo/columnas-producto?servidor={servidor}&idProducto={id}` | query | revisar atributo |
-| GET | `/api/Catalogo/usuarios-rh?servidor={servidor}&usuario={usuario}` | query | revisar atributo |
-| GET | `/api/Catalogo/versionamiento?servidor={servidor}` | query | revisar atributo |
+| POST | `/api/Generales/busqueda-general` | JSON `SearchGeneral` | revisar atributo |
+| POST | `/api/Busquedas/realizar-busqueda` | JSON `SearchCriteriaDto` | revisar atributo |
+| POST | `/api/Busquedas/guardar-consulta` | JSON `GuardarConsultaRequest` | revisar atributo |
+| GET | `/api/Catalogo/cargaCatalogos?servidor={servidor}` | query | revisar atributo |
+| GET | `/api/Catalogo/ColumnasProducto?servidor={servidor}&idProducto={id}` | query | revisar atributo |
+| GET | `/api/Catalogo/UsuariosRH?servidor={servidor}&usuario={usuario}` | query | revisar atributo |
+| GET | `/api/Catalogo/Versionamiento?servidor={servidor}` | query | revisar atributo |
 | GET | `/api/ListaNegra/lista-negra` | parámetros del método | requerida |
 
 ### Campañas, ejecutivos y administración
@@ -507,3 +508,25 @@ Legacy calcula `DataBaseConn.ServerLetter` desde el `DataSource` real: final `12
 ## Compatibilidad de consulta “Todas” (`IdConsulta=0`) en exportación (12-oct-2026)
 
 El formulario Legacy de Informe de Accionamientos inserta `idConsulta=0` con nombre “- Todas -”. `QueryCuentas` de Legacy devuelve una subconsulta vacía para IDs no positivos; el cero no representa una consulta guardada que deba validarse. `ReporteGeneradorService` ahora omite `GetConsultaConfigAsync` solo para `IdConsulta=0`; para IDs positivos conserva la verificación por cartera. Se aplica a la guarda común previa de reportes Pagos/Accionamientos y mantiene DTO, rutas y parámetros HTTP. Build aislado pasó con 0 errores (`WarningLevel=0`); no hubo prueba HTTP/SQL del caso cero.
+
+## Consultas: rutas verificadas contra los controladores
+
+Las rutas se derivan de los atributos actuales `[Route("api/[controller]")]` y `[HttpGet/HttpPost]`; esta lista prevalece sobre nombres históricos de versiones anteriores:
+
+- `GET /api/Busquedas/consultas?idCartera={id}` lista las consultas guardadas del ejecutivo autenticado disponibles en la cartera.
+- `GET /api/Busquedas/consultas/{idConsulta}?idCartera={id}` recupera su configuración; requiere que la consulta pertenezca al ejecutivo y sea visible para la cartera.
+- `POST /api/Busquedas/guardar-consulta` guarda, actualiza o elimina: `idConsulta=0` crea; un id existente actualiza; enviar nombre vacío elimina la consulta propia.
+- `POST /api/Busquedas/realizar-busqueda` recibe `SearchCriteriaDto`; `IdProducto=0` representa la cartera general.
+- `POST /api/Generales/busqueda-general` recibe `SearchGeneral`; `TipoResultado` acepta 1 (contar), 2 (detalle, jerarquía > 1), 3 (cuentas distintas) y 4 (fila de trabajo).
+- `POST /api/Busquedas/carga-filas-trabajo` recibe `CargaFilasTrabajo` para agregar el resultado de criterios a una campaña.
+- Los históricos usan `POST /api/Historico/individual` (JSON) y `POST /api/Historico/archivo` (multipart/form-data).
+- Los catálogos de consulta usan `GET /api/Catalogo/cargaCatalogos`, `/ColumnasProducto`, `/UsuariosRH` y `/Versionamiento`.
+
+`Servidor`, `idEjecutivo` y la jerarquía efectiva se validan desde los claims del token en los controladores protegidos; los campos homónimos del body se conservan por compatibilidad y no otorgan autorización.
+
+## Registro de errores de la web
+
+Usa la tabla legacy `dbCollection..LogErrorApp`. Los registros web llevan `Dominio='WEB'`, el módulo inicia con `Coorin Web: ` y el error con el folio mostrado al usuario, p. ej. `[W1216-A1B2C] Incorrect syntax...`. Servidor, ejecutivo y usuario salen del token.
+
+- `POST /api/LogError` recibe un arreglo JSON de 1 a 50 `LogErrorRequest` (`folio`, `modulo`, `error`, `query`, `fechaHora`) y responde `{ registrados }`.
+- `GET /api/LogError?desde={fecha}&hasta={fecha}&texto={texto}` devuelve hasta 200 errores web propios y de subordinados (`fn_EjecutivosPropios`). Sin fechas usa los últimos 7 días; máximo 31 días.

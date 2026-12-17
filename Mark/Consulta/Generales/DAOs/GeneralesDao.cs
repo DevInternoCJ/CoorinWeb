@@ -3,6 +3,7 @@ using CoorinWeb.Loki.Global;
 using CoorinWeb.Loki.Mark.Auth.DAOs;
 using Dapper;
 using Loki.DTOs.GeneralesDTOs;
+using Loki.DTOs.Global;
 using Loki.Global;
 using Loki.Mark.Consulta.Cuenta.Services;
 using Loki.Mark.Consulta.Generales.Interfaces;
@@ -89,6 +90,7 @@ namespace Loki.Mark.Consulta.Generales.DAOs
             string servidor,
             int tipoResultado,
             int jerarquia,
+            int idEjecutivo,
             int? idConsulta = null,
             IEnumerable<ParameterDto>? parametrosExtra = null,
             IEnumerable<AgruparDTO>? agruparExtra = null,
@@ -96,33 +98,18 @@ namespace Loki.Mark.Consulta.Generales.DAOs
         {
             try
             {
-                if (idConsulta.GetValueOrDefault() > 0 &&
-                    await _consultaConfigDAO.GetConsultaConfigAsync(servidor, idConsulta.Value, idCartera) == null)
-                    return CrearResultadoError($"La consulta {idConsulta.Value} no está disponible para la cartera {idCartera}.");
-
-                await ConsultaGenerador.CargarDesdeBDAsync(_dbContFactory, servidor);
-
-                var (tblParametros, tblAgrupar, fechaDesde) = InicializarTablas(idCartera, idConsulta, desdeFecha);
-                var fechaMinima = AccionamientosReportRules.ObtenerFechaMinima(idCartera, DateTime.Today);
-                if (fechaDesde.Date < fechaMinima)
-                    return CrearResultadoError($"DesdeFecha no puede ser anterior al mínimo de la cartera ({fechaMinima:dd/MM/yyyy}).");
-
-                // Validar y procesar parámetros
-                var errorValidacion = ProcesarYValidarParametros(parametrosExtra, tblParametros);
-                if (!string.IsNullOrEmpty(errorValidacion))
-                    return CrearResultadoError($"Error en validación de parámetros: {errorValidacion}");
-
-                ProcesarAgrupacionesExtra(agruparExtra, tblAgrupar);
-
                 var modoResultado = DeterminarModoDeResultado(tipoResultado);
-                var conceptoPrincipal = DeterminarConceptoPrincipal(parametrosExtra, agruparExtra);
+                var query = await PrepararQueryAsync(
+                    servidor, idCartera, modoResultado, idEjecutivo, idConsulta,
+                    parametrosExtra, agruparExtra, desdeFecha);
 
-                // Construir y ejecutar query
-                var query = await ConstruirQueryConEnmascaramiento(
-                    servidor, idCartera, conceptoPrincipal, tblParametros, tblAgrupar,
-                    modoResultado, fechaDesde, idConsulta, jerarquia);
+                // Aplicar enmascaramiento según jerarquía si es detalle
+                LogJerarquiaEnmascaramiento(jerarquia, modoResultado);
+                if (modoResultado == Resultado.Detalle && jerarquia < 3)
+                    query = AplicarEnmascaramientoCuenta(query, idCartera);
 
-                var tblCuentas = await EjecutarConsultaAsync(servidor, query);
+                Console.WriteLine(query);
+                query = $"WAITFOR DELAY '00:00:00'; USE dbCollection; SET DATEFORMAT YMD;\r\n{query}";                var tblCuentas = await EjecutarConsultaAsync(servidor, query);
                 var totalFilasConsulta = tblCuentas.Rows.Count;
 
                 if (modoResultado is Resultado.Contar or Resultado.ContarCuentas or Resultado.Cuentas)
@@ -152,6 +139,105 @@ namespace Loki.Mark.Consulta.Generales.DAOs
             }
         }
 
+        public static bool EsConceptoGenerales(string? concepto) =>
+            ConceptosGeneralesLegacy.Contains(concepto?.Trim(), StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Genera el texto que Legacy envía a CargaFilasConsulta desde frmGenerales.</summary>
+        public async Task<string> GenerarQueryFilasTrabajoAsync(
+            int idCartera, string servidor, int idEjecutivo, int? idConsulta,
+            IEnumerable<ParameterDto>? parametrosExtra, IEnumerable<AgruparDTO>? agruparExtra, DateTime? desdeFecha)
+        {
+            var query = await PrepararQueryAsync(
+                servidor, idCartera, Resultado.FilaDeTrabajo, idEjecutivo, idConsulta,
+                parametrosExtra, agruparExtra, desdeFecha);
+            return $"SET DATEFORMAT YMD;\r\n{query}";
+        }
+
+        private async Task<string> PrepararQueryAsync(
+            string servidor, int idCartera, Resultado modoResultado, int idEjecutivo, int? idConsulta,
+            IEnumerable<ParameterDto>? parametrosExtra, IEnumerable<AgruparDTO>? agruparExtra, DateTime? desdeFecha)
+        {
+            var parametros = parametrosExtra?.ToList() ?? new List<ParameterDto>();
+            var agrupaciones = agruparExtra?.ToList() ?? new List<AgruparDTO>();
+            ConsultaConfigDto? configuracion = null;
+
+            if (idConsulta.GetValueOrDefault() > 0)
+            {
+                configuracion = await _consultaConfigDAO.GetConsultaConfigAsync(servidor, idConsulta!.Value, idCartera)
+                    ?? throw new ArgumentException($"La consulta {idConsulta.Value} no está disponible para la cartera {idCartera}.");
+            }
+
+            await ConsultaGenerador.CargarDesdeBDAsync(_dbContFactory, servidor);
+
+            var (tblParametros, tblAgrupar, fechaDesde) = InicializarTablas(idCartera, idConsulta, desdeFecha);
+            var fechaMinima = AccionamientosReportRules.ObtenerFechaMinima(idCartera, DateTime.Today);
+            if (fechaDesde.Date < fechaMinima)
+                throw new ArgumentException($"DesdeFecha no puede ser anterior al mínimo de la cartera ({fechaMinima:dd/MM/yyyy}).");
+
+            if (configuracion != null)
+                idConsulta = AplicarConsultaBase(configuracion, parametros, agrupaciones, idConsulta!.Value);
+
+            var errorValidacion = ProcesarYValidarParametros(parametros, tblParametros);
+            if (!string.IsNullOrEmpty(errorValidacion))
+                throw new ArgumentException($"Error en validación de parámetros: {errorValidacion}");
+
+            ProcesarAgrupacionesExtra(agrupaciones, tblAgrupar);
+            var conceptoPrincipal = DeterminarConceptoPrincipal(parametros, agrupaciones);
+
+            // 0 (y la ausencia de consulta) limita a los ejecutivos propios; -1 no limita.
+            return await new ConsultaGenerador(_dbContFactory).QueryGeneral(
+                servidor, idCartera, conceptoPrincipal, tblParametros, tblAgrupar,
+                modoResultado, fechaDesde, idEjecutivo, idConsulta ?? 0);
+        }
+
+        /// <summary>
+        /// Una consulta guardada de cuentas se aplica como subconsulta, así que sus filtros no deben
+        /// repetirse como filtros de Generales. Una guardada desde Generales no tiene subconsulta:
+        /// sus filtros son los que envía el cliente.
+        /// </summary>
+        private static int AplicarConsultaBase(
+            ConsultaConfigDto configuracion, List<ParameterDto> parametros, List<AgruparDTO> agrupaciones, int idConsulta)
+        {
+            var conceptosGuardados = configuracion.Parametros.Select(p => p.Concepto)
+                .Concat(configuracion.Agrupaciones.Select(a => a.Concepto)).ToList();
+            if (conceptosGuardados.Count > 0 && conceptosGuardados.All(EsConceptoGenerales))
+                return -1;
+
+            var enviados = parametros.Where(p => !EsConceptoGenerales(p.Concepto)).ToList();
+            var gruposEnviados = agrupaciones.Where(a => !EsConceptoGenerales(a.Concepto)).ToList();
+            if (enviados.Count == 0 && gruposEnviados.Count == 0)
+                return idConsulta;
+
+            // Legacy guarda los IDs sin signo y deja el ≠ en Valores; la web manda "<>1012,<>1015".
+            static string Compactar(string? valores, string? parametros)
+            {
+                var expresion = string.IsNullOrWhiteSpace(parametros) || parametros.Trim().Equals("AND", StringComparison.OrdinalIgnoreCase)
+                    ? valores : parametros;
+                static string Limpiar(string? texto) => Regex.Replace(texto ?? "", @"[\s']+", "")
+                    .Replace("≠", "<>").Replace("≤", "<=").Replace("≥", ">=");
+                static string Signo(string texto) => Regex.Match(texto, "^(<>|<=|>=|<|>|=)").Value;
+
+                var signoBase = Signo(Limpiar(valores));
+                if (signoBase == "") signoBase = "=";
+                return string.Join(",", Limpiar(expresion).Split(',')
+                    .Select(parte => Signo(parte) == "" ? signoBase + parte : parte));
+            }
+            bool sinCambios =
+                enviados.Count == configuracion.Parametros.Count &&
+                gruposEnviados.Count == configuracion.Agrupaciones.Count &&
+                enviados.All(e => configuracion.Parametros.Any(g =>
+                    g.Concepto == e.Concepto && g.Campo == e.Campo &&
+                    Compactar(g.Valores, g.Parametros) == Compactar(e.Valores, e.Parámetros))) &&
+                gruposEnviados.All(e => configuracion.Agrupaciones.Any(g =>
+                    g.Concepto == e.Concepto && g.Campo == e.Campo));
+            if (!sinCambios)
+                throw new ArgumentException("Los filtros de cuentas no coinciden con la consulta guardada. Guarde los cambios de la consulta antes de usarla en Consultas Generales.");
+
+            parametros.RemoveAll(p => !EsConceptoGenerales(p.Concepto));
+            agrupaciones.RemoveAll(a => !EsConceptoGenerales(a.Concepto));
+            return idConsulta;
+        }
+
         #region Métodos de Inicialización
         private (DataTable tblParametros, DataTable tblAgrupar, DateTime fechaDesde) InicializarTablas(
             int idCartera, int? idConsulta, DateTime? desdeFecha)
@@ -164,8 +250,7 @@ namespace Loki.Mark.Consulta.Generales.DAOs
             // 0 también es un registro sintético de la lista, no un ID válido.
             if (idConsulta.GetValueOrDefault() > 0)
                 AplicarConsultaGuardada(idConsulta.Value, ref idCartera, ref fechaDesde, desdeFecha.HasValue);
-            else
-                tblParametros.Rows.Add("Cuenta", "idCartera", idCartera.ToString(), "AND", "int");
+
 
             return (tblParametros, tblAgrupar, fechaDesde);
         }
@@ -198,14 +283,14 @@ namespace Loki.Mark.Consulta.Generales.DAOs
             foreach (var parametro in parametrosExtra)
             {
                 ValidarCampoGenerales(parametro.Concepto, parametro.Campo);
-                ValidarIdentificadorCatalogo(parametro.Concepto, parametro.Campo, parametro.Parámetros);
-                var (simbolo, valor) = ExtraerSimboloYValor(parametro.Valores);
-                var error = ValidarYAgregarParametro(
-                    parametro.Concepto, parametro.Campo, simbolo, valor,
-                    parametro.Parámetros, tblParametros);
+                foreach (var (simbolo, valor) in SepararExpresiones(parametro))
+                {
+                    var error = ValidarYAgregarParametro(
+                        parametro.Concepto, parametro.Campo, simbolo, valor, valor, tblParametros);
 
-                if (!string.IsNullOrEmpty(error))
-                    return error;
+                    if (!string.IsNullOrEmpty(error))
+                        return error;
+                }
             }
             return null;
         }
@@ -215,12 +300,52 @@ namespace Loki.Mark.Consulta.Generales.DAOs
             if (string.IsNullOrEmpty(valores))
                 return ("=", "");
 
-            var simbolos = new[] { "≠", "≤", "≥", ">", "<", "=" };
-            var simboloEncontrado = simbolos.FirstOrDefault(valores.StartsWith);
+            valores = valores.Trim();
+            var simbolos = new[] { "<>", "!=", "<=", ">=", "≠", "≤", "≥", ">", "<", "=" };
+            var simboloEncontrado = simbolos.FirstOrDefault(s => valores.StartsWith(s, StringComparison.Ordinal));
+            if (simboloEncontrado == null)
+                return ("=", valores);
 
-            return simboloEncontrado != null
-                ? (simboloEncontrado, valores.Substring(simboloEncontrado.Length).Trim())
-                : ("=", valores.Trim());
+            var simboloCanonico = simboloEncontrado switch
+            {
+                "<>" or "!=" => "≠",
+                "<=" => "≤",
+                ">=" => "≥",
+                _ => simboloEncontrado
+            };
+            return (simboloCanonico, valores.Substring(simboloEncontrado.Length).Trim());
+        }
+
+        private static readonly Regex SeparadorExpresiones =
+            new(@",(?=\s*(?:<|>|=|!=|≠|≤|≥))", RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// Convierte el filtro recibido en condiciones individuales. Acepta tanto la expresión con signo
+        /// en ambos campos ("=2301,=2302") como el formato Legacy (etiqueta en Valores, IDs en Parámetros).
+        /// </summary>
+        private List<(string simbolo, string valor)> SepararExpresiones(ParameterDto parametro)
+        {
+            bool esCatalogo = CamposCatalogoLegacy[ResolverConceptoLegacy(parametro.Concepto)].Contains(parametro.Campo);
+            if (!esCatalogo)
+                return SeparadorExpresiones.Split(parametro.Valores ?? "").Select(ExtraerSimboloYValor).ToList();
+
+            var ids = parametro.Parámetros?.Trim();
+            if (string.IsNullOrEmpty(ids) || ids.Equals("AND", StringComparison.OrdinalIgnoreCase))
+                ids = parametro.Valores ?? "";
+
+            // Sin signo en los IDs, el operador es el que acompaña a la etiqueta.
+            var simboloEtiqueta = ExtraerSimboloYValor(parametro.Valores).simbolo;
+            string[] partes = parametro.Campo == "Municipio"
+                ? ids.Split("','").SelectMany(parte => SeparadorExpresiones.Split(parte)).ToArray()
+                : ids.Split(',');
+
+            return partes.Select(parte =>
+            {
+                var (simbolo, id) = ExtraerSimboloYValor(parte);
+                bool traeSimbolo = id.Length != parte.Trim().Length;
+                ValidarIdentificadorCatalogo(parametro.Concepto, parametro.Campo, id);
+                return (traeSimbolo ? simbolo : simboloEtiqueta, id);
+            }).ToList();
         }
 
         private string ValidarYAgregarParametro(string concepto, string campo, string simbolo,
@@ -236,7 +361,7 @@ namespace Loki.Mark.Consulta.Generales.DAOs
                 return errorValidacion;
 
             // Validaciones específicas por concepto
-            return concepto?.ToLower() switch
+            var error = concepto?.ToLower() switch
             {
                 "teléfonos" => ValidarParametroTelefonos(campo, simbolo, valor, id, signos, drFila),
                 "gestiones" => ValidarParametroGestiones(campo, simbolo, valor, id, signos, drFila),
@@ -245,6 +370,13 @@ namespace Loki.Mark.Consulta.Generales.DAOs
                 "chats" => ValidarParametroChats(campo, simbolo, valor, id, signos, drFila),
                 _ => ValidarParametroGeneral(campo, simbolo, valor, id, signos, drFila)
             };
+            if (!string.IsNullOrEmpty(error))
+                return error;
+
+            // Las listas se aplican con IN / NOT IN (o LIKE): un rango se perdería sin avisar.
+            return drFila["Dato"].ToString() == "list" && simbolo != "=" && simbolo != "≠"
+                ? $"El campo '{campo}' solo admite los operadores = y ≠."
+                : null;
         }
 
         private string ValidarConsistenciaSimbolos(DataRow drFila, string signos, string simbolo)
@@ -285,6 +417,7 @@ namespace Loki.Mark.Consulta.Generales.DAOs
                 "entidadfederativa" => ValidarEntidadFederativa(campo, simbolo, valor, drFila),
                 "clase" or "telefonía" or "origen" or "confirmado" or "municipio"
                     => ValidarCampoCatalogo(campo, simbolo, valor, id, drFila),
+                "extensión" => ValidarExtension(campo, simbolo, valor, drFila),
                 "últimamarcación" => ValidarFecha(campo, simbolo, valor, signos, drFila, "date"),
                 _ => ValidarNumeroEntero(campo, simbolo, valor, signos, drFila)
             };
@@ -378,7 +511,7 @@ namespace Loki.Mark.Consulta.Generales.DAOs
             if (!long.TryParse(valor, out _) || valor.Trim().Length > 5 || valor.Trim().Length < 3 || valor.Contains("-"))
                 return "La extensión debe ser de 3 a 5 dígitos.";
 
-            return ValidarDuplicadoYActualizar(drFila, simbolo, $"\"{valor.ToUpper()}\"", $"'{valor.ToUpper()}'", "list");
+            return ValidarDuplicadoYActualizar(drFila, simbolo, $"\"{valor}\"", long.Parse(valor).ToString(), "list");
         }
 
         private string ValidarCorreo(string campo, string simbolo, string valor, DataRow drFila)
@@ -411,20 +544,17 @@ namespace Loki.Mark.Consulta.Generales.DAOs
 
         private string ValidarCampoCatalogo(string campo, string simbolo, string valor, string id, DataRow drFila)
         {
-            if (drFila["Parámetros"].ToString().Contains(id))
+            var parametro = campo == "Municipio" ? $"'{id.Replace("'", "''")}'" : id;
+            if (drFila["Parámetros"].ToString().Split(", ").Contains(parametro))
                 return "Ya estableció dicho parámetro.";
 
-            var separador = campo == "Municipio" ? "','" : ",";
-            var parametros = string.IsNullOrEmpty(drFila["Parámetros"].ToString())
-                ? id
-                : $"{drFila["Parámetros"]}{separador}{id}";
-
-            ActualizarFilaParametro(drFila, $"{simbolo} {valor}", parametros, "list");
+            ActualizarFilaParametro(drFila, $"{simbolo} {valor}", parametro, "list");
             return null;
         }
 
         private string ValidarTextoBusqueda(string campo, string simbolo, string valor, DataRow drFila)
         {
+            valor = valor.Trim('%');
             return ValidarDuplicadoYActualizar(drFila, simbolo, $"\"{valor}\"", $"'%{valor}%'", "list");
         }
 
@@ -447,27 +577,6 @@ namespace Loki.Mark.Consulta.Generales.DAOs
         #endregion
 
         #region Métodos de Construcción y Ejecución de Query
-        private async Task<string> ConstruirQueryConEnmascaramiento(
-            string servidor, int idCartera, string conceptoPrincipal, DataTable tblParametros,
-            DataTable tblAgrupar, Resultado modoResultado, DateTime fechaDesde,
-            int? idConsulta, int jerarquia)
-        {
-            var consulta = new ConsultaGenerador(_dbContFactory);
-
-            var query = await consulta.QueryGeneral(
-                servidor, idCartera, conceptoPrincipal, tblParametros, tblAgrupar,
-                modoResultado, fechaDesde, 0, idConsulta ?? 0);
-
-            LogJerarquiaEnmascaramiento(jerarquia, modoResultado);
-
-            // Aplicar enmascaramiento según jerarquía si es detalle
-            if (modoResultado == Resultado.Detalle && jerarquia < 3)
-                query = AplicarEnmascaramientoCuenta(query, idCartera);
-
-            Console.WriteLine(query);
-            return $"WAITFOR DELAY '00:00:00'; USE dbCollection; SET DATEFORMAT YMD;\r\n{query}";
-        }
-
         private void LogJerarquiaEnmascaramiento(int jerarquia, Resultado modoResultado)
         {
             Console.WriteLine($"   Aplicar enmascaramiento: {(modoResultado == Resultado.Detalle && jerarquia < 3 ? "SÍ" : "NO")}");
@@ -651,7 +760,7 @@ namespace Loki.Mark.Consulta.Generales.DAOs
 
             if (string.IsNullOrWhiteSpace(identificadores) ||
                 identificadores.Split(',').Any(id =>
-                    !int.TryParse(id.Trim(), System.Globalization.NumberStyles.None,
+                    !long.TryParse(id.Trim(), System.Globalization.NumberStyles.None,
                         System.Globalization.CultureInfo.InvariantCulture, out _)))
                 throw new ArgumentException($"El identificador de catálogo para '{campo}' debe ser una lista de enteros no negativos.");
         }

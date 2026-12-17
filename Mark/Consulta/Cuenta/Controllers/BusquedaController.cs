@@ -14,6 +14,9 @@ using static CoorinWeb.Loki.Global.AccionamientosQueryHelper;
 using CoorinWeb.Loki.Global;
 using Loki.Mark.Administracion.Carteras.Interfaces;
 using Loki.Mark.Administracion.Campanias.Interfaces;
+using Loki.DTOs.GeneralesDTOs;
+using Loki.Mark.Consulta.Generales.DAOs;
+using Loki.Mark.Consulta.Generales.Interfaces;
 using System.Collections;
 using System.Globalization;
 using System.Text.RegularExpressions;
@@ -32,14 +35,16 @@ namespace Loki.Controllers
         private readonly ILogger<BusquedasController> _logger;
         private readonly ICarterasDAOs _carterasDao;
         private readonly ICampaniasDao _campaniasDao;
+        private readonly IGeneralesDao _generalesDao;
 
-        public BusquedasController(IBusqueda busquedasService, ILogger<BusquedasController> logger, IDbContextFactory dbContextFactory, ICarterasDAOs carterasdao, ICampaniasDao campaniasDao)
+        public BusquedasController(IBusqueda busquedasService, ILogger<BusquedasController> logger, IDbContextFactory dbContextFactory, ICarterasDAOs carterasdao, ICampaniasDao campaniasDao, IGeneralesDao generalesDao)
         {
             _busquedasService = busquedasService;
             _logger = logger;
             _dbContextFactory = dbContextFactory;
             _carterasDao = carterasdao;
             _campaniasDao = campaniasDao;
+            _generalesDao = generalesDao;
         }
 
         /// <summary>Lista las consultas guardadas por el ejecutivo autenticado y disponibles para una cartera.</summary>
@@ -289,37 +294,58 @@ namespace Loki.Controllers
             if (request.IdCampania <= 0 || request.IdCartera <= 0 || request.IdProducto < 0)
                 return BadRequest(new { error = "IdCampania e IdCartera deben ser positivos; IdProducto debe ser cero o positivo." });
 
-            if (request.IdConsulta.HasValue)
+            // La misma ruta atiende Cuentas y Generales; el concepto de los criterios indica el origen.
+            var conceptoGenerales = request.Parametros.Select(p => p.Concepto)
+                .Concat(request.Agrupar.Select(a => a.Concepto))
+                .FirstOrDefault(GeneralesDao.EsConceptoGenerales);
+
+            if (request.IdConsulta.HasValue && conceptoGenerales == null)
                 return BadRequest(new { error = "Para una consulta guardada use POST /api/carteras/cargar-consulta. Esta ruta recibe criterios dinámicos." });
 
             try
             {
-                var campañasPermitidas = await _campaniasDao.GetCampañasEncargado(servidor, idEjecutivo);
-                bool campañaAutorizada = campañasPermitidas?
-                    .OfType<IDictionary<string, object>>()
-                    .Any(fila => fila.TryGetValue("idCampaña", out var id) &&
-                        int.TryParse(Convert.ToString(id, CultureInfo.InvariantCulture), NumberStyles.Integer,
-                            CultureInfo.InvariantCulture, out var idCampaniaDevuelta) &&
-                        idCampaniaDevuelta == request.IdCampania) == true;
-
-                if (!campañaAutorizada)
+                if (await _campaniasDao.GetCampañaDelEncargado(servidor, idEjecutivo, request.IdCampania) == null)
                     return Forbid();
 
-                var query = await _busquedasService.GenerarQueryFilasTrabajoAsync(
-                    request.IdProducto,
-                    request.IdCartera,
-                    servidor,
-                    request.Parametros,
-                    request.Agrupar,
-                    request.DesdeFecha);
+                string query;
+                bool incluirUsuario = request.IncluirUsuario;
+                bool incluirTelefono = request.IncluirTelefono;
+                if (conceptoGenerales != null)
+                {
+                    query = await _generalesDao.GenerarQueryFilasTrabajoAsync(
+                        request.IdCartera,
+                        servidor,
+                        idEjecutivo,
+                        request.IdConsulta,
+                        request.Parametros.Select(p => new ParameterDto
+                        {
+                            Concepto = p.Concepto, Campo = p.Campo, Valores = p.Valores, Parámetros = p.Parámetros, Dato = p.Dato
+                        }),
+                        request.Agrupar.Select(a => new AgruparDTO { Concepto = a.Concepto, Campo = a.Campo }),
+                        request.DesdeFecha);
+
+                    // frmCargaFilas deshabilita Usuario para Teléfonos y Teléfono para Negociaciones.
+                    incluirUsuario &= !conceptoGenerales.Trim().Equals("Teléfonos", StringComparison.OrdinalIgnoreCase);
+                    incluirTelefono &= !conceptoGenerales.Trim().Equals("Negociaciones", StringComparison.OrdinalIgnoreCase);
+                }
+                else
+                {
+                    query = await _busquedasService.GenerarQueryFilasTrabajoAsync(
+                        request.IdProducto,
+                        request.IdCartera,
+                        servidor,
+                        request.Parametros,
+                        request.Agrupar,
+                        request.DesdeFecha);
+                }
 
                 // El generador siempre selecciona idCuenta; el checkbox Legacy
                 // chkCuenta está marcado y deshabilitado.
                 var resultado = await _carterasDao.CargaFilasConsulta(
                     request.IdCampania,
                     query,
-                    request.IncluirUsuario,
-                    request.IncluirTelefono,
+                    incluirUsuario,
+                    incluirTelefono,
                     servidor);
 
                 return Ok(new { mensaje = "Filas de trabajo cargadas correctamente.", resultado });

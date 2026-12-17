@@ -430,6 +430,8 @@ builder.Services.AddScoped<IPlantillasCorreoDao, PlantillasCorreoDao>();
 //frases
 builder.Services.AddScoped<IFrases, Loki.Mark.Administracion.Gespa.Frases.DAOs.FrasesDao>();
 builder.Services.AddScoped<IFrasesService, FrasesServices>();
+//registro de errores de la web (LogErrorApp)
+builder.Services.AddScoped<Loki.Mark.Administracion.LogError.Interfaces.ILogErrorDao, Loki.Mark.Administracion.LogError.DAOs.LogErrorDao>();
 
 #endregion
 

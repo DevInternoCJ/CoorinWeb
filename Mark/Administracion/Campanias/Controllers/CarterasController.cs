@@ -495,17 +495,9 @@ namespace Loki.Mark.Administracion.Carteras.Controllers
 			}
 		}
 
-		private async Task<IDictionary<string, object>?> ObtenerCampañaDelEncargadoAsync(
+		private Task<IDictionary<string, object>?> ObtenerCampañaDelEncargadoAsync(
 			string servidor, int idEjecutivo, int idCampaña)
-		{
-			var campañas = await _campaniasDao.GetCampañasEncargado(servidor, idEjecutivo, null, null);
-			return campañas?
-				.OfType<IDictionary<string, object>>()
-				.FirstOrDefault(fila =>
-					fila.TryGetValue("idCampaña", out var id) &&
-					int.TryParse(Convert.ToString(id), out var idDevuelto) &&
-					idDevuelto == idCampaña);
-		}
+			=> _campaniasDao.GetCampañaDelEncargado(servidor, idEjecutivo, idCampaña);
 	}
 }
 

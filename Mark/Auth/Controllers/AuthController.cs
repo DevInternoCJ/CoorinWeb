@@ -261,6 +261,37 @@ namespace Loki.Mark.Auth.Controllers
 			return token;
 		}
 
+		[HttpPost("renovar-token")]
+		[Authorize]
+		[SwaggerOperation(
+			Summary = "Renovar Token",
+			Description = "Emite un nuevo JWT para el titular de un token vigente, siempre que su sesión " +
+			"siga activa en la base de datos. No recibe body."
+		)]
+		[ProducesResponseType(typeof(object), StatusCodes.Status200OK)] // { token }
+		[ProducesResponseType(StatusCodes.Status401Unauthorized)]
+		public async Task<IActionResult> RenovarToken()
+		{
+			string? servidor = User.FindFirst("Servidor")?.Value;
+			string? usuario = User.FindFirst("Usuario")?.Value;
+			if (string.IsNullOrWhiteSpace(servidor) ||
+				string.IsNullOrWhiteSpace(usuario) ||
+				!int.TryParse(User.FindFirst("idEjecutivo")?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var idEjecutivo) ||
+				idEjecutivo <= 0)
+			{
+				return Unauthorized(new { error = "El token no contiene los claims 'Servidor', 'Usuario' e 'idEjecutivo' válidos." });
+			}
+
+			// Una sesión cerrada (por el ejecutivo o por un supervisor) no debe poder renovarse.
+			var tieneSesion = await _authService.ValidateExistingSessionAsync(servidor, idEjecutivo);
+			if (tieneSesion != 1)
+				return Unauthorized(new { error = "La sesión del ejecutivo ya no está activa." });
+
+			var token = GenerateJwtToken(new AuthRequest { Usuario = usuario, Servidor = servidor }, idEjecutivo);
+
+			return Ok(new { token });
+		}
+
 		[HttpPut("cerrar-sesion")]
 		[Authorize]
 		[SwaggerOperation(

@@ -70,7 +70,7 @@ namespace Loki.Mark.Consulta.Cuenta.Services
             await ValidarProductoPerteneceACarteraAsync(servidor, idCartera, idProducto);
 
             var (tblParametros, tblAgrupar) = ConstruirParametrosConsulta(
-                idCartera, parametrosExtra, agruparExtra, idConsulta: null);
+                parametrosExtra, agruparExtra);
             var camposProducto = tblParametros.AsEnumerable()
                 .Where(row => string.Equals(row["Concepto"]?.ToString(), "Producto", StringComparison.Ordinal))
                 .Select(row => row["Campo"]?.ToString())
@@ -121,7 +121,7 @@ namespace Loki.Mark.Consulta.Cuenta.Services
                     throw new ArgumentException($"DesdeFecha no puede ser anterior al mínimo de la cartera ({fechaMinima:dd/MM/yyyy}).");
 
                 var (tblParametros, tblAgrupar) = ConstruirParametrosConsulta(
-                    finalIdCartera, parametrosExtra, agruparExtra, idConsulta);
+                    parametrosExtra, agruparExtra);
 
                 var camposProducto = tblParametros.AsEnumerable()
                     .Where(row => string.Equals(row["Concepto"]?.ToString(), "Producto", StringComparison.Ordinal))
@@ -363,17 +363,12 @@ namespace Loki.Mark.Consulta.Cuenta.Services
         }
 
         private (DataTable Parametros, DataTable Agrupar) ConstruirParametrosConsulta(
-            int idCartera, IEnumerable<ParametroDto>? parametrosExtra, IEnumerable<AgruparDto>? agruparExtra, int? idConsulta)
+            IEnumerable<ParametroDto>? parametrosExtra, IEnumerable<AgruparDto>? agruparExtra)
         {
             var tblParametros = CrearTablaParametros();
             var tblAgrupar = CrearTablaAgrupar();
 
-            // Solo agregar parámetro básico de cartera cuando no hay idConsulta
-            if (!idConsulta.HasValue)
-            {
-                tblParametros.Rows.Add("idCartera", "=", idCartera.ToString(), "AND", "int");
-            }
-
+            // GeneraQueryCuentas ya restringe por cartera en su WHERE base.
             ProcesarParametrosExtra(parametrosExtra, tblParametros);
             ProcesarAgruparExtra(agruparExtra, tblAgrupar);
 
@@ -449,8 +444,12 @@ namespace Loki.Mark.Consulta.Cuenta.Services
             ArrayList listaColumnas = new ArrayList();
             var conteo = esDetalleResultado ? Resultado.Detalle : Resultado.Contar;
 
+            string letraServidor;
+            using (var connection = _dbContFactory.GetSqlConnection(servidor, "Collection"))
+                letraServidor = ServerLetterResolver.FromDataSource(connection.DataSource);
+
             var queryData = ConsultaGenerador.GeneraQueryCuentas(
-                idProducto, parametros, agrupar, conteo, fechaDesde, idCartera, ref listaColumnas);
+                idProducto, parametros, agrupar, conteo, fechaDesde, idCartera, ref listaColumnas, letraServidor);
 
             string queryFinal = $"WAITFOR DELAY '00:00:00'; USE dbCollection; SET DATEFORMAT YMD;\r\n{queryData.Query}";
             Console.WriteLine(" Query generado \n" + queryFinal);
@@ -700,59 +699,16 @@ namespace Loki.Mark.Consulta.Cuenta.Services
 
             string valoresLimpios = valores.Trim();
 
-            // Para campos de lista (como situación), extraer solo el ID
+            // Operadores, listas y formato se normalizan en GeneraQueryCuentas: aquí no se
+            // deben quitar signos ni valores porque se perderían filtros sin avisar.
             if (tipoDato?.ToLower() == "list" && concepto?.ToLower() == "cuenta" && campo?.ToLower() == "situación")
             {
-                if (valoresLimpios.Contains("Sondeo") || valoresLimpios.Contains("1042"))
-                {
-                    return "1042";
-                }
-                // Extraer solo números si hay texto
-                var match = Regex.Match(valoresLimpios, @"\d+");
-                if (match.Success)
-                {
-                    return match.Value;
-                }
+                // "Sondeo" puede llegar como etiqueta, sin su ID de catálogo.
+                valoresLimpios = Regex.Replace(valoresLimpios, @"^(=|≠|<>)?\s*Sondeo$", "${1}1042", RegexOptions.IgnoreCase);
             }
 
-            // Para fechas, asegurar formato correcto
             if (tipoDato?.ToLower() == "date")
-            {
-                // Reemplazar caracteres problemáticos
-                valoresLimpios = valoresLimpios.Replace("≠", "<>").Replace("?", "<>");
-
-                // Agregar comillas simples si es necesario
-                if (!valoresLimpios.Contains("'") && Regex.IsMatch(valoresLimpios, @"\d"))
-                {
-                    var match = Regex.Match(valoresLimpios, @"([<>]=?|=|<>)\s*(\d{4}-\d{2}-\d{2})");
-                    if (match.Success)
-                    {
-                        valoresLimpios = $"{match.Groups[1].Value} '{match.Groups[2].Value}'";
-                    }
-                }
-
-                // Limpiar comillas dobles
-                valoresLimpios = valoresLimpios.Replace("''", "'");
-            }
-
-            // Para conteos, asegurar formato correcto
-            if (tipoDato?.ToLower() == "int")
-            {
-                valoresLimpios = valoresLimpios.Replace("≠", "<>");
-            }
-
-            // Para campos char/texto, asegurar formato correcto si es una lista
-            if (tipoDato?.ToLower() == "char" && valoresLimpios.Contains(","))
-            {
-                if (!valoresLimpios.Contains("'"))
-                {
-                    var valoresArray = valoresLimpios.Split(',');
-                    var valoresConComillas = string.Join(", ", valoresArray.Select(v => $"'{v.Trim().Replace("=", "").Replace("≠", "")}'"));
-                    valoresLimpios = valoresConComillas;
-                }
-            }
-
-            return valoresLimpios;
+                valoresLimpios = valoresLimpios.Replace("?", "<>");            return valoresLimpios;
         }
 
         private bool EsColumnaCuenta(string nombreColumna)
@@ -816,6 +772,10 @@ namespace Loki.Mark.Consulta.Cuenta.Services
             public static void FilaTotales(ref DataTable tblTabla)
             {
                 if (tblTabla.Rows.Count == 0) return;
+
+                // Load copia el NOT NULL de SQL; la fila de totales deja vacías las columnas agrupadas.
+                foreach (DataColumn col in tblTabla.Columns)
+                    col.AllowDBNull = true;
 
                 DataRow totalRow = tblTabla.NewRow();
 

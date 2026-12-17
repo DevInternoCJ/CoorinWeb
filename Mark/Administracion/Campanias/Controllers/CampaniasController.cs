@@ -147,14 +147,8 @@ namespace Loki.Mark.Administracion.Campanias.Controllers
 			}
 			if (idCampaña <= 0) return BadRequest("El parámetro 'idCampaña' es inválido.");
 
-			var campañasDelEncargado = await _campaniasDao.GetCampañasEncargado(
-				servidorClaim, idEjecutivoAutenticado, null, null);
-			bool campañaAdministrable = campañasDelEncargado?
-				.OfType<IDictionary<string, object>>()
-				.Any(fila => fila.TryGetValue("idCampaña", out var id) &&
-					int.TryParse(Convert.ToString(id), out var idDevuelto) &&
-					idDevuelto == idCampaña) == true;
-			if (!campañaAdministrable) return Forbid();
+			if (await _campaniasDao.GetCampañaDelEncargado(servidorClaim, idEjecutivoAutenticado, idCampaña) == null)
+				return Forbid();
 
 			var resultado = await _campaniasDao.PatchEnciendeApagaCampañas(servidorClaim, idCampaña, dto.Encender);
 

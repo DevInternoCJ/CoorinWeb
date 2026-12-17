@@ -581,10 +581,20 @@ namespace Loki.Mark.Consulta.Productividad.Services
             if (izquierda is IComparable comparable && izquierda.GetType() == derecha!.GetType())
                 return comparable.CompareTo(derecha);
 
+            // Hora llega con tipos numéricos distintos: la fila del SP y las horas que agrega
+            // CompletarHorasSinDatos (int). Compararlas como texto dejaba "22" antes de "9".
+            // Los nulos ya regresaron arriba.
+            if (EsNumero(izquierda!) && EsNumero(derecha!))
+                return Convert.ToDouble(izquierda, CultureInfo.InvariantCulture)
+                    .CompareTo(Convert.ToDouble(derecha, CultureInfo.InvariantCulture));
+
             return StringComparer.CurrentCultureIgnoreCase.Compare(
                 Convert.ToString(izquierda, CultureInfo.CurrentCulture),
                 Convert.ToString(derecha, CultureInfo.CurrentCulture));
         }
+
+        private static bool EsNumero(object valor) =>
+            EsTipoEntero(valor.GetType()) || valor is decimal or double or float;
 
         private async Task<object> EjecutarConsultaPivot(SqlConnection connection, string indicador, DataTable tblEjecutivos)
         {

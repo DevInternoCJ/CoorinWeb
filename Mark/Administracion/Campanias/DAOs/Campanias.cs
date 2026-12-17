@@ -36,6 +36,40 @@ namespace Loki.Mark.Administracion.Campanias.DAOs
             );
         }
 
+        public async Task<IDictionary<string, object>?> GetCampañaDelEncargado(string servidor, int idEncargado, int idCampaña)
+        {
+            // CampañasDelEncargado requiere cartera y producto (igual que en Legacy), por lo que
+            // se obtienen de la propia campaña. Son dos consultas porque AMS.Campañas es una tabla
+            // en memoria y no admite transacciones entre bases de datos.
+            short? idProducto;
+            using (var memoria = _dbContFactory.GetSqlConnection(servidor, "Memory"))
+            {
+                idProducto = (await _daoBase.ExecuteQueryAsync<short?>(
+                    memoria,
+                    "SELECT idProducto FROM AMS.Campañas WHERE idCampaña = @idCampaña",
+                    new { idCampaña })).FirstOrDefault();
+            }
+            if (idProducto is null) return null;
+
+            short? idCartera;
+            using (var collection = _dbContFactory.GetSqlConnection(servidor, "Collection"))
+            {
+                idCartera = (await _daoBase.ExecuteQueryAsync<short?>(
+                    collection,
+                    "SELECT idCartera FROM dbo.Productos WHERE idProducto = @idProducto",
+                    new { idProducto })).FirstOrDefault();
+            }
+            if (idCartera is null) return null;
+
+            var campañas = await GetCampañasEncargado(servidor, idEncargado, idCartera, idProducto);
+            return campañas?
+                .OfType<IDictionary<string, object>>()
+                .FirstOrDefault(fila =>
+                    fila.TryGetValue("idCampaña", out var id) &&
+                    int.TryParse(Convert.ToString(id), out var idDevuelto) &&
+                    idDevuelto == idCampaña);
+        }
+
         public async Task<List<dynamic>?> PatchEnciendeApagaCampañas(string servidor, short idCampaña, bool Encender)
         {
             const string tipoBase = "Memory";

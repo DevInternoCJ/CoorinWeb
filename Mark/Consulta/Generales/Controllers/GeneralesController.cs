@@ -130,6 +130,7 @@ namespace Loki.Mark.Consulta.Generales.Controllers
                 servidorClaim,
                 request.TipoResultado,
                 jerarquia,
+                idEjecutivo,
                 request.IdConsulta,
                 request.ParametrosExtra,
                 request.AgruparExtra,

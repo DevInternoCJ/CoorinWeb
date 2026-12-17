@@ -156,11 +156,10 @@ namespace CoorinWeb.Loki.Global
             {
                 try
                 {
-                    using var dbContext = dbContextFactory.GetDbContext(servidor, "Collection");
-                    var conn = dbContext.Database.GetDbConnection();
-
-                    if (conn.State != System.Data.ConnectionState.Open)
-                        await conn.OpenAsync();
+                    // Conexión propia: el DbContext es compartido por toda la petición y cerrarlo aquí
+                    // rompía la segunda carga (p. ej. al buscar con una consulta guardada).
+                    using var conn = dbContextFactory.GetSqlConnection(servidor, "Collection");
+                    await conn.OpenAsync();
 
                     // 1. Cargar tabla Consultas
                     DataTable dtConsultas = new DataTable("Consultas");
@@ -1078,7 +1077,8 @@ namespace CoorinWeb.Loki.Global
             private static readonly HashSet<string> CamposConteoPermitidos = new(StringComparer.Ordinal)
             {
                 "Gestiones", "Visitas", "Comentarios", "Chats", "Correos", "Emails", "Cartas",
-                "Blasters", "SMSs", "Telegramas", "Domicilios", "Teléfonos", "Pagos", "SumaPagos"
+                "Blasters", "SMSs", "Telegramas", "Domicilios", "Teléfonos", "Pagos", "SumaPagos",
+                "Negociaciones", "Seguimientos"
             };
 
             private static readonly HashSet<string> CamposFechaPermitidos = new(StringComparer.Ordinal)
@@ -1112,31 +1112,85 @@ namespace CoorinWeb.Loki.Global
                 return campo;
             }
 
-            private static string NormalizarListaEnteros(string valores)
+            // Parámetros contiene la expresión que se ejecuta y Valores el texto mostrado.
+            // Los clientes que solo envían Valores dejan un conector ("AND") en Parámetros.
+            private static bool EsExpresionUtil(string? expresion)
             {
-                var ids = valores.Split(',')
-                    .Select(valor => valor.Trim().TrimStart('=', '≠').Trim())
-                    .ToArray();
-                if (ids.Length == 0 || ids.Any(id =>
-                        !int.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out _)))
-                    throw new ArgumentException("El filtro de catálogo debe contener únicamente IDs enteros no negativos.");
-
-                return string.Join(",", ids.Select(id => int.Parse(id, NumberStyles.None, CultureInfo.InvariantCulture)
-                    .ToString(CultureInfo.InvariantCulture)));
+                string limpia = expresion?.Trim() ?? "";
+                return limpia.Length > 0 &&
+                    !limpia.Equals("AND", StringComparison.OrdinalIgnoreCase) &&
+                    !limpia.Equals("OR", StringComparison.OrdinalIgnoreCase) &&
+                    SepararOperadorYLiteral(limpia).Literal.Length > 0;
             }
 
-            private static string NormalizarListaTextoSql(string valores)
+            private static string OperadorDeLista(IEnumerable<string?> operadores, string valores)
             {
-                string limpio = valores.Trim();
-                if (limpio.StartsWith("≠", StringComparison.Ordinal) || limpio.StartsWith("=", StringComparison.Ordinal))
-                    limpio = limpio.Substring(1).Trim();
+                var distintos = operadores.Where(operador => operador != null).Distinct().ToArray();
+                if (distintos.Length > 1)
+                    throw new ArgumentException("No se pueden combinar operadores distintos en el mismo filtro.");
+
+                // Legacy guarda los IDs sin signo y deja el ≠ solamente en Valores.
+                string operador = distintos.FirstOrDefault() ?? SepararOperador(valores).Operador ?? "=";
+                if (operador != "=" && operador != "<>")
+                    throw new ArgumentException("Este filtro solo admite los operadores = y ≠.");
+                return operador;
+            }
+
+            private static string CondicionListaEnteros(DataRow fila)
+            {
+                string valores = fila["Valores"].ToString() ?? "";
+                foreach (var candidato in new[] { fila["Parámetros"].ToString(), valores })
+                {
+                    if (!EsExpresionUtil(candidato)) continue;
+
+                    var partes = candidato!.Split(',').Select(SepararOperador).ToArray();
+                    var ids = new List<int>();
+                    foreach (var parte in partes)
+                        if (int.TryParse(parte.Literal, NumberStyles.None, CultureInfo.InvariantCulture, out var id))
+                            ids.Add(id);
+                    if (ids.Count != partes.Length) continue;
+
+                    string operador = OperadorDeLista(partes.Select(parte => parte.Operador), valores);
+                    return (operador == "<>" ? "NOT IN (" : "IN (") +
+                        string.Join(",", ids.Select(id => id.ToString(CultureInfo.InvariantCulture))) + ")";
+                }
+
+                throw new ArgumentException($"El filtro '{fila["Campo"]}' debe contener únicamente IDs de catálogo y se recibió '{valores}'. Elimínelo y vuelva a agregarlo.");
+            }
+
+            private static string CondicionListaTexto(DataRow fila)
+            {
+                string valores = fila["Valores"].ToString() ?? "";
+                string parametros = fila["Parámetros"].ToString() ?? "";
+                string expresion = EsExpresionUtil(parametros) ? parametros : valores;
+
+                var (operadorInicial, literal) = SepararOperador(expresion);
+                var operadores = new List<string?> { operadorInicial };
+                if (!EsListaSqlFormateada(literal))
+                    operadores.AddRange(expresion.Split(',').Select(valor => SepararOperador(valor).Operador));
+
+                return (OperadorDeLista(operadores, valores) == "<>" ? "NOT IN (" : "IN (") +
+                    NormalizarListaTextoSql(expresion) + ")";
+            }
+
+            private static string ExpresionComparaciones(DataRow fila)
+            {
+                string valores = fila["Valores"].ToString() ?? "";
+                string parametros = fila["Parámetros"].ToString() ?? "";
+                bool usarParametros = EsExpresionUtil(parametros) &&
+                    (SepararOperador(parametros).Operador != null || string.IsNullOrWhiteSpace(valores));
+                return usarParametros ? parametros : valores;
+            }
+
+            private static bool EsListaSqlFormateada(string texto) => Regex.IsMatch(
+                texto,
+                @"^\s*'(?:''|[^'])*'(?:\s*,\s*'(?:''|[^'])*')*\s*$",
+                RegexOptions.CultureInvariant);            private static string NormalizarListaTextoSql(string valores)
+            {
+                string limpio = SepararOperador(valores).Literal;
 
                 var valoresTexto = new List<string>();
-                bool esListaSqlFormateada = Regex.IsMatch(
-                    limpio,
-                    @"^\s*'(?:''|[^'])*'(?:\s*,\s*'(?:''|[^'])*')*\s*$",
-                    RegexOptions.CultureInvariant);
-                if (esListaSqlFormateada)
+                if (EsListaSqlFormateada(limpio))
                 {
                     int posicion = 0;
                     while (posicion < limpio.Length)
@@ -1180,7 +1234,7 @@ namespace CoorinWeb.Loki.Global
                 {
                     // Si no coincide exactamente con una lista de literales SQL,
                     // se interpreta íntegramente como dato y se escapa abajo.
-                    valoresTexto.AddRange(limpio.Split(',').Select(valor => valor.Trim().TrimStart('=', '≠')));
+                    valoresTexto.AddRange(limpio.Split(',').Select(valor => SepararOperador(valor).Literal));
                 }
 
                 if (valoresTexto.Count == 0)
@@ -1214,6 +1268,12 @@ namespace CoorinWeb.Loki.Global
 
             private static (string Operador, string Literal) SepararOperadorYLiteral(string valor)
             {
+                var (operador, literal) = SepararOperador(valor);
+                return (operador ?? "=", literal);
+            }
+
+            private static (string? Operador, string Literal) SepararOperador(string valor)
+            {
                 string limpio = valor.Trim();
                 foreach (var candidato in new[] { ">=", "<=", "<>", "!=", "≥", "≤", "≠", ">", "<", "=" })
                 {
@@ -1225,10 +1285,10 @@ namespace CoorinWeb.Loki.Global
                     return (operador, limpio.Substring(candidato.Length).Trim());
                 }
 
-                return ("=", limpio);
+                return (null, limpio);
             }
 
-            public static SqlQueryData GeneraQueryCuentas(object idProducto,DataTable tblParámetros, DataTable tblAgrupar,Resultado Conteo,DateTime Desde,object idCarteraParam,ref ArrayList listaColumnas)
+            public static SqlQueryData GeneraQueryCuentas(object idProducto,DataTable tblParámetros, DataTable tblAgrupar,Resultado Conteo,DateTime Desde,object idCarteraParam,ref ArrayList listaColumnas, string letraServidor = "")
             {
                 // Inicializamos SqlQueryData
                 var queryData = new SqlQueryData();
@@ -1252,7 +1312,7 @@ namespace CoorinWeb.Loki.Global
                 //       sGroupBy = "";
                 string sQuery = "SELECT \r\n",
       sSelect = Conteo == Resultado.Detalle
-        ? "\tC.idCuenta AS Cuenta, Car.Abreviación + CONVERT(VARCHAR(10), C.Expediente) AS Expediente, C.NombreDeudor, C.NúmeroCliente, C.Saldo \r\n"
+        ? "\tC.idCuenta AS Cuenta, Car.Abreviación + CONVERT(VARCHAR(10), C.Expediente) + '" + letraServidor + "' AS Expediente, C.NombreDeudor, C.NúmeroCliente, C.Saldo \r\n"
         : "\t COUNT(C.idCuenta) AS 'Cuentas', ISNULL(SUM(C.Saldo) ,0) AS 'Saldo' \r\n",
       sFrom = " FROM dbCollection..Cuentas C WITH (NOLOCK) \r\n",
       sWhere = " WHERE C.CuentaActiva = 1 AND C.idCartera = " + idCartera + (idProducto == null ? "" : " AND C.idProducto = " + idProducto) + " \r\n",
@@ -1269,9 +1329,7 @@ namespace CoorinWeb.Loki.Global
                 {
                     string concepto = drFila["Concepto"].ToString();
                     string campo = drFila["Campo"].ToString();
-                    string valores = drFila["Valores"].ToString();
                     campo = NormalizarCampoFiltroCuentas(concepto, campo);
-                    string sNot = valores.Contains("≠") ? "NOT" : "";
 
                     switch (concepto)
                     {
@@ -1280,15 +1338,15 @@ namespace CoorinWeb.Loki.Global
                             {
                                 sFrom += "\tINNER JOIN dbCollection..RelacionesCatálogos R ON C.idSituación = R.idValor1 \r\n";
                                 sFrom += "\tINNER JOIN dbCollection..ValoresCatálogo Nivel ON R.idValor2 = Nivel.idValor\r\n";
-                                sWhere += "\tAND R.idValor2 " + sNot + " IN (" + NormalizarListaEnteros(valores) + ") \r\n";
+                                sWhere += "\tAND R.idValor2 " + CondicionListaEnteros(drFila) + " \r\n";
                                 sWhere += "\tAND Nivel.idCatálogo = 4 \r\n";
                             }
                             else if (campo == "RFC")
-                                sWhere += "\tAND RTRIM(LTRIM(C.RFC)) " + sNot + " IN (" + NormalizarListaTextoSql(valores) + ") \r\n";
+                                sWhere += "\tAND RTRIM(LTRIM(C.RFC)) " + CondicionListaTexto(drFila) + " \r\n";
                             else if (campo == "Bloqueo")
-                                sWhere += "\tAND C." + campo + " " + sNot + " IN (" + NormalizarListaEnteros(valores) + ") \r\n";
+                                sWhere += "\tAND C." + campo + " " + CondicionListaEnteros(drFila) + " \r\n";
                             else
-                                sWhere += "\tAND C.id" + campo + " " + sNot + " IN (" + NormalizarListaEnteros(valores) + ") \r\n";
+                                sWhere += "\tAND C.id" + campo + " " + CondicionListaEnteros(drFila) + " \r\n";
                             break;
 
                         case "Producto":
@@ -1301,14 +1359,14 @@ namespace CoorinWeb.Loki.Global
                             //    sWhere += "\tAND ISNULL(Y.[" + campo + "], '') " + sNot + " IN (" + valores.Replace("=", "'").Replace("≠", "'").Replace(",", "',") + "') \r\n";
                             if (drFila["Dato"].ToString() == "char")
                             {
-                                sWhere += "\tAND ISNULL(Y.[" + campo + "], '') " + sNot + " IN (" + NormalizarListaTextoSql(valores) + ") \r\n";
+                                sWhere += "\tAND ISNULL(Y.[" + campo + "], '') " + CondicionListaTexto(drFila) + " \r\n";
                             }
 
                             else if (drFila["Dato"].ToString() == "int")
-                                foreach (var val in NormalizarComparacionesNumericas(valores))
+                                foreach (var val in NormalizarComparacionesNumericas(ExpresionComparaciones(drFila)))
                                     sWhere += "\tAND CASE WHEN ISNUMERIC(Y.[" + campo + "]) = 1 THEN CONVERT(MONEY, Y.[" + campo + "]) ELSE NULL END " + val + "\r\n";
                             else if (drFila["Dato"].ToString() == "date")
-                                foreach (var val in NormalizarComparacionesFecha(valores))
+                                foreach (var val in NormalizarComparacionesFecha(ExpresionComparaciones(drFila)))
                                     sWhere += "\tAND CASE WHEN ISDATE(Y.[" + campo + "]) = 1 THEN CONVERT(DATETIME, Y.[" + campo + "]) ELSE NULL END " + val + "\r\n";
                             else
                                 throw new ArgumentException($"El tipo de dato '{drFila["Dato"]}' no está permitido para el campo de producto '{campo}'.");
@@ -1341,8 +1399,11 @@ namespace CoorinWeb.Loki.Global
                                     case "SumaPagos": sNombreTabla = "Pagos"; sAlias = "SP"; break;
                                 }
 
-                                // SELECT
-                                sSelect += "\t,ISNULL(" + sAlias + ".Conteo,0) AS '" + drFila["Campo"].ToString() + "' \r\n";
+                                // SELECT. En conteos la columna no está agregada ni en el GROUP BY,
+                                // y una fila de trabajo solo debe llevar la llave de la cuenta.
+                                bool mostrarConteo = Conteo == Resultado.Detalle || Conteo == Resultado.Cuentas;
+                                if (mostrarConteo)
+                                    sSelect += "\t,ISNULL(" + sAlias + ".Conteo,0) AS '" + drFila["Campo"].ToString() + "' \r\n";
 
                                 // LEFT JOIN con conteo o suma
                                 string joinQuery = "\t LEFT JOIN ( SELECT COUNT(*) Conteo, idCuenta FROM dbCollection.." + sNombreTabla + " WITH (NOLOCK) WHERE idCartera = " + idCartera + sFecha + " GROUP BY idCuenta) " + sAlias + " ON C.idCuenta = " + sAlias + ".idCuenta \r\n";
@@ -1352,7 +1413,7 @@ namespace CoorinWeb.Loki.Global
                                 sFrom += joinQuery;
 
                                 // ✅ CORRECCIÓN: Aplicar filtros del parámetro en WHERE - USAR "Valores" no "Parámetros"
-                                string valoresFiltro = drFila["Valores"].ToString();
+                                string valoresFiltro = ExpresionComparaciones(drFila);
                                 if (!string.IsNullOrEmpty(valoresFiltro))
                                 {
                                     foreach (var val in valoresFiltro.Replace("≠", "<>").Split(','))
@@ -1364,7 +1425,8 @@ namespace CoorinWeb.Loki.Global
                                     }
                                 }
 
-                                listaColumnas.Add(drFila["Campo"].ToString());
+                                if (mostrarConteo)
+                                    listaColumnas.Add(drFila["Campo"].ToString());
                                 break;
                             }
 
@@ -1380,7 +1442,7 @@ namespace CoorinWeb.Loki.Global
                                 _ => ""
                             };
 
-                            foreach (var val in NormalizarComparacionesFecha(valores))
+                            foreach (var val in NormalizarComparacionesFecha(ExpresionComparaciones(drFila)))
                             {
                                 if (string.IsNullOrEmpty(col))
                                     throw new ArgumentException($"El campo de fecha '{campo}' no está permitido.");
@@ -1431,7 +1493,7 @@ namespace CoorinWeb.Loki.Global
 
                                 sFrom += sFrom.Contains("Relaciones") ? "" : "\t INNER JOIN dbCollection..RelacionesCatálogos R ON C.idSituación = R.idValor1 \r\n";
                                 sFrom += sFrom.Contains("Nivel") ? "" : "\t INNER JOIN dbCollection..ValoresCatálogo Nivel ON R.idValor2 = Nivel.idValor \r\n";
-                                sWhere += "\t AND Nivel.idCatálogo = 4";
+                                sWhere += "\t AND Nivel.idCatálogo = 4 \r\n";
                                 sGroupBy += "Nivel.Valor, Nivel.Orden, ";
                                 listaColumnas.Add("Nivel");
                             }
@@ -1819,9 +1881,12 @@ namespace CoorinWeb.Loki.Global
                     sWhere += "\t AND Z.Fecha_Insert >= '" + desde.ToString("yyyy-MM-dd") + "' \r\n";
                 }
 
+                using var connection = _dbContextFactory.GetSqlConnection(servidor, "Collection");
+
                 if (conteo == Resultado.Detalle)
                 {
-                    sSelect += "\t ,Carteras.Abreviación + CONVERT(VARCHAR(20), CA.Expediente) + '" + "' [Expediente], CA.NombreDeudor AS 'Nombre' \r\n ";
+                    string letraServidor = ServerLetterResolver.FromDataSource(connection.DataSource);
+                    sSelect += "\t ,Carteras.Abreviación + CONVERT(VARCHAR(20), CA.Expediente) + '" + letraServidor + "' [Expediente], CA.NombreDeudor AS 'Nombre' \r\n ";
                     if (!sFrom.Contains("Cuentas CA"))
                         sFrom += " INNER JOIN dbCollection..Cuentas CA WITH (NOLOCK) ON Z.idCartera = CA.idCartera AND Z.idCuenta = CA.idCuenta \r\n";
                     if (!sFrom.Contains(" dbCollection..Carteras "))
@@ -1832,7 +1897,6 @@ namespace CoorinWeb.Loki.Global
                 if (!string.IsNullOrEmpty(squeryCuentas.Query))
                     sFrom += "\tINNER JOIN ( \r\n " + squeryCuentas.Query + "\t) CC " +
                         "\r\n\t ON Z.idCartera = CC.idCartera AND Z.idCuenta = CC.idCuenta \r\n";
-                using var connection = _dbContextFactory.GetSqlConnection(servidor, "Collection");
                 // === Nuevo bloque reemplazando idEjecutivosPropios(false) ===
                 if (idConsulta == 0 && concepto != "Teléfonos" && concepto != "Correos")
                 {
@@ -1901,7 +1965,10 @@ namespace CoorinWeb.Loki.Global
                                     }
                                     else if (drFila["Campo"].ToString() == "EstatusNegociación")
                                     {
-                                        sWhere += "\t AND EstatusNegociación " + sNot + " IN (" + drFila["Parámetros"] + ") \r\n";
+                                        if (!sFrom.Contains(") GTNeg ON "))
+                                            sFrom += JoinEstatusNegociacion(idCartera);
+                                        foreach (var condicion in SepararCondiciones(drFila["Parámetros"].ToString()))
+                                            sWhere += "\t AND ISNULL(GTNeg.EstatusNegociación,0) " + condicion + " \r\n";
                                         
                                     }
                                     else if (drFila["Campo"].ToString() == "HusoHorario")
@@ -1961,8 +2028,18 @@ namespace CoorinWeb.Loki.Global
                                     }
                                     else if (sCampo == "Extensión")
                                     {
-                                        sWhere += "\t AND Z.Extensión";
+                                        sWhere += "\t AND Z.Extensión " + sNot + " IN (" + drFila["Parámetros"] + ") \r\n";
                                        
+                                    }
+                                    else if (sCampo == "Calificacion" || sCampo == "Ranking")
+                                    {
+                                        if (ConteoR == "0")
+                                        {
+                                            ConteoR = "1";
+                                            sFrom += "\t LEFT JOIN dbAllocation..TeléfonosComplemento TelComp ON Z.idCartera = TelComp.IdCartera AND Z.IdCuenta = TelComp.IdCuenta AND Z.Númerotelefónico = TelComp.Númerotelefónico \r\n";
+                                        }
+                                        foreach (var condicion in SepararCondiciones(drFila["Parámetros"].ToString()))
+                                            sWhere += "\t AND TelComp." + sCampo + " " + condicion + " \r\n";
                                     }
                                     else
                                     {
@@ -1974,6 +2051,8 @@ namespace CoorinWeb.Loki.Global
                                             if (!bConteosTels)
                                             {
                                                 var idsRelacionados = await catalogosService.IdsRelacionesAsync(servidor, 1103);
+                                                if (string.IsNullOrWhiteSpace(idsRelacionados))
+                                                    idsRelacionados = "0";
 
                                                 sFrom += "\t LEFT JOIN ( \r\n" +
                                                     "SELECT GT.idCuenta, GT.NúmeroTelefónico, " +
@@ -2000,7 +2079,7 @@ namespace CoorinWeb.Loki.Global
                                         }
                                         else if (sCampo == "Municipio")
                                         {
-                                            sWhere += $"\t AND Z.Municipio {sNot} IN ('{drFila["Parámetros"]}') \r\n";
+                                            sWhere += $"\t AND Z.Municipio {sNot} IN ({drFila["Parámetros"]}) \r\n";
                                             
                                         }
                                         else
@@ -2041,8 +2120,8 @@ namespace CoorinWeb.Loki.Global
 
                                 else if (drFila["Campo"].ToString() == "Comentario" || drFila["Campo"].ToString() == "NombreContacto")
                                 {
-                                    for (int i = 0; i < drFila["Parámetros"].ToString().Split(',').Length; i++)
-                                        sWhere += "\t AND Z." + drFila["Campo"] + " " + sNot + " LIKE " + drFila["Parámetros"].ToString().Split(',')[i] + "\r\n";
+                                    foreach (var texto in SepararCondiciones(drFila["Parámetros"].ToString()))
+                                        sWhere += "\t AND Z." + drFila["Campo"] + " " + sNot + " LIKE " + texto + "\r\n";
 
                                 }
                                 else // Catálogos
@@ -2075,12 +2154,13 @@ namespace CoorinWeb.Loki.Global
                                         sColumna = "CorreoElectrónico";
                                     if (sColumna == "Estado" || sColumna == "Herramienta")
                                         sColumna = "id" + sColumna;
-                                    if (sColumna == "TipoNegociación" || sColumna == "Modo")
+                                    if (sColumna == "TipoNegociación" || sColumna == "Modo" || sColumna == "NúmeroTelefónico")
                                     {
-                                        if (sColumna == "TipoNegociación")
-                                            sWhere += "\t AND Acercamiento.idValor" + sNot + " IN (" + drFila["Parámetros"] + ") \r\n";
-                                        if (sColumna == "Modo")
-                                            sWhere += "\t AND Modo.idValor" + sNot + " IN (" + drFila["Parámetros"] + ") \r\n";
+                                        // Estos datos viven en vw_Plazos, no en Negociaciones.
+                                        if (!sFrom.Contains(JoinVwPlazos))
+                                            sFrom += JoinVwPlazos;
+                                        string sColumnaPlazo = sColumna == "TipoNegociación" ? "idAcercamiento" : sColumna == "Modo" ? "idModo" : sColumna;
+                                        sWhere += "\t AND P." + sColumnaPlazo + sNot + " IN (" + drFila["Parámetros"] + ") \r\n";
                                     }
                                     else
                                         sWhere += "\t AND Z." + sColumna + sNot + " IN (" + drFila["Parámetros"] + ") \r\n";
@@ -2156,8 +2236,8 @@ namespace CoorinWeb.Loki.Global
 
                                 else if (drFila["Campo"].ToString() == "Comentario")
                                 {
-                                    for (int i = 0; i < drFila["Parámetros"].ToString().Split(',').Length; i++)
-                                        sWhere += "\t AND Z.Comentario " + sNot + " LIKE " + drFila["Parámetros"].ToString().Split(',')[i] + "\r\n";
+                                    foreach (var texto in SepararCondiciones(drFila["Parámetros"].ToString()))
+                                        sWhere += "\t AND Z.Comentario " + sNot + " LIKE " + texto + "\r\n";
 
                                 }
                                 else if (drFila["Campo"].ToString() == "Salida")
@@ -2177,6 +2257,13 @@ namespace CoorinWeb.Loki.Global
                 {
                     foreach (DataRow drFila in tblAgrupar.Rows)
                     {
+                        if (concepto != "Teléfonos")
+                        {
+                            AgruparConceptoGeneral(concepto, drFila["Campo"].ToString(), conteo, idCartera,
+                                ref sSelect, ref sFrom, ref sGroupBy);
+                            continue;
+                        }
+
                         string sCampo = drFila["Campo"].ToString().Replace("# ", "");
                         var catalogosService = new CatalogosService(_dbContextFactory);
 
@@ -2221,6 +2308,14 @@ namespace CoorinWeb.Loki.Global
                                     sFrom += "\t LEFT JOIN dbCollection..Ejecutivos EO ON Z.idEjecutivo = EO.idEjecutivo AND EO.idEjecutivo > 1 \r\n";
                                 }
                                 sGroupBy += "Origen.Valor, ";
+                                break;
+
+                            case "EstatusNegociación":
+                                estatusNego = "1";
+                                sSelect += "\t ,GTNeg.EstatusNegociación \r\n ";
+                                if (!sFrom.Contains(") GTNeg ON "))
+                                    sFrom += JoinEstatusNegociacion(idCartera);
+                                sGroupBy += "GTNeg.EstatusNegociación, ";
                                 break;
 
                             case "Confirmado":
@@ -2408,8 +2503,204 @@ namespace CoorinWeb.Loki.Global
 
                 ConteoR = "0";
 
+                if (conteo == Resultado.FilaDeTrabajo)
+                {
+                    // dbMemory.AMS.CargaFilasConsulta recibe el texto sin el USE dbCollection de la búsqueda.
+                    foreach (var tabla in new[] { "MarcaciónInternacional", "Intentos_ViciDial", "Equivalencias_ViciDial" })
+                        sQuery = Regex.Replace(sQuery, @"\b(FROM|JOIN) " + tabla + " ", "$1 dbCollection.." + tabla + " ");
+                }
+
                 return sQuery;
 
+            }
+
+            private const string JoinVwPlazos =
+                "\t LEFT JOIN dbCollection..vw_Plazos P ON Z.idCartera = P.idCartera AND Z.idCuenta = P.idCuenta AND Z.Fecha_Insert = P.Fecha_Insert AND Z.Segundo_Insert = P.Segundo_Insert \r\n";
+
+            private static string JoinEstatusNegociacion(int idCartera) =>
+                "\t LEFT JOIN ( SELECT COUNT(*) EstatusNegociación, idCuenta, NúmeroTelefónico FROM ( \r\n" +
+                "\t\t SELECT idCuenta, NúmeroTelefónico FROM dbCollection..GestionesTelefónicas WHERE idSituación = 1010 AND idCartera = " + idCartera + " \r\n" +
+                "\t\t UNION ALL \r\n" +
+                "\t\t SELECT idCuenta, NúmeroTelefónico FROM dbCollection..GestionesChat WHERE idSituación = 1010 AND idCartera = " + idCartera + " \r\n" +
+                "\t ) Gest GROUP BY idCuenta, NúmeroTelefónico ) GTNeg ON Z.idCuenta = GTNeg.idCuenta AND Z.NúmeroTelefónico = GTNeg.NúmeroTelefónico \r\n";
+
+            // Separa por comas sin cortar las que están dentro de un texto entre comillas.
+            private static IEnumerable<string> SepararCondiciones(string parametros) =>
+                Regex.Split(parametros, @",(?=(?:[^']*'[^']*')*[^']*$)")
+                    .Select(condicion => Regex.Replace(condicion.Trim(), "^≠", "<>"));
+
+            /// <summary>Agrupaciones de frmGenerales para los conceptos distintos de Teléfonos.</summary>
+            private static void AgruparConceptoGeneral(string concepto, string campo, Resultado conteo, int idCartera,
+                ref string sSelect, ref string sFrom, ref string sGroupBy)
+            {
+                bool detalle = conteo == Resultado.Detalle;
+
+                if (campo == "Usuario" || (concepto == "Negociaciones" && campo == "Validador"))
+                {
+                    string alias = concepto == "Negociaciones" ? campo.Substring(0, 1) : "E";
+                    if (!sFrom.Contains("Ejecutivos " + alias + " "))
+                        sFrom += "\t INNER JOIN dbCollection..Ejecutivos " + alias + " WITH (NOLOCK) ON Z.idEjecutivo" +
+                            (campo == "Validador" ? "Validador" : "") + " = " + alias + ".idEjecutivo \r\n";
+                    sSelect += "\t ," + alias + ".Usuario AS '" + campo + "' \r\n ";
+                    sGroupBy += alias + ".Usuario, ";
+                    return;
+                }
+
+                if (concepto == "Negociaciones")
+                {
+                    AgruparNegociaciones(campo, detalle, idCartera, ref sSelect, ref sFrom, ref sGroupBy);
+                    return;
+                }
+
+                switch (campo)
+                {
+                    case "Teléfono":
+                        sSelect += "\t ,Z.NúmeroTelefónico AS 'Teléfono' \r\n ";
+                        sGroupBy += "Z.NúmeroTelefónico, ";
+                        // El detalle ya incluye Nombre; en conteos Legacy agrega el deudor en Seguimientos y Chats.
+                        if (!detalle && concepto != "Gestiones")
+                        {
+                            sSelect += "\t ,CA.NombreDeudor AS 'Deudor' \r\n ";
+                            if (!sFrom.Contains("Cuentas CA"))
+                                sFrom += " INNER JOIN dbCollection..Cuentas CA WITH (NOLOCK) ON Z.idCartera = CA.idCartera AND Z.idCuenta = CA.idCuenta AND CA.CuentaActiva = 1 \r\n";
+                            sGroupBy += "CA.NombreDeudor, ";
+                        }
+                        break;
+
+                    case "Fecha":
+                    case "FechaCreación":
+                        AgruparColumna("Fecha_Insert", campo, ref sSelect, ref sGroupBy);
+                        break;
+
+                    case "Hora":
+                    case "HoraCreación":
+                        AgruparColumna("Segundo_Insert", "Hora", ref sSelect, ref sGroupBy);
+                        break;
+
+                    case "HoraSeguimiento":
+                        AgruparColumna("SegundoSeguimiento", campo, ref sSelect, ref sGroupBy);
+                        break;
+
+                    case "FechaSeguimiento":
+                    case "Extensión":
+                    case "Duración":
+                    case "TiempoEnCuenta":
+                    case "Comentario":
+                    case "NombreContacto":
+                        AgruparColumna(campo, campo, ref sSelect, ref sGroupBy);
+                        break;
+
+                    case "Salida":
+                        sSelect += "\t ,CASE Z.Salida WHEN 1 THEN 'Sí' ELSE 'No' END AS 'Salida' \r\n ";
+                        sGroupBy += "Z.Salida, ";
+                        break;
+
+                    case "Recordatorio":
+                    case "Realizado":
+                        sSelect += "\t ,CASE Z." + campo + " WHEN 1 THEN 'Sí' WHEN 0 THEN 'No' END AS '" + campo + "' \r\n ";
+                        sGroupBy += "Z." + campo + ", ";
+                        if (campo == "Realizado" && detalle)
+                        {
+                            sFrom += "\t LEFT JOIN dbCollection..Ejecutivos R ON Z.idEjecutivoRealizado = R.idEjecutivo \r\n";
+                            sSelect += "\t ,R.Usuario AS 'UsuarioRealizó' \r\n\t ,Z.SegundoRealizado AS 'HoraRealizado' \r\n ";
+                        }
+                        break;
+
+                    default: // Catálogos
+                        sSelect += "\t ," + campo + ".Valor AS '" + campo + "' \r\n ";
+                        sFrom += "\t LEFT JOIN dbCollection..ValoresCatálogo " + campo + " ON Z.id" + campo + " = " + campo + ".idValor \r\n";
+                        sGroupBy += campo + ".Valor, ";
+                        break;
+                }
+            }
+
+            private static void AgruparNegociaciones(string campo, bool detalle, int idCartera,
+                ref string sSelect, ref string sFrom, ref string sGroupBy)
+            {
+                switch (campo)
+                {
+                    case "Estado":
+                        sSelect += "\t ,Estado.Valor AS 'Estado' \r\n ";
+                        sFrom += "\t INNER JOIN dbCollection..ValoresCatálogo Estado ON Z.idEstado = Estado.idValor \r\n";
+                        sGroupBy += "Estado.Valor, ";
+                        break;
+
+                    case "Herramienta":
+                        sSelect += "\t ,H.Nombre AS 'Herramienta' \r\n ";
+                        sFrom += "\t INNER JOIN dbCollection..Herramientas H ON Z.idHerramienta = H.idHerramienta \r\n";
+                        sGroupBy += "H.Nombre, ";
+                        break;
+
+                    case "CartaConvenio":
+                        sSelect += "\t ,CASE Z.CartaConvenio WHEN 1 THEN 'Sí' ELSE 'No' END AS 'CartaConvenio' \r\n ";
+                        sGroupBy += "Z.CartaConvenio, ";
+                        break;
+
+                    case "Fecha_Plazo":
+                        sSelect += "\t ,L.FechaPago AS 'Fecha_Plazo' \r\n ";
+                        sSelect += detalle
+                            ? "\t ,L.MontoPago AS 'Monto_Plazo', CONVERT(TINYINT,L.Cumplido) AS 'Cumplido_Plazo', L.SumaPagos AS 'Pagos_Plazo', L.Ordinal AS 'Ordinal_Plazo' \r\n "
+                            : "\t ,SUM(L.MontoPago) AS 'Montos_Plazo', SUM(L.SumaPagos) AS 'Pagos_Plazo' \r\n ";
+                        if (!sFrom.Contains("..Plazos L "))
+                            sFrom += "\t INNER JOIN dbCollection..Plazos L WITH (NOLOCK) ON Z.idCartera = L.idCartera AND Z.idCuenta = L.idCuenta AND Z.Fecha_Insert = L.Fecha_Insert AND Z.Segundo_Insert = L.Segundo_Insert \r\n";
+                        sGroupBy += "L.FechaPago, ";
+                        break;
+
+                    case "TipoNegociación":
+                    case "Modo":
+                    case "NúmeroTelefónico":
+                        if (!sFrom.Contains(JoinVwPlazos))
+                            sFrom += JoinVwPlazos;
+                        if (campo == "NúmeroTelefónico")
+                        {
+                            sSelect += "\t ,P.NúmeroTelefónico \r\n ";
+                            sGroupBy += "P.NúmeroTelefónico, ";
+                            break;
+                        }
+                        string alias = campo == "Modo" ? "Modo" : "Acercamiento";
+                        sFrom += "\t INNER JOIN dbCollection..ValoresCatálogo " + alias + " ON P.id" + alias + " = " + alias + ".idValor \r\n";
+                        sSelect += "\t ," + alias + ".Valor AS '" + campo + "' \r\n ";
+                        sGroupBy += alias + ".Valor, ";
+                        break;
+
+                    case "MontoNegociado":
+                    case "MontoPagado":
+                    case "SaldoNegociación":
+                        sSelect += detalle
+                            ? "\t ,Z." + campo + " \r\n "
+                            : "\t ,SUM(Z." + campo + ") AS '" + campo + "' \r\n ";
+                        break;
+
+                    case "Hora":
+                        AgruparColumna("Segundo_Insert", campo, ref sSelect, ref sGroupBy);
+                        break;
+
+                    case "FechaCreación":
+                        AgruparColumna("Fecha_Insert", campo, ref sSelect, ref sGroupBy);
+                        break;
+
+                    case "Correo":
+                        AgruparColumna("CorreoElectrónico", campo, ref sSelect, ref sGroupBy);
+                        break;
+
+                    default:
+                        AgruparColumna(campo, campo, ref sSelect, ref sGroupBy);
+                        if (campo == "Plazos" && detalle)
+                        {
+                            int numeroPlazos = idCartera is 1 or 4 or 14 ? 100 : idCartera == 15 ? 5 : 3;
+                            for (int i = 1; i <= numeroPlazos; i++)
+                                sSelect += "\t ,P.FechaPlazo" + i + ", P.MontoPlazo" + i + " \r\n";
+                            if (!sFrom.Contains(JoinVwPlazos))
+                                sFrom += JoinVwPlazos;
+                        }
+                        break;
+                }
+            }
+
+            private static void AgruparColumna(string columna, string alias, ref string sSelect, ref string sGroupBy)
+            {
+                sSelect += "\t ,Z." + columna + " AS '" + alias + "' \r\n ";
+                sGroupBy += "Z." + columna + ", ";
             }
 
 
