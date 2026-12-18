@@ -1,10 +1,11 @@
+import { useErrorToast } from "../../../../../hooks/useErrorToast";
 import React, { useState, useEffect } from "react";
 import FloatingSelect from "../../../../../components/Select/FloatingSelect";
 import { toast } from "sonner";
 import {
   infoEjecutivo,
   getAddress,
-} from "../../../../../services/mark/Orochi/LokiServices";
+} from "../../../../../services/mark/orochi/LokiServices";
 import { exportFromAPIResponse } from "../../../../../utils/ExcelExporter";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
 import { filterExecutiveConsultations, getConsultationWalletOptions } from "../../../../../utils/consultationInfo";
@@ -12,7 +13,6 @@ import { filterExecutiveConsultations, getConsultationWalletOptions } from "../.
 const AddressesContent = ({ mostrarTabla }) => {
   // Mensaje de footer dinámico
   const [loadingExcel, setLoadingExcel] = useState(false);
-  const [errorExcel, setErrorExcel] = useState(null);
 
   const userData = useUserStore((state) => state.user);
   const idCartera = userData?.idCartera || 0;
@@ -21,6 +21,8 @@ const AddressesContent = ({ mostrarTabla }) => {
 
   const [cartera, setCartera] = useState(() => {
     const saved = localStorage.getItem("selectedCartera");
+    // Legacy: si el ejecutivo tiene cartera asignada se usa esa y no se puede cambiar.
+    if (idCartera) return idCartera;
     return saved ? parseInt(saved, 10) : idCartera;
   });
   // Opciones de cartera dinámicas
@@ -28,7 +30,7 @@ const AddressesContent = ({ mostrarTabla }) => {
   const [consulta, setConsulta] = useState("");
   const [consultasOptions, setConsultasOptions] = useState([]);
   const [loadingConsultas, setLoadingConsultas] = useState(false);
-  const [errorConsultas, setErrorConsultas] = useState(null);
+  const [errorConsultas, setErrorConsultas] = useErrorToast();
   const [abortController, setAbortController] = useState(null);
 
   // Al abrir el modal (cuando se monta el componente o cambia mostrarTabla a true), mostrar mensaje inicial
@@ -53,18 +55,17 @@ const AddressesContent = ({ mostrarTabla }) => {
         const filtered = filterExecutiveConsultations(data, { walletId: cartera, productId: idProducto });
         setConsultasOptions(filtered);
       })
-      .catch(() => {
-        setErrorConsultas("Error al cargar las consultas");
+      .catch((cause) => {
+        setErrorConsultas("No se pudieron cargar las consultas.", cause);
         setConsultasOptions([]);
         setCarterasOptions([]);
       })
       .finally(() => setLoadingConsultas(false));
-  }, [idEjecutivo, cartera, idProducto]);
+  }, [idEjecutivo, cartera, idProducto, setErrorConsultas]);
 
   // Handler para exportar domicilios a Excel/CSV usando ExcelExporter
   const handleDownloadExcel = async () => {
     setLoadingExcel(true);
-    setErrorExcel(null);
     const toastId = toast.loading(`Exportando domicilios...`);
     const controller = new AbortController();
     setAbortController(controller);
@@ -124,10 +125,8 @@ const AddressesContent = ({ mostrarTabla }) => {
           `Su consulta ${nombreConsulta} no cuenta con registros.`,
           { duration: 4000 },
         );
-        setErrorExcel(null);
         toast.warning("Consulta terminada sin registros.");
       } else {
-        setErrorExcel("Error al exportar los domicilios.");
         toast.error("Ocurrió un error al guardar el libro de Excel.");
       }
       console.error("Error al exportar los domicilios:", err);
@@ -159,7 +158,11 @@ const AddressesContent = ({ mostrarTabla }) => {
               id="cartera-select-addresses"
               label="Cartera"
               value={String(cartera)}
-              onChange={(e) => setCartera(e.target.value)}
+              onChange={(e) => {
+                setCartera(e.target.value);
+                setConsulta("");
+              }}
+              disabled={Boolean(idCartera)}
               options={
                 carterasOptions.length === 0
                   ? [{ value: String(cartera), label: `Cartera ${cartera}` }]
@@ -186,11 +189,6 @@ const AddressesContent = ({ mostrarTabla }) => {
                 Cargando...
               </span>
             )}
-            {errorConsultas && (
-              <span className="text-xs text-[var(--color-btn-danger-text,#b91c1c)] block mt-0.5">
-                {errorConsultas}
-              </span>
-            )}
           </div>
           {/* Botón Guardar Excel */}
           <div className="flex justify-center min-w-0">
@@ -205,11 +203,6 @@ const AddressesContent = ({ mostrarTabla }) => {
           </div>
         </div>
       </div>
-      {errorExcel && (
-        <div className="text-red-500 text-xs text-center mt-1">
-          {errorExcel}
-        </div>
-      )}
     </div>
   );
 };

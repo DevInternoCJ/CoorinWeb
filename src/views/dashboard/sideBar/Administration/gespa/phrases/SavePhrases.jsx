@@ -1,8 +1,10 @@
+import ModalEmptyState from "../../../../../../components/Modal/ModalEmptyState";
+import { useErrorToast } from "../../../../../../hooks/useErrorToast";
 import React, { useState, useEffect } from "react";
 import {
   getPhrases,
   putPhrases,
-} from "../../../../../../services/mark/Orochi/LokiServices";
+} from "../../../../../../services/mark/orochi/LokiServices";
 import { useUserStore } from "../../../../../../contextGlobal/userStore";
 import { toast } from "sonner"; // si ya usas sonner en tu proyecto
 import { IconActive, IconOffActive } from "./IconPhrases";
@@ -10,7 +12,7 @@ import { IconActive, IconOffActive } from "./IconPhrases";
 const SavePhrases = () => {
   const [phrases, setPhrases] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useErrorToast();
   const user = useUserStore((state) => state.user);
   const idEjecutivo = user?.idEjecutivo;
 
@@ -32,7 +34,7 @@ const SavePhrases = () => {
       return response;
     } catch (error) {
       console.error("Error fetching phrases:", error);
-      setError(error.message || "Error al cargar las frases");
+      setError("Error al cargar las frases", error);
       return [];
     } finally {
       setLoading(false);
@@ -98,13 +100,7 @@ const SavePhrases = () => {
       );
     }
 
-    if (error) {
-      return (
-        <div className="p-4 bg-destructive/10 border-l-4 border-destructive/30">
-          <p className="text-destructive">Error: {error}</p>
-        </div>
-      );
-    }
+    if (error) return <ModalEmptyState>No se pudo cargar la información. Intenta de nuevo.</ModalEmptyState>;
 
     if (phrases.length === 0) {
       return (

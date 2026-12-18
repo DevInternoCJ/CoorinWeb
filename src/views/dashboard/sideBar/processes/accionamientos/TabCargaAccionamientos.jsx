@@ -1,3 +1,5 @@
+import { notificarError } from "../../../../../utils/avisarError";
+import { useErrorToast } from "../../../../../hooks/useErrorToast";
 import React, { useState, useEffect } from 'react';
 import * as XLSX from 'xlsx';
 import CatalogSelect from "../../../../../components/Select/CatalogSelect";
@@ -77,7 +79,7 @@ const CargaContent = ({ setMostrarTabla } = {}) => {
     const [catalogoSms, setCatalogoSms] = useState([]);
     const [cargandoCatalogo, setCargandoCatalogo] = useState(false);
     const [guardandoCatalogo, setGuardandoCatalogo] = useState(false);
-    const [catalogoError, setCatalogoError] = useState('');
+    const [, setCatalogoError] = useErrorToast();
     const userData = useUserStore((state) => state.user);
     const minFecha = fechaMinimaCarga(cartera, userData);
     const maxFecha = fechaLocalIso();
@@ -90,10 +92,10 @@ const CargaContent = ({ setMostrarTabla } = {}) => {
         setCatalogoError('');
         getCatalogoAccionamientos()
             .then((data) => { if (active) setCatalogoSms(Array.isArray(data) ? data : []); })
-            .catch((error) => { if (active) setCatalogoError(error?.response?.data?.error || error?.message || 'No fue posible consultar el catálogo SMS.'); })
+            .catch((error) => { if (active) setCatalogoError('No fue posible consultar el catálogo SMS.', error); })
             .finally(() => { if (active) setCargandoCatalogo(false); });
         return () => { active = false; };
-    }, [puedeEditarCatalogo]);
+    }, [puedeEditarCatalogo, setCatalogoError]);
 
     const iniciarDescargaErrores = () => {
         const registros = resultado?.registrosConError ?? resultado?.RegistrosConError ?? [];
@@ -126,7 +128,7 @@ const CargaContent = ({ setMostrarTabla } = {}) => {
             })));
             setEstado('Catálogo SMS actualizado correctamente.');
         } catch (error) {
-            setCatalogoError(error?.response?.data?.error || error?.message || 'No fue posible guardar el catálogo SMS.');
+            setCatalogoError('No fue posible guardar el catálogo SMS.', error);
         } finally {
             setGuardandoCatalogo(false);
         }
@@ -138,15 +140,15 @@ const CargaContent = ({ setMostrarTabla } = {}) => {
 
     const handleCarga = async () => {
         if (!cartera || !acercamiento || !archivo) {
-            setEstado('Selecciona una cartera, un acercamiento y un archivo de accionamientos.');
+            notificarError('Selecciona una cartera, un acercamiento y un archivo de accionamientos.');
             return;
         }
         if (Number(cartera) !== 1 && (!nombre.trim() || !descripcion.trim())) {
-            setEstado('El nombre y la descripción del paquete son obligatorios para esta cartera.');
+            notificarError('El nombre y la descripción del paquete son obligatorios para esta cartera.');
             return;
         }
         if (!fecha || fecha < minFecha || fecha > maxFecha) {
-            setEstado(`Selecciona una fecha entre ${minFecha} y ${maxFecha}.`);
+            notificarError(`Selecciona una fecha entre ${minFecha} y ${maxFecha}.`);
             return;
         }
         setLoading(true);
@@ -170,7 +172,7 @@ const CargaContent = ({ setMostrarTabla } = {}) => {
             const fileInput = document.getElementById('archivo-file-input');
             if (fileInput) fileInput.value = '';
         } catch (error) {
-            setEstado(error?.response?.data?.error || error?.response?.data?.message || error.message || 'No fue posible cargar el archivo.');
+            notificarError('No fue posible cargar el archivo.', error);
         } finally {
             setLoading(false);
         }
@@ -341,7 +343,6 @@ const CargaContent = ({ setMostrarTabla } = {}) => {
                             </table>
                         </div>
                     )}
-                    {catalogoError && <p role="alert" className="text-sm text-danger">{catalogoError}</p>}
                     <div className="flex justify-end"><button type="button" onClick={actualizarCatalogo} disabled={guardandoCatalogo || cargandoCatalogo || catalogoSms.length === 0} className="btn-success px-3 py-2 text-sm disabled:opacity-50">{guardandoCatalogo ? 'Guardando…' : 'Guardar catálogo'}</button></div>
                 </section>
             )}

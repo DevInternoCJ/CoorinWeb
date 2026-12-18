@@ -1,7 +1,7 @@
 import React, { useMemo, forwardRef, useImperativeHandle } from "react";
 import { useEffect, useState } from "react";
 import FloatingSelect from "../../../../../../components/Select/FloatingSelect";
-import { getCatalogoValueCard } from "../../../../../../services/mark/Orochi/LokiServices";
+import { getCatalogoValueCard } from "../../../../../../services/mark/orochi/LokiServices";
 import { toast } from "sonner";
 
 // Funciones de validación de entrada (del C# AgregaEventosTxtKeyPress)

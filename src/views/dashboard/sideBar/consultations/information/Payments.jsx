@@ -1,10 +1,11 @@
+import { useErrorToast } from "../../../../../hooks/useErrorToast";
 import React, { useState, useEffect } from "react";
 import FloatingSelect from "../../../../../components/Select/FloatingSelect";
 import FloatingInput from "../../../../../components/Select/FloatingInput";
 import {
   infoEjecutivo,
   getPaymentsInformation,
-} from "../../../../../services/mark/Orochi/LokiServices";
+} from "../../../../../services/mark/orochi/LokiServices";
 import { Toaster, toast } from "sonner";
 import { exportFromAPIResponse } from "../../../../../utils/ExcelExporter";
 import useCatalogOptions from "../../../../../hooks/useCatalogOptions";
@@ -43,6 +44,8 @@ const PaymentsContent = ({
   // El valor mostrado en el dropdown es idCartera
   const [cartera, setCartera] = useState(() => {
     const saved = localStorage.getItem("selectedCartera");
+    // Legacy: si el ejecutivo tiene cartera asignada se usa esa y no se puede cambiar.
+    if (idCartera) return idCartera;
     return saved ? parseInt(saved, 10) : idCartera;
   });
   const { carteraOptions: carterasOptions } = useCatalogOptions();
@@ -51,7 +54,7 @@ const PaymentsContent = ({
   const [hasta, setHasta] = useState(localDateIso());
   const [consultasOptions, setConsultasOptions] = useState([]);
   const [loadingConsultas, setLoadingConsultas] = useState(false);
-  const [errorConsultas, setErrorConsultas] = useState(null);
+  const [errorConsultas, setErrorConsultas] = useErrorToast();
   const [loadingExcel, setLoadingExcel] = useState(false);
   const [, setErrorExcel] = useState(null);
   const [, setConsultaSinRegistros] = useState(false);
@@ -83,13 +86,13 @@ const PaymentsContent = ({
         console.log("Consultas filtradas:", filtered);
         setConsultasOptions(filtered);
       })
-      .catch((err) => {
-        setErrorConsultas("Error al cargar las consultas");
+      .catch((cause) => {
+        setErrorConsultas("No se pudieron cargar las consultas.", cause);
         setConsultasOptions([]);
-        console.error("Error en infoEjecutivo:", err);
+        console.error("Error en infoEjecutivo:", cause);
       })
       .finally(() => setLoadingConsultas(false));
-  }, [cartera, idProducto, idEjecutivo]);
+  }, [cartera, idProducto, idEjecutivo, setErrorConsultas]);
 
   // Función para consumir el endpoint y descargar el Excel usando ExcelExporter
   const handleDownloadExcel = async () => {
@@ -196,7 +199,11 @@ const PaymentsContent = ({
                 id="cartera-select-payments-xl"
                 label="Cartera"
                 value={String(cartera)}
-                onChange={(e) => setCartera(e.target.value)}
+                onChange={(e) => {
+                setCartera(e.target.value);
+                setConsulta("");
+              }}
+              disabled={Boolean(idCartera)}
                 options={
                   carterasOptions.length === 0
                     ? [{ value: String(cartera), label: `Cartera ${cartera}` }]
@@ -218,7 +225,6 @@ const PaymentsContent = ({
                 disabled={!!(loadingConsultas || errorConsultas)}
               />
               {loadingConsultas && <span className="text-xs text-[var(--color-text-muted)] block mt-0.5">Cargando...</span>}
-              {errorConsultas && <span className="text-xs text-[var(--color-btn-danger-text,#b91c1c)] block mt-0.5">{errorConsultas}</span>}
             </div>
             <div className="w-full">
               <FloatingInput
@@ -261,7 +267,11 @@ const PaymentsContent = ({
                   id="cartera-select-payments-md"
                   label="Cartera"
                   value={String(cartera)}
-                  onChange={(e) => setCartera(e.target.value)}
+                  onChange={(e) => {
+                setCartera(e.target.value);
+                setConsulta("");
+              }}
+              disabled={Boolean(idCartera)}
                   options={
                     carterasOptions.length === 0
                       ? [{ value: String(cartera), label: `Cartera ${cartera}` }]
@@ -283,7 +293,6 @@ const PaymentsContent = ({
                   disabled={!!(loadingConsultas || errorConsultas)}
                 />
                 {loadingConsultas && <span className="text-xs text-[var(--color-text-muted)] block mt-0.5">Cargando...</span>}
-                {errorConsultas && <span className="text-xs text-[var(--color-btn-danger-text,#b91c1c)] block mt-0.5">{errorConsultas}</span>}
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3">
@@ -328,7 +337,11 @@ const PaymentsContent = ({
                 id="cartera-select-payments-sm"
                 label="Cartera"
                 value={String(cartera)}
-                onChange={(e) => setCartera(e.target.value)}
+                onChange={(e) => {
+                setCartera(e.target.value);
+                setConsulta("");
+              }}
+              disabled={Boolean(idCartera)}
                 options={
                   carterasOptions.length === 0
                     ? [{ value: String(cartera), label: `Cartera ${cartera}` }]
@@ -350,7 +363,6 @@ const PaymentsContent = ({
                 disabled={!!(loadingConsultas || errorConsultas)}
               />
               {loadingConsultas && <span className="text-xs text-[var(--color-text-muted)] block mt-0.5">Cargando...</span>}
-              {errorConsultas && <span className="text-xs text-[var(--color-btn-danger-text,#b91c1c)] block mt-0.5">{errorConsultas}</span>}
             </div>
             <div className="w-full">
               <FloatingInput

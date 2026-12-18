@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import GlobalModal from "../../../../../components/Modal/GlobalModal";
+import ConfirmModal from "../../../../../components/Modal/ConfirmModal";
 import IconCircular from "../../../../../components/Iconos/IconCircular";
 import ModalFilasCampañas from "./ModalFilasCampanias";
 import {
@@ -8,7 +8,7 @@ import {
   campaignCleaning,
   AvanceCampaing,
   toggleCampaignStatus,
-} from "../../../../../services/mark/Orochi/LokiServices";
+} from "../../../../../services/mark/orochi/LokiServices";
 import { toast } from "sonner";
 import NewCampaign from "./NewCampaign";
 import ModalToponeHundred from "./ModalToponeHundred";
@@ -556,108 +556,67 @@ const ModalCampanasCampanias = ({
             nombreCampaña: "",
           })
         }
-        idCartera={selectedCartera?.value}
+        idCartera={selectedCartera?.value ?? selectedCartera}
         idProducto={selectedProduct?.value}
         idCampaña={modalFilas.idCampaña}
         nombreCampaña={modalFilas.nombreCampaña}
         onSuccess={cargarCampanas}
       />
-      {modalLimpiar.open && (
-        <GlobalModal isOpen={modalLimpiar.open} onClose={() => setModalLimpiar({ open: false, idCampaña: null, nombre: "" })} title="Limpiar campaña" mode="content" showHeader={false} showCloseButton={false}>
-          <div className="w-[min(92vw,28rem)] max-w-[calc(100vw-1rem)] rounded-xl border border-border bg-surface p-4 text-foreground shadow-2xl sm:p-5">
-            <div className="mb-3 text-base font-semibold text-foreground">
-              Limpiar Campaña
-            </div>
-            <div className="mb-4 text-sm text-foreground">
-              ¿Desea remover todas las cuentas de la campaña "
-              {modalLimpiar.nombre}"?
-            </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                className="inline-flex items-center justify-center rounded-lg border border-transparent bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:bg-jerarquia3 focus:outline-none focus:ring-2 focus:ring-jerarquia2"
-                onClick={async () => {
-                  try {
-                    await campaignCleaning({
-                      idCampaña: modalLimpiar.idCampaña,
-                    });
-                    toast.success(`Campaña "${modalLimpiar.nombre}" limpiada`);
-                    await cargarCampanas();
-                  } catch (e) {
-                    toast.error("Error al limpiar campaña", e);
-                  } finally {
-                    setModalLimpiar({
-                      open: false,
-                      idCampaña: null,
-                      nombre: "",
-                    });
-                  }
-                }}
-              >
-                Sí
-              </button>
-              <button
-                type="button"
-                className="inline-flex items-center justify-center rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-foreground transition hover:bg-surface-secondary focus:outline-none focus:ring-2 focus:ring-jerarquia2"
-                onClick={() =>
-                  setModalLimpiar({ open: false, idCampaña: null, nombre: "" })
-                }
-              >
-                No
-              </button>
-            </div>
-          </div>
-        </GlobalModal>
-      )}
+      <ConfirmModal
+        isOpen={modalLimpiar.open}
+        onClose={() => setModalLimpiar({ open: false, idCampaña: null, nombre: "" })}
+        title="Limpiar campaña"
+        confirmText="Limpiar"
+        tone="primary"
+        onConfirm={async () => {
+            try {
+              await campaignCleaning({
+                idCampaña: modalLimpiar.idCampaña,
+              });
+              toast.success(`Campaña "${modalLimpiar.nombre}" limpiada`);
+              await cargarCampanas();
+            } catch (e) {
+              toast.error("Error al limpiar campaña", e);
+            } finally {
+              setModalLimpiar({
+                open: false,
+                idCampaña: null,
+                nombre: "",
+              });
+            }
+          }}
+      >
+        <p>¿Desea remover todas las cuentas de la campaña "{modalLimpiar.nombre}"?</p>
+      </ConfirmModal>
 
-      {modalEliminar.open && (
-        <GlobalModal isOpen={modalEliminar.open} onClose={() => setModalEliminar({ open: false, idCampaña: null, nombre: "" })} title="Eliminar campaña" mode="content" showHeader={false} showCloseButton={false}>
-          <div className="w-[min(92vw,28rem)] max-w-[calc(100vw-1rem)] rounded-xl border border-border bg-surface p-4 text-foreground shadow-2xl sm:p-5">
-            <div className="mb-3 text-base font-semibold text-foreground">
-              Eliminar Campaña
-            </div>
-            <div className="mb-4 text-sm text-foreground">
-              ¿Desea eliminar la campaña "{modalEliminar.nombre}"?
-            </div>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                className="inline-flex items-center justify-center rounded-lg border border-transparent bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:bg-jerarquia3 focus:outline-none focus:ring-2 focus:ring-jerarquia2"
-                onClick={async () => {
-                  try {
-                    await campaignDeleteada({
-                      idCampaña: modalEliminar.idCampaña,
-                    });
-                    toast.success(
-                      `Campaña "${modalEliminar.nombre}" eliminada`,
-                    );
-                    await cargarCampanas();
-                  } catch (e) {
-                    toast.error("Error al eliminar campaña", e);
-                  } finally {
-                    setModalEliminar({
-                      open: false,
-                      idCampaña: null,
-                      nombre: "",
-                    });
-                  }
-                }}
-              >
-                Sí
-              </button>
-              <button
-                type="button"
-                className="inline-flex items-center justify-center rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-foreground transition hover:bg-surface-secondary focus:outline-none focus:ring-2 focus:ring-jerarquia2"
-                onClick={() =>
-                  setModalEliminar({ open: false, idCampaña: null, nombre: "" })
-                }
-              >
-                No
-              </button>
-            </div>
-          </div>
-        </GlobalModal>
-      )}
+      <ConfirmModal
+        isOpen={modalEliminar.open}
+        onClose={() => setModalEliminar({ open: false, idCampaña: null, nombre: "" })}
+        title="Eliminar campaña"
+        confirmText="Eliminar"
+        tone="danger"
+        onConfirm={async () => {
+            try {
+              await campaignDeleteada({
+                idCampaña: modalEliminar.idCampaña,
+              });
+              toast.success(
+                `Campaña "${modalEliminar.nombre}" eliminada`,
+              );
+              await cargarCampanas();
+            } catch (e) {
+              toast.error("Error al eliminar campaña", e);
+            } finally {
+              setModalEliminar({
+                open: false,
+                idCampaña: null,
+                nombre: "",
+              });
+            }
+          }}
+      >
+        <p>¿Desea eliminar la campaña "{modalEliminar.nombre}"?</p>
+      </ConfirmModal>
     </div>
   );
 };

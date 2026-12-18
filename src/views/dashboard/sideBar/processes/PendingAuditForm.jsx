@@ -1,8 +1,8 @@
 import React from "react";
 
 const PendingAuditForm = ({ title, formId, description }) => (
-  <section className="flex h-full flex-col items-center justify-center p-8 text-center">
-    <div className="max-w-lg rounded-2xl border border-border bg-layer p-6 shadow-sm">
+  <section className="flex min-h-full flex-col items-center justify-center text-center">
+    <div className="max-w-lg w-full rounded-xl border border-border bg-layer p-4 sm:p-6 shadow-sm">
       <span className="inline-flex rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-amber-800">
         pending-audit
       </span>

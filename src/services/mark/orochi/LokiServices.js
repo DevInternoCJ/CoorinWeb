@@ -2137,16 +2137,14 @@ export const getSearchesInformation = async (body) => {
     if (!token) {
       throw new Error('No hay token de autenticación disponible. Por favor, inicie sesión nuevamente.');
     }
-    console.log('Enviando a /BusquedasInfo/consultar:', body);
     // El interceptor añade el token automáticamente
-    const response = await api.post('/BusquedasInfo/consultar', body, {
+    const response = await api.post('/informacion/BusquedasInfo/consultar', body, {
       headers: {
         'Accept': '*/*',
         'Content-Type': 'application/json'
       },
       responseType: 'blob'
     });
-    console.log(' Respuesta de /BusquedasInfo/consultar:', response);
     return response;
   } catch (error) {
     console.error('Error al obtener busquedas', error);
@@ -2446,7 +2444,7 @@ export const getAddressesCapture = async (idCartera, cuentaOrExpediente, esExped
     const cuentaParam = esExpediente ? cuentaOrExpediente : parseInt(cuentaOrExpediente, 10);
     console.log('  Enviando a /captura/visitas/buscar-cuenta', { idCartera, cuentaOrExpediente: cuentaParam, esExpediente });
     // El interceptor añade el token automáticamente
-    const response = await api.get('/captura/visitas/buscar-cuenta', {
+    const response = await api.get('/procesos/visitas/captura/buscar-cuenta', {
       params: {
         idCartera,
         cuentaOrExpediente: cuentaParam,
@@ -2535,7 +2533,7 @@ export const guardarVisitaCapturada = async (visitaData) => {
 
     console.log('  Enviando a /captura/visitas/guardar:', visitaData);
 
-    const response = await api.post('/captura/visitas/guardar', visitaData, {
+    const response = await api.post('/procesos/visitas/captura/guardar', visitaData, {
       headers: {
         'Accept': '*/*',
         'Content-Type': 'application/json'

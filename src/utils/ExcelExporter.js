@@ -49,52 +49,61 @@ export function formatCurrencyFields(data) {
     });
 }
 import * as XLSX from 'xlsx';
+const buildSheet = (data) => {
+    // Limpiar campos de fecha y horario con 'T00:00:00'
+    const cleanData = formatCurrencyFields(data.map(row => Object.fromEntries(
+        Object.entries(row).map(([key, value]) => {
+            const esFecha = /fecha|hora/.test(key.toLowerCase());
+            return [key, esFecha && typeof value === 'string' ? value.replace(/T00:00:00$/, '') : value];
+        })
+    )));
+    const ws = XLSX.utils.json_to_sheet(cleanData);
+    // Ancho máximo de cada columna
+    ws['!cols'] = Object.keys(cleanData[0]).map(key => ({
+        wch: cleanData.reduce((max, row) => Math.max(max, row[key] ? row[key].toString().length : 0), key.length) + 2
+    }));
+    return ws;
+};
+
+// Excel limita el nombre de hoja a 31 caracteres, sin caracteres reservados ni repetidos.
+const uniqueSheetName = (name, used) => {
+    const base = String(name ?? '').replace(/[:\\/?*[\]]/g, ' ').replace(/^'+|'+$/g, '').trim().slice(0, 31) || 'Hoja';
+    let candidate = base;
+    for (let i = 2; used.has(candidate.toLowerCase()); i++) {
+        const suffix = ` (${i})`;
+        candidate = base.slice(0, 31 - suffix.length) + suffix;
+    }
+    used.add(candidate.toLowerCase());
+    return candidate;
+};
+
+/**
+ * Exporta varias tablas a un libro de Excel, una por hoja.
+ * @param {Array<{name: string, rows: Array}>} sheets - Tablas a exportar; las vacías se omiten
+ * @param {string} filename - Nombre del archivo (sin extensión)
+ */
+export const exportSheetsToXLSX = (sheets, filename = 'export') => {
+    const conDatos = (sheets ?? []).filter(({ rows }) => Array.isArray(rows) && rows.length);
+    if (!conDatos.length) {
+        toast.warning('No hay datos para exportar.');
+        return false;
+    }
+    const wb = XLSX.utils.book_new();
+    const used = new Set();
+    conDatos.forEach(({ name, rows }) => XLSX.utils.book_append_sheet(wb, buildSheet(rows), uniqueSheetName(name, used)));
+    XLSX.writeFile(wb, filename + '.xlsx');
+    toast.success('Archivo Excel exportado correctamente.');
+    return true;
+};
+
 /**
  * Exporta datos a Excel (.xlsx) con ajuste automático de ancho de columna
  * @param {Array} data - Array de objetos con los datos
  * @param {string} filename - Nombre del archivo (sin extensión)
  * @param {Object} options - Opciones de configuración
  */
-export const exportDataToXLSX = (data, filename = 'export') => {
-    if (!data || !Array.isArray(data) || data.length === 0) {
-        toast.warning('No hay datos para exportar.');
-        return false;
-    }
-    // Limpiar campos de fecha y horario con 'T00:00:00'
-    let cleanData = data.map(row => {
-        const newRow = {};
-        Object.entries(row).forEach(([key, value]) => {
-            if (typeof value === 'string' && /T00:00:00$/.test(value)) {
-                if (key.toLowerCase().includes('fecha') || key.toLowerCase().includes('hora')) {
-                    newRow[key] = value.replace(/T00:00:00$/, '');
-                } else {
-                    newRow[key] = value;
-                }
-            } else {
-                newRow[key] = value;
-            }
-        });
-        return newRow;
-    });
-    // Formatear campos de moneda requeridos
-    cleanData = formatCurrencyFields(cleanData);
-    const ws = XLSX.utils.json_to_sheet(cleanData);
-    // Calcular el ancho máximo de cada columna
-    const keys = Object.keys(cleanData[0]);
-    const cols = keys.map(key => {
-        const maxLen = Math.max(
-            key.length,
-            ...cleanData.map(row => (row[key] ? row[key].toString().length : 0))
-        );
-        return { wch: maxLen + 2 };
-    });
-    ws['!cols'] = cols;
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, 'Datos');
-    XLSX.writeFile(wb, filename + '.xlsx');
-    toast.success('Archivo Excel exportado correctamente.');
-    return true;
-};
+export const exportDataToXLSX = (data, filename = 'export') =>
+    exportSheetsToXLSX([{ name: 'Datos', rows: data }], filename);
 /**
  * ExcelExporter - Componente maestro para exportar datos a Excel/CSV
  * 

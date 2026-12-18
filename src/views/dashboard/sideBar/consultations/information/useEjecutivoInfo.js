@@ -1,5 +1,6 @@
+import { useErrorToast } from "../../../../../hooks/useErrorToast";
 import { useState, useEffect } from "react";
-import { infoEjecutivo } from "../../../../../services/mark/Orochi/LokiServices";
+import { infoEjecutivo } from "../../../../../services/mark/orochi/LokiServices";
 import { filterExecutiveConsultations, getExecutiveConsultations } from "../../../../../utils/consultationInfo";
 
 /**
@@ -17,7 +18,7 @@ const useEjecutivoInfo = ({ idEjecutivo, idProducto, enabled = true }) => {
   const [carterasOptions, setCarterasOptions] = useState([]);
   const [consultasOptions, setConsultasOptions] = useState([]);
   const [loadingConsultas, setLoadingConsultas] = useState(false);
-  const [errorConsultas, setErrorConsultas] = useState(null);
+  const [errorConsultas, setErrorConsultas] = useErrorToast();
 
   useEffect(() => {
     if (!idEjecutivo || !enabled) return;
@@ -43,13 +44,13 @@ const useEjecutivoInfo = ({ idEjecutivo, idProducto, enabled = true }) => {
 
         setConsultasOptions(filtered);
       })
-      .catch(() => {
-        setErrorConsultas("Error al cargar las consultas");
+      .catch((cause) => {
+        setErrorConsultas("No se pudieron cargar las consultas.", cause);
         setConsultasOptions([]);
         setCarterasOptions([]);
       })
       .finally(() => setLoadingConsultas(false));
-  }, [idEjecutivo, cartera, idProducto, enabled]);
+  }, [idEjecutivo, cartera, idProducto, enabled, setErrorConsultas]);
 
   return {
     cartera,

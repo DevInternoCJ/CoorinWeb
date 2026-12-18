@@ -1,7 +1,8 @@
+import { notificarError } from "../../../../utils/avisarError";
 import React, { useState, useEffect, useRef } from "react";
 import FloatingInput from "../../../../components/Select/FloatingInput";
 import CatalogSelect from "../../../../components/Select/CatalogSelect";
-import { darkListV2 } from "../../../../services/mark/Orochi/LokiServices";
+import { darkListV2 } from "../../../../services/mark/orochi/LokiServices";
 import { toast } from "sonner";
 
 const DarkListContent = () => {
@@ -14,7 +15,6 @@ const DarkListContent = () => {
   const [valor, setValor] = useState("");
   const [resultado, setResultado] = useState(null); // {enListaNegra: bool, msg: string}
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
   const abortControllerRef = useRef(null);
 
   useEffect(() => {
@@ -25,7 +25,6 @@ const DarkListContent = () => {
   const handleBuscar = async (e) => {
     e.preventDefault();
     setResultado(null);
-    setError(null);
     if (!idCartera || !tipo || !valor) {
       toast.error("Seleccione una cartera, un tipo y escriba un dato para buscar.");
       return;
@@ -119,7 +118,7 @@ const DarkListContent = () => {
         console.log("Petición cancelada");
         return;
       }
-      toast.error("Error al consultar la lista negra.");
+      notificarError("No se pudo consultar la lista negra.", err);
     } finally {
       setLoading(false);
       if (abortControllerRef.current === controller) {
@@ -137,7 +136,6 @@ const DarkListContent = () => {
   const handleTipoChange = (nuevoTipo) => {
     setTipo(nuevoTipo);
     setValor("");
-    setError(null);
     setResultado(null);
     // Forzar actualización visual
     setTimeout(() => {
@@ -170,7 +168,6 @@ const DarkListContent = () => {
             onChange={(e) => {
               setIdCartera(e.target.value);
               setResultado(null);
-              setError(null);
             }}
             required
           />
@@ -406,17 +403,13 @@ const DarkListContent = () => {
       </form>
       <div className="w-full h-0.5 bg-[var(--color-border)] rounded my-4" />
 
-      {(resultado || error) && (
+      {resultado && (
         <div className="w-full flex flex-col items-center">
-          {resultado ? (
-            <div
+                      <div
               className={`text-sm font-semibold ${resultado.enListaNegra ? "text-[var(--color-btn-danger-text,#dc2626)]" : "text-emerald-600"}`}
             >
               {resultado.msg}
             </div>
-          ) : (
-            <div className="text-sm text-[var(--color-btn-danger-text,#dc2626)]">{error}</div>
-          )}
         </div>
       )}
     </div>

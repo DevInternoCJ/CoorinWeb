@@ -152,7 +152,7 @@ const LoginCard = ({ logo = null, formComponent = null, children }) => {
   );
 
   return (
-    <div className="bg-bgcolor1 shadow-lg rounded-4xl">
+    <div className="coorin-enter bg-bgcolor1 shadow-lg rounded-4xl">
       {/* Contenedor con SVG de fondo inline — relative para posicionar el SVG */}
       <div className="relative w-xs sm:w-md md:xl lg:w-3xl rounded-4xl h-4xl block lg:flex justify-center p-4 font-sans overflow-hidden">
         {/* Fondo SVG reactivo al tema */}

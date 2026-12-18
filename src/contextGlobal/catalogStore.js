@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import CatalogService from "../services/catalogs/CatalogService";
 import { toOptions } from "../schemas/formSchemas";
 import { ACTIVE_SERVER } from "../config/backend";
+import { notificarError } from "../utils/avisarError";
 
 const initialState = {
   status: "idle",
@@ -72,7 +73,7 @@ export const useCatalogStore = create(
         const bootstrap = bootstrapResult.status === "fulfilled" ? bootstrapResult.value : {};
         const carteras = carterasResult.status === "fulfilled" ? normalizeCarteras(carterasResult.value) : normalizeCarteras(bootstrap.carteras);
         const productos = productosResult.status === "fulfilled" ? normalizeProductos(productosResult.value) : normalizeProductos(bootstrap.productos);
-        const errors = results.filter((result) => result.status === "rejected").map((result) => result.reason?.message).filter(Boolean);
+        const failure = results.find((result) => result.status === "rejected")?.reason;
         const hasData = carteras.length || productos.length || catalogosResult.status === "fulfilled" || valoresResult.status === "fulfilled";
 
         set({
@@ -85,8 +86,10 @@ export const useCatalogStore = create(
           rechazos: bootstrap.rechazos ?? [],
           versiones: bootstrap.versiones ?? [],
           loadedFor,
-          error: errors.length ? errors.join(" ") : null,
+          error: failure ? "No se pudieron cargar todos los catálogos." : null,
         });
+        // Un solo aviso aunque fallen varias peticiones; los selects no muestran el error.
+        if (failure) notificarError("No se pudieron cargar todos los catálogos. Algunas listas pueden aparecer vacías.", failure, { modulo: "Catálogos" });
         return get();
       },
       loadColumnasProducto: async (idProducto) => {

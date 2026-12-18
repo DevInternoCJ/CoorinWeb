@@ -1,9 +1,10 @@
+import { obtenerMensajeError } from "../../../utils/mensajeError";
 import React, { useState, useEffect, useCallback } from "react";
 import { EyeOpen, ArrowSync, LockSync } from "./PasswordIcons";
 import PASSWORD_REQUIREMENTS from "./Validations";
 import ButtonLogin from "../ButtonLogin";
 import EyeClose from "../../../assets/eye-close.svg";
-import { UpdatePassword } from "../../../services/mark/Orochi/LokiServices";
+import { UpdatePassword } from "../../../services/mark/orochi/LokiServices";
 import { ACTIVE_SERVER } from "../../../config/backend";
 import { useUserStore } from "../../../contextGlobal/userStore";
 import { toast } from "sonner";
@@ -20,14 +21,6 @@ const ChangePassword = ({
   const currentUsername = username;
   const currentContraActual = contraActual;
 
-  console.log("ChangePassword - Datos recibidos:", {
-    contraActual: currentContraActual
-      ? ` "${currentContraActual}" (${currentContraActual.length} chars)`
-      : "UNDEFINED",
-    username: currentUsername || "UNDEFINED",
-    passwordData: passwordData,
-    userFromStore: user,
-  });
 
   // Estados para los dos campos de contraseña (solo nueva y confirmar)
   const [newPassword, setNewPassword] = useState("");
@@ -107,12 +100,6 @@ const ChangePassword = ({
     setLoading(true);
 
     try {
-      console.log(" Enviando solicitud de cambio de contraseña:", {
-        usuario: currentUsername,
-        contraActual: currentContraActual ? " PRESENTE" : " AUSENTE",
-        nuevaContra: newPassword,
-        servidor: ACTIVE_SERVER,
-      });
 
       // Llamar al endpoint UpdatePassword
       const response = await UpdatePassword({
@@ -153,42 +140,11 @@ const ChangePassword = ({
     } catch (error) {
       console.error("Error al cambiar la contraseña:", error);
 
-      let errorMessage = "Error al cambiar la contraseña. Intenta nuevamente.";
-
-      if (error.response && error.response.data && error.response.data.error) {
-        errorMessage = error.response.data.error;
-      } else if (error.message) {
-        errorMessage = error.message;
-      }
-
-      toast.error(errorMessage);
+      toast.error(obtenerMensajeError(error, "No se pudo cambiar la contraseña. Intenta nuevamente."));
     } finally {
       setLoading(false);
     }
   };
-
-  // Efecto para debug adicional cuando se monta el componente
-  useEffect(() => {
-    console.log("ChangePassword montado con los siguientes datos:", {
-      props: {
-        contraActual: contraActual ? `"${contraActual}"` : " NO RECIBIDA",
-        username: username || " NO RECIBIDO",
-        passwordData: passwordData,
-      },
-      derived: {
-        currentUsername,
-        currentContraActual: currentContraActual
-          ? " DISPONIBLE"
-          : " NO DISPONIBLE",
-      },
-    });
-  }, [
-    contraActual,
-    username,
-    passwordData,
-    currentUsername,
-    currentContraActual,
-  ]);
 
   return (
     <div className="flex flex-col justify-center items-center p-6 w-full">

@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { notificarError } from "../../../../../utils/avisarError";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   obetenerJerarquiaEncargados,
   obetenerDropdownsEncargados,
   AsignaEncargados,
-} from "../../../../../services/mark/Orochi/LokiServices";
+} from "../../../../../services/mark/orochi/LokiServices";
 import CatalogService from "../../../../../services/catalogs/CatalogService";
 import ConsorcioLogo from "../../../../../assets/logo_coorin_5.svg";
 import { toast } from "sonner";
@@ -331,11 +332,12 @@ useEffect(() => {
   }, [contadorEncargados]);
 
   // Enviar la función de cambiar asignación al padre
+  const { onCambiarAsignacionCallback } = props;
   useEffect(() => {
-    if (typeof props.onCambiarAsignacionCallback === "function") {
-      props.onCambiarAsignacionCallback(handleCambiarAsignacion);
+    if (typeof onCambiarAsignacionCallback === "function") {
+      onCambiarAsignacionCallback(() => cambiarRef.current?.());
     }
-  }, [props.onCambiarAsignacionCallback]);
+  }, [onCambiarAsignacionCallback]);
 
   // Handler para seleccionar/deseleccionar usuarios
   const handleSeleccionarUsuario = (usuario, index) => {
@@ -359,6 +361,11 @@ useEffect(() => {
   };
 
   // Handler para manejar el cambio de asignación
+  // Cartera, producto y encargado se eligen en el encabezado del modal (como los combos del legacy).
+  const carteraActiva = props.cartera ?? cartera;
+  const productoActivo = props.producto ?? producto;
+  const encargadoActivo = props.selectedEncargado ?? selectedEncargado;
+
   const handleCambiarAsignacion = async () => {
     try {
       // Validar que hay usuarios seleccionados
@@ -369,18 +376,23 @@ useEffect(() => {
         toast.warning("Selecciona al menos un ejecutivo para asignar.");
         return;
       }
+      // Legacy (frmCambioEncargado): un ejecutivo no puede quedar como su propio encargado.
+      if (usuariosSeleccionados.some((u) => String(u.idEjecutivo) === String(encargadoActivo))) {
+        toast.warning("Un ejecutivo no puede ser su propio encargado.");
+        return;
+      }
 
       // Si no hay encargado seleccionado, se enviará 0 como idEncargado
       // (El servidor manejará este caso según la lógica de negocio)
 
       // Obtener IDs de cartera y producto
       const idCartera = carterasProductosData.find(
-        (item) => item.cartera === cartera,
+        (item) => item.cartera === carteraActiva,
       )?.idCartera;
       const idProducto =
-        producto === "-Sin Producto-"
+        productoActivo === "-Sin Producto-"
           ? 0 // Cuando se selecciona "--Sin Producto--", el valor enviado es 0 para idProducto
-          : carterasProductosData.find((item) => item.producto === producto)
+          : carterasProductosData.find((item) => item.producto === productoActivo && item.cartera === carteraActiva)
               ?.idProducto;
 
       if (!idCartera) {
@@ -393,13 +405,13 @@ useEffect(() => {
       // Crear el cuerpo de la petición - array de objetos CambiaEncargadoDto
       const requestBody = usuariosSeleccionados.map((usuario) => ({
         idEncargado:
-          !selectedEncargado ||
-          selectedEncargado === "VACIO" ||
-          selectedEncargado === "Null" ||
-          selectedEncargado === "" ||
-          selectedEncargado === " "
+          !encargadoActivo ||
+          encargadoActivo === "VACIO" ||
+          encargadoActivo === "Null" ||
+          encargadoActivo === "" ||
+          encargadoActivo === " "
             ? 0
-            : parseInt(selectedEncargado),
+            : parseInt(encargadoActivo),
         idEjecutivo: parseInt(usuario.idEjecutivo),
         idCartera: parseInt(idCartera),
         idProducto:
@@ -423,23 +435,23 @@ useEffect(() => {
 
         // Si llegamos aquí, la asignación fue exitosa
         const encargadoSeleccionadoNombre =
-          !selectedEncargado ||
-          selectedEncargado === "VACIO" ||
-          selectedEncargado === "Null" ||
-          selectedEncargado === "" ||
-          selectedEncargado === " "
+          !encargadoActivo ||
+          encargadoActivo === "VACIO" ||
+          encargadoActivo === "Null" ||
+          encargadoActivo === "" ||
+          encargadoActivo === " "
             ? "Sin Encargado"
-            : encargadosFiltrados.find(
+            : (props.encargados ?? encargadosFiltrados).find(
                 (e) =>
-                  e.idEjecutivo.toString() === selectedEncargado.toString(),
+                  e.idEjecutivo.toString() === encargadoActivo.toString(),
               )?.nombreEjecutivo || "Encargado";
 
         // Formato ordenado del mensaje del toast
         let mensaje = `${usuariosSeleccionados.length} asignado(s) exitosamente`;
-        mensaje += `\nNueva Cartera: ${cartera}`;
+        mensaje += `\nNueva Cartera: ${carteraActiva}`;
 
-        if (producto && producto !== "-Sin Producto-") {
-          mensaje += `\nNuevo Producto: ${producto}`;
+        if (productoActivo && productoActivo !== "-Sin Producto-") {
+          mensaje += `\nNuevo Producto: ${productoActivo}`;
         } else {
           mensaje += `\nNuevo Producto: Sin Producto`;
         }
@@ -464,43 +476,7 @@ useEffect(() => {
       } catch (error) {
         console.error("Error al asignar ejecutivos:", error);
 
-        // Mensaje de error más descriptivo
-        let errorMessage = "Error al procesar las asignaciones.";
-        if (error.response?.data?.errors) {
-          const errors = error.response.data.errors;
-          if (errors.listaEjecutivo) {
-            errorMessage += ` Problema con la lista de ejecutivos: ${errors.listaEjecutivo.join(
-              ", ",
-            )}`;
-          }
-          if (errors.idEjecutivo) {
-            errorMessage += ` Problema con los ejecutivos: ${errors.idEjecutivo.join(
-              ", ",
-            )}`;
-          }
-          if (errors.idEncargado) {
-            errorMessage += ` Problema con el encargado: ${errors.idEncargado.join(
-              ", ",
-            )}`;
-          }
-          if (errors.idCartera) {
-            errorMessage += ` Problema con la cartera: ${errors.idCartera.join(
-              ", ",
-            )}`;
-          }
-          if (errors.idProducto) {
-            errorMessage += ` Problema con el producto: ${errors.idProducto.join(
-              ", ",
-            )}`;
-          }
-          if (errors.$) {
-            errorMessage += ` Error de formato JSON: ${errors.$.join(", ")}`;
-          }
-        }
-
-        console.log("📋 Detalles completos del error:", error.response?.data);
-
-        toast.error(errorMessage);
+        notificarError("No se pudieron procesar las asignaciones.", error);
       }
     } catch (error) {
       console.error("Error general al cambiar asignación:", error);
@@ -510,8 +486,12 @@ useEffect(() => {
     }
   };
 
+  // El botón del encabezado siempre ejecuta la versión vigente del handler.
+  const cambiarRef = useRef(null);
+  cambiarRef.current = handleCambiarAsignacion;
+
   return (
-    <div className="flex flex-col md:flex-row w-full h-full gap-4 overflow-y-auto max-h-screen">
+    <div className="flex min-w-0 flex-col">
       {/* Bloque de controles eliminado: los dropdowns y botón ahora están en el header */}
       {/* Bloque árbol y contador extendido a todo el ancho */}
       <JerarquiaConR
@@ -527,6 +507,8 @@ useEffect(() => {
         handleSeleccionarUsuario={handleSeleccionarUsuario}
         producto={producto}
         omitSessionExecutive={true}
+        className="modal-fill-pane flex-1"
+        style={{ height: "auto", maxHeight: undefined, maxWidth: "none" }}
       />
     </div>
   );

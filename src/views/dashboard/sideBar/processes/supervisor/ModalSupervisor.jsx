@@ -1,5 +1,7 @@
 // src/hu/dashboard/sideBar/processes/supervisor/ModalSupervisor.jsx
 
+import { notificarError } from "../../../../../utils/avisarError";
+import { useErrorToast } from "../../../../../hooks/useErrorToast";
 import React, { useEffect, useState } from "react";
 import FloatingSelect from "../../../../../components/Select/FloatingSelect";
 import FloatingInput from "../../../../../components/Select/FloatingInput";
@@ -9,7 +11,7 @@ import {
   infoEjecutivo,
   InsertSuper,
   getSuperInfoExcel,
-} from "../../../../../services/mark/Orochi/LokiServices";
+} from "../../../../../services/mark/orochi/LokiServices";
 import { toast } from "sonner";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
 import { filterExecutiveConsultations } from "../../../../../utils/consultationInfo";
@@ -26,7 +28,6 @@ const ModalSupervisor = ({ onClose }) => {
   // Obtener datos de usuario desde localStorage
   const userData = useUserStore((state) => state.user);
   const idCartera = userData?.idCartera || 0;
-  const idProducto = userData?.idProducto ?? 0;
   const idEjecutivo = userData?.idEjecutivo ?? null;
 
   const [cartera, setCartera] = useState("");
@@ -34,7 +35,7 @@ const ModalSupervisor = ({ onClose }) => {
 
   const [tableData, setTableData] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useErrorToast();
 
   // Estados para Asignar
   const [selectedUsers, setSelectedUsers] = useState({});
@@ -43,7 +44,7 @@ const ModalSupervisor = ({ onClose }) => {
   const [cuentas, setCuentas] = useState(0);
   const [consultasOptions, setConsultasOptions] = useState([]);
   const [loadingConsultas, setLoadingConsultas] = useState(false);
-  const [errorConsultas, setErrorConsultas] = useState(null);
+  const [errorConsultas, setErrorConsultas] = useErrorToast();
   const [loadingAsignar, setLoadingAsignar] = useState(false);
 
   // Estados para Consultar
@@ -53,7 +54,7 @@ const ModalSupervisor = ({ onClose }) => {
   const maxFechaConsulta = localDateIso();
   const [consultaData, setConsultaData] = useState([]);
   const [loadingConsulta, setLoadingConsulta] = useState(false);
-  const [errorConsulta, setErrorConsulta] = useState(null);
+  const [errorConsulta, setErrorConsulta] = useState(false);
 
   useEffect(() => {
     setSearchQuery("");
@@ -81,17 +82,17 @@ const ModalSupervisor = ({ onClose }) => {
       .then((data) => {
         console.log("Respuesta infoEjecutivo:", data);
         // Filtrar por idCartera e idProducto sobre data.consultas
-        const filtered = filterExecutiveConsultations(data, { walletId: idCartera, productId: idProducto });
+        const filtered = filterExecutiveConsultations(data, { walletId: cartera || idCartera });
         console.log("Consultas filtradas:", filtered);
         setConsultasOptions(filtered);
       })
       .catch((err) => {
-        setErrorConsultas("Error al cargar las consultas");
+        setErrorConsultas("No se pudieron cargar las consultas.", err);
         setConsultasOptions([]);
         console.error("Error en infoEjecutivo:", err);
       })
       .finally(() => setLoadingConsultas(false));
-  }, [idCartera, idProducto, idEjecutivo, modo]);
+  }, [cartera, idCartera, idEjecutivo, modo, setErrorConsultas]);
 
   useEffect(() => {
     let isMounted = true;
@@ -127,9 +128,9 @@ const ModalSupervisor = ({ onClose }) => {
             })
           : [];
         setTableData(sortedData);
-      } catch {
+      } catch (cause) {
         if (!isMounted) return;
-        setError("No se pudieron cargar los supervisores.");
+        setError("No se pudieron cargar los supervisores.", cause);
         setTableData([]);
       } finally {
         if (isMounted) setLoading(false);
@@ -141,7 +142,7 @@ const ModalSupervisor = ({ onClose }) => {
     return () => {
       isMounted = false;
     };
-  }, [cartera, modo]);
+  }, [cartera, modo, setError]);
 
   const handleCheckboxChange = (idEjecutivo) => {
     setSelectedUsers((prev) => ({
@@ -199,9 +200,7 @@ const ModalSupervisor = ({ onClose }) => {
       setCuentas(0);
     } catch (err) {
       console.error("Error al asignar:", err);
-      const errorMessage =
-        err?.response?.data?.message || "Error al asignar supervisores";
-      toast.error(errorMessage);
+      notificarError("Error al asignar supervisores", err);
     } finally {
       setLoadingAsignar(false);
     }
@@ -223,7 +222,7 @@ const ModalSupervisor = ({ onClose }) => {
       }
 
       setLoadingConsulta(true);
-      setErrorConsulta(null);
+      setErrorConsulta(false);
 
       const data = await getSuperInfoExcel(cartera, fechaDesde, fechaHasta);
       setConsultaData(Array.isArray(data) ? data : []);
@@ -237,10 +236,8 @@ const ModalSupervisor = ({ onClose }) => {
       }
     } catch (err) {
       console.error("Error al buscar:", err);
-      setErrorConsulta("Error al consultar las cuentas");
-      const errorMessage =
-        err?.response?.data?.message || "Error al consultar las cuentas";
-      toast.error(errorMessage);
+      setErrorConsulta(true);
+      notificarError("Error al consultar las cuentas", err);
       setConsultaData([]);
     } finally {
       setLoadingConsulta(false);
@@ -400,9 +397,9 @@ const ModalSupervisor = ({ onClose }) => {
                     <tr>
                       <td
                         colSpan="4"
-                        className="text-center py-6 text-red-500 bg-surface font-medium"
+                        className="text-center py-6 text-muted-foreground bg-surface"
                       >
-                        {error}
+                        No se pudieron cargar los supervisores.
                       </td>
                     </tr>
                   )}
@@ -527,9 +524,6 @@ const ModalSupervisor = ({ onClose }) => {
               {loadingConsultas && (
                 <span className="text-xs text-[var(--color-text-muted)] block mt-1">Cargando...</span>
               )}
-              {errorConsultas && (
-                <span className="text-xs text-red-500 block mt-1">{errorConsultas}</span>
-              )}
             </div>
 
             <div className="flex items-center gap-1.5 self-center">
@@ -627,8 +621,8 @@ const ModalSupervisor = ({ onClose }) => {
             </div>
           )}
           {errorConsulta && (
-            <div className="text-center py-6 text-red-500 bg-surface rounded-lg border border-border font-medium">
-              {errorConsulta}
+            <div className="text-center py-6 text-muted-foreground bg-surface rounded-lg border border-border">
+              No se pudieron consultar las cuentas.
             </div>
           )}
           {!loadingConsulta && !errorConsulta && consultaData.length > 0 && (

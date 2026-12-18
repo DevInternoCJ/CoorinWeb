@@ -1,3 +1,4 @@
+import { useErrorToast } from "../../../../../hooks/useErrorToast";
 import React, { useMemo, useState } from "react";
 import { toast } from "sonner";
 import CatalogSelect from "../../../../../components/Select/CatalogSelect";
@@ -33,7 +34,7 @@ export default function CapturaContent() {
   const [archivo, setArchivo] = useState(null);
   const [selectorCarga, setSelectorCarga] = useState("cuenta");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [, setError] = useErrorToast();
   const [uploadResult, setUploadResult] = useState(null);
 
   const addressOptions = useMemo(() => domicilios.map((row, index) => ({
@@ -67,7 +68,7 @@ export default function CapturaContent() {
       setDomicilios(Array.isArray(addresses) ? addresses : []);
       if (!addresses.length) setError("La cuenta no tiene domicilios disponibles para registrar el carteo.");
     } catch (requestError) {
-      setError(requestError?.response?.data?.message ?? requestError?.response?.data?.error ?? "No se encontró la cuenta o sus domicilios.");
+      setError("No se encontró la cuenta o sus domicilios.", requestError);
     } finally {
       setLoading(false);
     }
@@ -101,7 +102,7 @@ export default function CapturaContent() {
       setIdRechazo("");
       setError("");
     } catch (requestError) {
-      setError(requestError?.response?.data?.error ?? requestError?.response?.data?.message ?? "No se pudo guardar el carteo.");
+      setError("No se pudo guardar el carteo.", requestError);
     } finally {
       setLoading(false);
     }
@@ -125,7 +126,7 @@ export default function CapturaContent() {
       setArchivo(null);
       toast.success(field(result, "mensaje", "Mensaje") ?? "Carga de carteo procesada.");
     } catch (requestError) {
-      setError(requestError?.response?.data?.error ?? requestError?.response?.data?.message ?? "No se pudo procesar el archivo.");
+      setError("No se pudo procesar el archivo.", requestError);
     } finally {
       setLoading(false);
     }
@@ -180,7 +181,6 @@ export default function CapturaContent() {
         </section>
       )}
 
-      {error && <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">{error}</p>}
       {uploadResult && <section className="rounded-xl border border-border bg-surface-secondary p-3 text-sm" role="status">
         <p className="font-medium text-foreground">{field(uploadResult, "mensaje", "Mensaje") ?? "Carga procesada."}</p>
         <p className="mt-1 text-muted-foreground">Leídos: {field(uploadResult, "totalRegistrosLeidos", "TotalRegistrosLeidos") ?? 0} · Insertados: {field(uploadResult, "totalRegistrosInsertados", "TotalRegistrosInsertados") ?? 0}</p>

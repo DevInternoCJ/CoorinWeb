@@ -1,3 +1,4 @@
+import { notificarError } from "../../../../../utils/avisarError";
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import JerarquiaConR from "../../branchs/JerarquiaConR";
 import ConsorcioLogo from "../../../../../assets/logo_coorin_5.svg";
@@ -7,7 +8,7 @@ import {
   Validatorsregrets,
   InsertDeletedValidators,
   InsertDeletedValidatorsRegrets,
-} from "../../../../../services/mark/Orochi/LokiServices";
+} from "../../../../../services/mark/orochi/LokiServices";
 import { toast } from "sonner";
 
 function ModalValidadoresContent(props) {
@@ -267,14 +268,8 @@ useEffect(() => {
   ]);
 
   // Función para obtener idProducto basado en la selección
-  const getIdProducto = useCallback(() => {
-    switch (producto) {
-      case "Amex":
-        return 1;
-      default:
-        return null;
-    }
-  }, [producto]);
+  // El encabezado entrega el idProducto del catálogo (legacy: cmbProductos.SelectedValue).
+  const getIdProducto = useCallback(() => Number(producto) || null, [producto]);
 
   // Efecto para limpiar el estado de la última acción cuando cambie el tipo de validador
   useEffect(() => {
@@ -297,7 +292,8 @@ useEffect(() => {
 
   // Efecto para actualizar checkboxes cuando cambien los validadores del API o la jerarquía
   useEffect(() => {
-    if (validadoresFromAPI.length > 0 && usuariosValidadores.length > 0) {
+    // Sin la condición de lista vacía: al cambiar a otra lista se limpian las marcas anteriores.
+    if (usuariosValidadores.length > 0) {
       // Crear un Set con los idEjecutivo de los validadores para búsqueda rápida
       const validadoresIds = new Set(
         validadoresFromAPI.map((v) => v.idEjecutivo),
@@ -377,8 +373,8 @@ useEffect(() => {
           }):`,
           error,
         );
-        // Solo mostrar toast de error, evitando duplicados
-        toast.error(`Error al ${inserta ? "agregar" : "remover"} validador`);
+        // Se propaga para que la casilla vuelva a su estado (legacy cancela el check si falla).
+        throw error;
       } finally {
         // Pequeño delay para evitar cambios muy rápidos
         setTimeout(() => {
@@ -434,15 +430,17 @@ useEffect(() => {
           : `Usuario ${usuarioActual.displayName} removido como validador.`,
       );
     } catch (error) {
-      toast.error("Error al actualizar validador. Intenta de nuevo.", error);
+      setUsuariosValidadores((prev) =>
+        prev.map((u, i) => (i === index ? { ...u, seleccionado: !nuevoEstado } : u)),
+      );
+      notificarError("No se pudo actualizar el validador.", error);
     }
   };
 
   // El contador y el checkbox ahora se pasan al header, así que solo renderizamos el árbol y mensajes aquí
   return (
     <div
-      className="grid grid-cols-1 gap-2 w-full h-full min-w-[18.75rem] max-w-full"
-      style={{ minWidth: "18.75rem" }}
+      className="flex w-full min-w-0 flex-1 flex-col lg:min-h-0"
     >
       <JerarquiaConR
         executiveTree={executiveTree}
@@ -450,7 +448,8 @@ useEffect(() => {
         usuariosValidadores={usuariosValidadores}
         handleSeleccionarUsuario={handleSeleccionarUsuario}
         producto={producto}
-        style={{ height: "100%", width: "100%" }}
+        className="modal-fill-pane flex-1"
+        style={{ height: "auto", maxHeight: undefined, maxWidth: "none" }}
         omitSessionExecutive={false}
       />
     </div>

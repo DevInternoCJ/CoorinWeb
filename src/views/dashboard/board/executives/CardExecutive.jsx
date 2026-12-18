@@ -15,7 +15,6 @@ import LampshadeFields from "../../board/screenFields/LampshadeFields";
 import ValidadoresModal from "./Validadores/ModalValidadoresModal";
 import EncargadosModal from "../executives/Encargados/ModalEncargadosModal";
 import CatalogosModal from "../../board/executives/Catalogos/ModalCatalogosModal";
-import ModalScriptsEjecutivos from "./ModalScriptsEjecutivos";
 import Scripts from "./scripts/Scripts";
 
 const CardExecutive = ({ onModalOpen, onModalClose }) => {
@@ -71,9 +70,11 @@ const CardExecutive = ({ onModalOpen, onModalClose }) => {
   );
 
   // Subcomponente que mide su propio ancho y decide si ocultar título
-  const CardTile = ({ catalog }) => {
+  // Función y no componente: definido aquí se volvería a montar (y animar) en cada render.
+  const renderCard = (catalog) => {
     return (
       <div
+        key={catalog.id}
         className="card card-sm sm:max-w-sm rounded-2xl p-2 xl:max-w-none transition-transform duration-200 ease-out hover:scale-[1.02] motion-reduce:transition-none motion-reduce:hover:scale-100 group relative overflow-visible animated-border cursor-pointer shadow-none h-[156px] min-h-[156px] flex flex-col justify-between"
         style={{ backgroundColor: `var(--${catalog.color})` }}
         tabIndex={0}
@@ -158,9 +159,7 @@ const CardExecutive = ({ onModalOpen, onModalClose }) => {
 
   return (
     <>
-      {dataDash.map((catalog) => (
-        <CardTile key={catalog.id} catalog={catalog} />
-      ))}
+      {dataDash.map((catalog) => renderCard(catalog))}
 
       {/* Modal de Metas */}
       <MetasModal 

@@ -1,8 +1,9 @@
+import { useErrorToast } from "../../../../../hooks/useErrorToast";
 import React, { useEffect, useState } from "react";
 import ReusableModal from "../../../../../components/Modal/GlobalModal";
 import CatalogSelect from "../../../../../components/Select/CatalogSelect";
 import DatePicker from "../../../../../components/Select/DatePicker";
-import { getProductivityReport } from "../../../../../services/mark/Orochi/LokiServices";
+import { getProductivityReport } from "../../../../../services/mark/orochi/LokiServices";
 import { exportDataToXLSX } from "../../../../../utils/ExcelExporter";
 import { IconProductividad } from "../IconesConsultations";
 
@@ -12,14 +13,14 @@ const sessionData = () => {
 };
 const rowsFrom = (value) => Array.isArray(value) ? value : Array.isArray(value?.datos) ? value.datos : Array.isArray(value?.data) ? value.data : [];
 
-export default function ModalProductividadReporte({ isOpen, onClose, size = "productivity" }) {
+export default function ModalProductividadReporte({ isOpen, onClose, size = "xl" }) {
   const [cartera, setCartera] = useState("");
   const [producto, setProducto] = useState("");
   const [desde, setDesde] = useState("");
   const [hasta, setHasta] = useState("");
   const [rows, setRows] = useState([]);
   const [state, setState] = useState("idle");
-  const [error, setError] = useState("");
+  const [, setError] = useErrorToast();
 
   useEffect(() => {
     if (!isOpen) return;
@@ -27,7 +28,7 @@ export default function ModalProductividadReporte({ isOpen, onClose, size = "pro
     setCartera(String(user.idCartera ?? user.idcartera ?? user.cartera ?? ""));
     setProducto(String(user.idProducto ?? user.idproducto ?? user.producto ?? ""));
     setRows([]); setState("idle"); setError("");
-  }, [isOpen]);
+  }, [isOpen, setError]);
 
   const submit = async (event) => {
     event.preventDefault();
@@ -54,12 +55,18 @@ export default function ModalProductividadReporte({ isOpen, onClose, size = "pro
       setState(exported ? "success" : "error");
       if (!exported) setError("No fue posible generar el archivo Excel.");
     } catch (requestError) {
-      setRows([]); setState("error");
-      setError(requestError?.response?.data?.message || "No fue posible consultar el reporte de productividad.");
+      setRows([]);
+      // Contrato ProductividadInfo: sin filas el endpoint responde 404.
+      if (requestError?.response?.status === 404) {
+        setState("empty");
+        return;
+      }
+      setState("error");
+      setError("No fue posible consultar el reporte de productividad.", requestError);
     }
   };
-  return <ReusableModal isOpen={isOpen} onClose={onClose} size={size} title="Productividad" icon={IconProductividad} iconClassName="text-jerarquia2" contentClassName="p-0" closeOnBackdropClick={false}>
-    <form onSubmit={submit} className="space-y-4 p-1 sm:p-2">
+  return <ReusableModal isOpen={isOpen} onClose={onClose} size={size} title="Productividad" icon={IconProductividad} closeOnBackdropClick={false}>
+    <form onSubmit={submit} className="space-y-4">
       <section className="rounded-xl border border-border bg-surface p-4">
         <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Reporte operativo</p><h3 className="mt-1 text-lg font-semibold text-foreground">Productividad por periodo</h3><p className="mt-1 text-sm text-muted-foreground">La consulta genera y descarga un archivo Excel con el detalle consolidado.</p></div>
@@ -71,7 +78,6 @@ export default function ModalProductividadReporte({ isOpen, onClose, size = "pro
           <DatePicker id="productividad-desde" label="Fecha inicial" value={desde} onChange={setDesde} className="w-full" />
           <DatePicker id="productividad-hasta" label="Fecha final" value={hasta} onChange={setHasta} min={desde || undefined} className="w-full" />
         </div>
-        {error && <p className="mt-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
         <div className="mt-4 flex justify-end"><button type="submit" disabled={state === "loading"} className="inline-flex items-center gap-x-2 rounded-lg border border-transparent bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:bg-jerarquia3 focus:outline-none focus:ring-2 focus:ring-primary disabled:pointer-events-none disabled:opacity-50">{state === "loading" ? "Generando Excel…" : "Generar Excel"}</button></div>
       </section>
       <section className="rounded-xl border border-border bg-layer px-4 py-5 text-center">

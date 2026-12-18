@@ -16,6 +16,8 @@ import {
 } from "@heroicons/react/24/outline";
 import Logout from "../../logout/Logout";
 import ThemeToggle from "../../../components/ui/ThemeToggle";
+import { useUserStore } from "../../../contextGlobal/userStore";
+import { filtrarSubMenus, obtenerPermisosMenu } from "../../../utils/permisosMenu";
 
 // Mapeo de nombres a componentes de Heroicons
 const iconMap = {
@@ -186,6 +188,8 @@ export const CoorinSidebar = ({
   isModalOpen = false, // Nuevo prop para controlar si hay un modal abierto
   onRegisterCloseFunction, // Función para registrar la función de cierre del sidebar
 }) => {
+  const user = useUserStore((state) => state.user);
+  const permisos = obtenerPermisosMenu(user);
   const [isMobile, setIsMobile] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [isMinified, setIsMinified] = useState(false);
@@ -842,7 +846,7 @@ export const CoorinSidebar = ({
                                 >
                                   {menu.subMenus && (
                                     <RenderSubMenus
-                                      subMenus={menu.subMenus}
+                                      subMenus={filtrarSubMenus(menu.subMenus, permisos)}
                                       parentId={`${menuId}-group`}
                                       onMenuClick={onMenuClick}
                                       level={0}

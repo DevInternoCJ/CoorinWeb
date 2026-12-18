@@ -8,7 +8,7 @@ import { gestionEditSchema, gestionSearchSchema } from "../../../../../schemas/f
 import {
   GetInfoEditManagments,
   PutEditManagments,
-} from "../../../../../services/mark/Orochi/LokiServices";
+} from "../../../../../services/mark/orochi/LokiServices";
 
 const TabEditManagement = () => {
   const [cartera, setCartera] = useState("");

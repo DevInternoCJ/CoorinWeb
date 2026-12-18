@@ -1,3 +1,4 @@
+import { obtenerMensajeError } from "../utils/mensajeError";
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import ConsultationService from "../services/consultations/ConsultationService";
@@ -42,7 +43,7 @@ export const useConsultationStore = create(
           return consultasGuardadas;
         } catch (error) {
           if (get().carteraConsultada === cartera) {
-            set({ consultasStatus: "error", consultasError: error?.response?.data?.error ?? error.message });
+            set({ consultasStatus: "error", consultasError: obtenerMensajeError(error) });
           }
           throw error;
         }
@@ -70,12 +71,7 @@ export const useConsultationStore = create(
           const normalized = consultas.map((consulta) => {
             const consultaId = Number(consulta.idConsulta ?? consulta.IdConsulta);
             const queryParameters = parametros
-              .filter((row) => Number(row.idConsulta ?? row.IdConsulta) === consultaId)
-              .map((row) => ({
-                ...row,
-                apiValores: row["parámetros"] ?? row["Parámetros"] ?? row.parametros ?? row.Parametros ?? row.valores ?? row.Valores ?? "",
-                valorTexto: row.valores ?? row.Valores ?? row["parámetros"] ?? row["Parámetros"] ?? "",
-              }));
+              .filter((row) => Number(row.idConsulta ?? row.IdConsulta) === consultaId);
             return normalizeSavedQuery({
               ...consulta,
               parametros: queryParameters,
@@ -160,12 +156,15 @@ export const useConsultationStore = create(
       clearConsultas: () => set(initialState),
     }),
     {
-      name: "coorin-consultas-guardadas-v1",
+      name: "coorin-consultas-guardadas-v2",
       storage: createJSONStorage(() => sessionStorage),
       partialize: (state) => ({
         consultasGuardadas: state.consultasGuardadas,
         consultasEjecutivo: state.consultasEjecutivo,
-        consultasEjecutivoStatus: state.consultasEjecutivoStatus,
+        // Un "loading" persistido quedaría atascado tras recargar la página.
+        consultasEjecutivoStatus: Object.fromEntries(
+          Object.entries(state.consultasEjecutivoStatus).filter(([, status]) => status === "ready"),
+        ),
         consultasCampania: state.consultasCampania,
         carteraConsultada: state.carteraConsultada,
       }),

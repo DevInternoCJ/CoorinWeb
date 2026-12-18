@@ -13,20 +13,10 @@ const TableMetas = ({
     // Normalizar valores para que siempre se pinte algo aunque vengan null/undefined
     const safe = (val, def = '') => val !== null && val !== undefined ? val : def;
     return (
-        <div className="metas-block metas-block-3 bg-layer rounded-lg shadow border border-jerarquia1/30 flex flex-col min-w-0 min-h-0 w-full h-full overflow-hidden">
+        <div className="metas-block metas-block-3 bg-layer rounded-lg shadow border border-jerarquia1/30 flex flex-col min-w-0 min-h-0 w-full overflow-hidden">
             {/* Contenedor de tabla con scroll */}
             <div
-                className="scrollbar-gray w-full flex-1"
-                style={{
-                    overflowY: 'auto',
-                    maxHeight:
-                        window.innerWidth >= 1280 && window.innerWidth < 1536
-                            ? '40vh'
-                            : window.innerWidth >= 1024
-                                ? '40vh'
-                                : '50vh',
-                    minHeight: 0
-                }}
+                className="scrollbar-gray modal-fill-pane w-full flex-1 overflow-auto"
             >
                 <table className="modal-table" style={{width: '100%', borderCollapse: 'collapse'}}>
                     <thead>
@@ -80,7 +70,7 @@ const TableMetas = ({
                         {error && !loading && (
                             <tr>
                                 <td colSpan={12} style={{ textAlign: 'center' }} className="text-destructive font-medium">
-                                    {error}
+                                    No se pudo cargar la tabla de metas.
                                 </td>
                             </tr>
                         )}

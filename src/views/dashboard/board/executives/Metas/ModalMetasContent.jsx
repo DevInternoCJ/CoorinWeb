@@ -1,3 +1,5 @@
+import { notificarError } from "../../../../../utils/avisarError";
+import { useErrorToast } from "../../../../../hooks/useErrorToast";
 import React, { useState, useEffect } from "react";
 import TableMetas from "./TableMetas.jsx";
 // import { Input, Label } from 'preline'
@@ -8,7 +10,7 @@ import FloatingInput from "../../../../../components/Select/FloatingInput.jsx";
 import {
   obetenerTablaMetas,
   actualizarMetas,
-} from "../../../../../services/mark/Orochi/LokiServices.js";
+} from "../../../../../services/mark/orochi/LokiServices.js";
 
 // Función para inyectar estilos CSS que oculten los controles de incremento
 const injectHideNumberArrowsStyles = () => {
@@ -92,7 +94,7 @@ const ModalMetasContent = () => {
   const lastCrossField = React.useRef(null);
   const [tablaMetas, setTablaMetas] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useErrorToast();
 
   // Inyectar estilos para ocultar los controles de incremento
   React.useEffect(() => {
@@ -950,7 +952,7 @@ const ModalMetasContent = () => {
         setLoading(false);
       }
     })();
-  }, [selectedExecutives, allHierarchyIds, selectedExecutiveNode]);
+  }, [selectedExecutives, allHierarchyIds, selectedExecutiveNode, setError]);
 
   // Manejo de selección individual
   const handleRowCheckbox = (rowKey) => {
@@ -1012,95 +1014,13 @@ const ModalMetasContent = () => {
       return;
     }
 
-    // Validar regla de negocio: Monto Cumplido debe ser menor al Saldo Solucionado
-    const montoCumplido =
-      Number(parseCurrencyToNumber(inputValues.montoCumplido)) || 0;
-    const saldoSolucionado =
-      Number(parseCurrencyToNumber(inputValues.saldoSolucionado)) || 0;
-
-    // Alta de metas para todos los ejecutivos seleccionados (inputs de arriba)
-    if (selectedExecutives.length > 0 && selectedRows.length === 0) {
-      try {
-        for (const idEjecutivo of selectedExecutives) {
-          let nuevoValor = 1;
-          if (inputValues.nuevo !== undefined) {
-            if (
-              inputValues.nuevo === true ||
-              inputValues.nuevo === 1 ||
-              inputValues.nuevo === "1" ||
-              inputValues.nuevo === "true"
-            ) {
-              nuevoValor = 1;
-            } else {
-              nuevoValor = 0;
-            }
-          }
-          const payload = {
-            idEjecutivo,
-            cuentas: Number(inputValues.cuentas) || 0,
-            titulares: Number(inputValues.titulares) || 0,
-            negociaciones: Number(inputValues.negociaciones) || 0,
-            cumplimientos: Number(inputValues.cumplimientos) || 0,
-            montoCumplido,
-            saldoSolucionado,
-            segmento: inputValues.segmento || null,
-            horaEntrada: inputValues.horaEntrada
-              ? inputValues.horaEntrada.length === 5
-                ? inputValues.horaEntrada + ":00"
-                : inputValues.horaEntrada
-              : "",
-            horaSalida: inputValues.horaSalida
-              ? inputValues.horaSalida.length === 5
-                ? inputValues.horaSalida + ":00"
-                : inputValues.horaSalida
-              : "",
-            nuevo: nuevoValor,
-          };
-          await actualizarMetas(payload);
-        }
-        toast.success("¡Metas guardadas correctamente!");
-        setInputValues({
-          cuentas: "",
-          titulares: "",
-          negociaciones: "",
-          cumplimientos: "",
-          montoCumplido: "",
-          saldoSolucionado: "",
-          segmento: "",
-          horaEntrada: "",
-          horaSalida: "",
-        });
-        // Refrescar la tabla manteniendo el orden original
-        try {
-          const prevOrder = tablaMetas.map(
-            (row) => row.idEjecutivo || row.id || row.usuario,
-          );
-          const dataArr = await Promise.all(
-            selectedExecutives.map((id) => obetenerTablaMetas(id)),
-          );
-          let newMetas = dataArr.flat().filter(Boolean);
-          // Reordenar según el orden anterior
-          if (prevOrder.length > 0) {
-            newMetas = prevOrder
-              .map((key) =>
-                newMetas.find(
-                  (row) => (row.idEjecutivo || row.id || row.usuario) === key,
-                ),
-              )
-              .filter(Boolean);
-          }
-          setTablaMetas(newMetas);
-        } catch {
-          toast.error("Error al refrescar la tabla de metas");
-          setTablaMetas([]);
-        }
-      } catch (e) {
-        toast.error("Error al guardar metas: " + (e?.message || e));
-      }
+    // Legacy (frmMetasEjecutivos): solo se guardan las filas marcadas.
+    if (selectedRows.length === 0) {
+      toast.warning("No se seleccionó ningún ejecutivo.");
       return;
     }
+
     // Edición múltiple de filas seleccionadas en la tabla
-    if (selectedRows.length === 0) return;
 
     // Validar nuevamente para el caso de actualización de filas
     if (negociaciones < 0 || negociaciones > 255) {
@@ -1231,17 +1151,16 @@ const ModalMetasContent = () => {
         setTablaMetas([]);
       }
     } catch (e) {
-      toast.error("Error al guardar metas: " + (e?.message || e));
+      notificarError("No se pudieron guardar las metas.", e);
     }
   };
 
   return (
     <div
-      className="metas-responsive-blocks h-full w-full flex flex-col lg:flex-row gap-3 bg-surface-modal"
-      style={{ maxHeight: "68vh" }}
+      className="metas-responsive-blocks flex min-w-0 flex-col gap-3 bg-surface-modal lg:flex-row"
     >
       {/* Bloque 1: Jerarquía - En lg+: lateral izquierdo, en <lg: altura auto */}
-      <div className="w-full lg:w-auto lg:min-w-[200px] lg:max-w-[28vw] shrink-0">
+      <div className="flex w-full shrink-0 lg:min-h-0 lg:w-[26%] lg:min-w-[200px]">
         <TreeMetas
           setSelectedExecutives={setSelectedExecutives}
           setSelectedRows={setSelectedRows}
@@ -1251,7 +1170,7 @@ const ModalMetasContent = () => {
       </div>
 
       {/* Bloque 2: Inputs + Tabla */}
-      <div className="flex-1 flex flex-col min-w-0 w-full gap-3">
+      <div className="flex w-full min-w-0 flex-1 flex-col gap-3 lg:min-h-0">
         {/* Fila de inputs */}
         <div className="w-full shrink-0">
           <div className="bg-jerarquia1/10 rounded-lg p-2 sm:p-3 shadow border border-jerarquia1/20 w-full">
@@ -1533,7 +1452,7 @@ const ModalMetasContent = () => {
         </div>
 
         {/* Tabla - ocupa el espacio restante con scroll */}
-        <div className="flex-1 min-h-[250px] w-full lg:overflow-hidden overflow-x-auto">
+        <div className="flex w-full min-w-0 flex-1 lg:min-h-0">
           <TableMetas
             tablaMetas={tablaMetas}
             loading={loading}

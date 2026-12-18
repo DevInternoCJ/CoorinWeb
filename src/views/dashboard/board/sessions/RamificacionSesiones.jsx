@@ -1,6 +1,10 @@
+import { notificarError } from "../../../../utils/avisarError";
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import { obetenerJerarquiaEncargados } from "../../../../services/mark/Orochi/LokiServices";
+import { obetenerJerarquiaEncargados } from "../../../../services/mark/orochi/LokiServices";
 import { useUserStore } from "../../../../contextGlobal/userStore";
+
+// Sin acentos ni mayúsculas: "jimenez" encuentra "Jiménez" (igual que el árbol de Productividad).
+const normalizar = (texto) => String(texto).normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase();
 
 const RamificacionSesiones = ({ onExecutiveSelect, className = "" }) => {
   // Estados para la jerarquía
@@ -86,12 +90,12 @@ const RamificacionSesiones = ({ onExecutiveSelect, className = "" }) => {
         const status = e.response?.status;
         const serverError = e.response?.data?.error;
 
-        setErrorJerarquia(
-          status === 404
-            ? serverError ||
-                "El usuario no tiene una ramificación de ejecutivos asignada"
-            : e.message || "Error al obtener la jerarquía de ejecutivos",
-        );
+        if (status === 404) {
+          setErrorJerarquia(serverError || "El usuario no tiene una ramificación de ejecutivos asignada");
+        } else {
+          setErrorJerarquia("No se pudo cargar la jerarquía.");
+          notificarError("No se pudo cargar la jerarquía de ejecutivos.", e);
+        }
         setExecutiveTree([]);
       } finally {
         setLoadingJerarquia(false);
@@ -116,7 +120,7 @@ const RamificacionSesiones = ({ onExecutiveSelect, className = "" }) => {
   };
 
   const filteredExecutiveTree = useMemo(() => {
-    const query = searchTerm.trim().toLocaleLowerCase();
+    const query = normalizar(searchTerm.trim());
     if (!query) return executiveTree;
 
     const filterNodes = (nodes) => (Array.isArray(nodes) ? nodes.reduce((result, node) => {
@@ -125,7 +129,7 @@ const RamificacionSesiones = ({ onExecutiveSelect, className = "" }) => {
         node?.NombreEjecutivo || node?.nombreEjecutivo || node?.ejecutivo || node?.nombre || "",
       );
       const children = filterNodes(node?.subordinados);
-      if (`${user} ${name}`.toLocaleLowerCase().includes(query) || children.length) {
+      if (normalizar(`${user} ${name}`).includes(query) || children.length) {
         result.push({ ...node, subordinados: children });
       }
       return result;
@@ -138,7 +142,7 @@ const RamificacionSesiones = ({ onExecutiveSelect, className = "" }) => {
   const renderExecutiveTree = (tree, level = 0, parentKey = "") => {
     if (!Array.isArray(tree)) return null;
     return tree.map((node, idx) => {
-      const isSelected = node.idEjecutivo === selectedExecutiveNode;
+      const isSelected = Number(node.idEjecutivo) === Number(selectedExecutiveNode);
       const isCollapsed = searchTerm.trim() ? false : collapsedNodes[node.idEjecutivo];
       const hasSub =
         Array.isArray(node.subordinados) && node.subordinados.length > 0;
@@ -154,10 +158,12 @@ const RamificacionSesiones = ({ onExecutiveSelect, className = "" }) => {
           id={headingId}
         >
           {/* Heading container */}
+          {/* Mismos estilos de selección que el árbol de Productividad (tree-node-heading / is-selected). */}
           <div
-            className={`hs-accordion-heading py-0 flex items-center gap-x-0.5 w-full rounded-md transition-colors duration-150 ${
-              isSelected ? "bg-[var(--color-jerarquia1)] shadow-sm" : ""
+            className={`hs-accordion-heading tree-node-heading py-0 flex items-center gap-x-0.5 w-full${
+              isSelected ? " is-selected" : ""
             }`}
+            aria-selected={isSelected}
           >
             {/* Toggle Arrow (if has sub) or spacing placeholder */}
             {hasSub ? (
@@ -192,9 +198,7 @@ const RamificacionSesiones = ({ onExecutiveSelect, className = "" }) => {
 
             {/* Clickable Area for Selection */}
             <div
-              className={`grow rounded-md cursor-pointer flex items-center px-1 py-0.5 transition-colors ${
-                !isSelected ? "hover:bg-[var(--color-surface-secondary)]" : ""
-              }`}
+              className="grow rounded-md cursor-pointer flex items-center px-1 py-0.5"
               onClick={() => {
                 selectExecutive(node);
               }}
@@ -211,13 +215,7 @@ const RamificacionSesiones = ({ onExecutiveSelect, className = "" }) => {
                   "SIN NOMBRE")
               }
             >
-              <span
-                className={`text-xs font-semibold w-full truncate tracking-tight ${
-                  isSelected
-                    ? "text-[var(--color-text-black)]"
-                    : "text-[var(--color-jerarquia2)]"
-                }`}
-              >
+              <span className="tree-node-label text-xs font-medium w-full truncate tracking-tight">
                 {node.usuario} -{" "}
                 {node.NombreEjecutivo ||
                   node.nombreEjecutivo ||
@@ -305,27 +303,24 @@ const RamificacionSesiones = ({ onExecutiveSelect, className = "" }) => {
           {/* Ejecutivo de la sesión a la derecha */}
           {idEjecutivoSesion && (
             <div
-              className={`session-executive${
-                selectedExecutiveNode === Number(idEjecutivoSesion)
-                  ? " selected"
-                  : ""
+              className={`session-executive tree-session${
+                Number(selectedExecutiveNode) === Number(idEjecutivoSesion)
+                  ? " is-selected"
+                  : " hover:bg-[var(--color-surface-secondary)]"
               } text-xs md:text-sm lg:text-base px-2 py-2
                 bg-[var(--color-surface-secondary)]
                 text-center max-w-full truncate
                 font-semibold text-[var(--color-text-primary)]
-                transition-colors duration-150 cursor-pointer rounded-md
-                hover:bg-[var(--color-jerarquia1)] hover:text-[var(--color-text-inverse)]`}
+                transition-colors duration-150 cursor-pointer rounded-md`}
               title={`Ejecutivo de la sesión actual: ${usuarioSesion} - ${nombreSesion}`}
+              aria-pressed={Number(selectedExecutiveNode) === Number(idEjecutivoSesion)}
               onClick={() => {
+                // Sin autoscroll: el árbol conserva la posición en que estaba.
                 selectExecutive({
                   idEjecutivo: Number(idEjecutivoSesion),
                   usuario: usuarioSesion,
                   NombreEjecutivo: nombreSesion,
                 });
-                // Hacer autoscroll hacia arriba
-                setTimeout(() => {
-                  scrollToTop();
-                }, 100);
               }}
             >
               <span className="font-bold md:font-semibold lg:font-bold">
@@ -354,7 +349,7 @@ const RamificacionSesiones = ({ onExecutiveSelect, className = "" }) => {
               onChange={(event) => setSearchTerm(event.target.value)}
               placeholder="Buscar por nombre o usuario…"
               aria-label="Buscar ejecutivo por nombre o usuario"
-              className="block w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-secondary)] py-2 ps-9 pe-9 text-xs font-medium text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)]/70 focus:border-[var(--color-jerarquia2)] focus:outline-none focus:ring-2 focus:ring-[var(--color-jerarquia2)]"
+              className="block w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-secondary)] py-2 ps-9 pe-9 [&::-webkit-search-cancel-button]:appearance-none text-xs font-medium text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)]/70 focus:border-[var(--color-jerarquia2)] focus:outline-none focus:ring-2 focus:ring-[var(--color-jerarquia2)]"
             />
             {searchTerm && (
               <button
@@ -424,7 +419,7 @@ const RamificacionSesiones = ({ onExecutiveSelect, className = "" }) => {
               </div>
             ) : errorJerarquia ? (
               <div className="flex flex-col items-center justify-center gap-4 mt-8 px-4 text-center">
-                <div className="text-[var(--color-error,#b71c1c)] font-medium text-sm">
+                <div className="text-muted-foreground font-medium text-sm">
                   {errorJerarquia}
                 </div>
                 <button

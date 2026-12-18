@@ -1,9 +1,10 @@
 //carga complemento
+import { notificarError } from "../../../../../utils/avisarError";
 import React, { useState } from "react";
 import CatalogSelect from "../../../../../components/Select/CatalogSelect";
 import * as XLSX from "xlsx";
 import { toast } from "sonner";
-import { ManagmentLoadFile } from "../../../../../services/mark/Orochi/LokiServices";
+import { ManagmentLoadFile } from "../../../../../services/mark/orochi/LokiServices";
 import FieldError from "../../../../../components/Formulario/FieldError";
 import useZodValidation from "../../../../../hooks/useZodValidation";
 import { gestionUploadSchema } from "../../../../../schemas/formSchemas";
@@ -319,8 +320,8 @@ const TabComplementLoad = () => {
                 "El archivo está vacío o no contiene datos válidos.",
               );
             }
-          } catch (error) {
-            toast.warning("Error al leer el archivo: " + error.message);
+          } catch {
+            toast.warning("No se pudo leer el archivo. Revisa que no esté dañado o abierto en Excel.");
           }
         };
         reader.readAsArrayBuffer(file);
@@ -486,23 +487,7 @@ const TabComplementLoad = () => {
       console.error("[Archivo] Error al cargar gestiones complemento:", error);
       toast.dismiss("cargar-loading");
 
-      // Extraer mensaje de error más específico si está disponible
-      let errorMessage = "Error al cargar gestiones complemento.";
-      if (error.response?.data) {
-        try {
-          const errorData =
-            typeof error.response.data === "string"
-              ? JSON.parse(error.response.data)
-              : error.response.data;
-          errorMessage = errorData.message || errorData.Message || errorMessage;
-        } catch {
-          errorMessage = error.response.data.toString().substring(0, 200);
-        }
-      } else if (error.message) {
-        errorMessage = error.message;
-      }
-
-      toast.error(errorMessage, { duration: 6000 });
+      notificarError("No se pudieron cargar las gestiones complemento.", error);
     } finally {
       setIsLoading(false);
       console.log("[Archivo] Carga de gestiones complemento finalizada");

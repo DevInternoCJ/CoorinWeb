@@ -1,16 +1,17 @@
+import { notificarError } from "../../../../../utils/avisarError";
 import React, { useState } from "react";
 import CatalogSelect from "../../../../../components/Select/CatalogSelect";
 import * as XLSX from "xlsx";
 import { toast } from "sonner";
-import CloseButtonReusable from "../../../components/CloseButtonReusable";
 import ConsorcioLogo from "../../../../../assets/logo_coorin_7.svg";
 import { VisitService } from "../../../../../services/visits/VisitService";
 import FieldError from "../../../../../components/Formulario/FieldError";
 import useZodValidation from "../../../../../hooks/useZodValidation";
 import { visitFileSchema } from "../../../../../schemas/formSchemas";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
+import { exportDataToXLSX } from "../../../../../utils/ExcelExporter";
 
-const LoadVisitsContent = ({ onClose }) => {
+const LoadVisitsContent = () => {
   const userData = useUserStore((state) => state.user);
   const [selectedFile, setSelectedFile] = useState(null);
   const [cartera, setCartera] = useState("");
@@ -70,270 +71,17 @@ const LoadVisitsContent = ({ onClose }) => {
     "Longitud",
   ];
 
+  // Legacy (frmCargaVisitas): 36 columnas obligatorias, 42 para la cartera 24; se permiten columnas extra.
+  const layoutRequerido = () =>
+    String(cartera) === "24" ? camposEsperadosExcel : camposEsperadosExcel.slice(0, 36);
+
   const validateHeaders = (headers) => {
     const headersNormalized = headers.map((h) => String(h).trim());
-    const camposNormalized = camposEsperadosExcel.map((c) => c.trim());
-
-    const missingFields = camposNormalized.filter(
-      (campo) => !headersNormalized.includes(campo),
-    );
-    const extraFields = headersNormalized.filter(
-      (header) => !camposNormalized.includes(header),
-    );
-
-    if (missingFields.length > 0 || extraFields.length > 0) {
-      let message = "Los campos esperados no coinciden.\n";
-      if (missingFields.length > 0) {
-        message += `Campos faltantes: ${missingFields.join(", ")}.\n`;
-      }
-      if (extraFields.length > 0) {
-        message += `Campos extras: ${extraFields.join(", ")}.`;
-      }
-      return { valid: false, message };
+    const missingFields = layoutRequerido().filter((campo) => !headersNormalized.includes(campo));
+    if (missingFields.length > 0) {
+      return { valid: false, message: `Faltan las columnas: ${missingFields.join(", ")}.` };
     }
-
     return { valid: true, message: "" };
-  };
-
-  const validateFieldValue = (campo, valor, rowIndex) => {
-    const errors = [];
-    const val = valor ? String(valor).trim() : "";
-
-    // Campos obligatorios
-    const obligatorios = [
-      "Cuenta",
-      "Contacto",
-      "FechaVisita",
-      "HoraVisita",
-      "ClaveVisitador",
-      "Observación",
-      "Sucursal",
-    ];
-    if (obligatorios.includes(campo) && !val) {
-      errors.push(`Fila ${rowIndex + 2}: ${campo} es obligatorio`);
-      return errors;
-    }
-
-    // Si es opcional y está vacío, no validar más
-    if (!val && !obligatorios.includes(campo)) return errors;
-
-    switch (campo) {
-      case "Cuenta":
-        // Verificar que no contenga espacios
-        if (/\s/.test(val)) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} no puede contener espacios`,
-          );
-        }
-        // Verificar longitud máxima de 16 caracteres
-        if (val.length > 16) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} no puede exceder 16 caracteres (tiene ${val.length})`,
-          );
-        }
-        // Verificar que solo contenga números
-        if (!/^\d+$/.test(val)) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} debe contener solo números`,
-          );
-        }
-        break;
-
-      case "ColorFachada":
-      case "ColorPuerta":
-      case "ColorHerreria":
-      case "AutoMarca":
-        if (val.length > 50) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} no debe exceder 50 caracteres`,
-          );
-        }
-        if (!/^[a-záéíóúüñA-ZÁÉÍÓÚÜÑ\s]+$/.test(val)) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} debe contener solo letras`,
-          );
-        }
-        break;
-
-      case "PropietarioVivienda":
-        if (val.length > 100) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} no debe exceder 100 caracteres`,
-          );
-        }
-        if (!/^[a-záéíóúüñA-ZÁÉÍÓÚÜÑ\s]+$/.test(val)) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} debe contener solo letras`,
-          );
-        }
-        break;
-
-      case "AutoModelo":
-        if (val.length > 50) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} no debe exceder 50 caracteres`,
-          );
-        }
-        if (!/^[a-záéíóúüñA-ZÁÉÍÓÚÜÑ0-9\s]+$/.test(val)) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} debe contener solo letras y números`,
-          );
-        }
-        break;
-
-      case "AutoAño":
-        if (!/^\d{4}$/.test(val)) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} debe tener exactamente 4 dígitos`,
-          );
-        }
-        break;
-
-      case "AutoPlacas":
-        if (val.length > 10) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} no debe exceder 10 caracteres`,
-          );
-        }
-        if (!/^[a-zA-Z0-9]+$/.test(val)) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} debe contener solo letras y números`,
-          );
-        }
-        break;
-
-      case "PersonaAtendio":
-        if (val.length > 50) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} no debe exceder 50 caracteres`,
-          );
-        }
-        if (!/^[a-záéíóúüñA-ZÁÉÍÓÚÜÑ\s]+$/.test(val)) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} debe contener solo letras`,
-          );
-        }
-        break;
-
-      case "FechaVisita":
-      case "FechaPagoNegociación":
-        if (!/^\d{2}\/\d{2}\/\d{4}$/.test(val)) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} debe tener formato dd/mm/aaaa`,
-          );
-        }
-        break;
-
-      case "HoraVisita":
-        if (
-          !/^(0?[1-9]|1[0-2]):[0-5][0-9]\s?(am|pm|AM|PM)$/.test(val) &&
-          !/^([01]?[0-9]|2[0-3]):[0-5][0-9]$/.test(val)
-        ) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} debe tener formato hh:mm am/pm o hh:mm (24h)`,
-          );
-        }
-        break;
-
-      case "ClaveVisitador":
-        if (val.length !== 4) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} debe tener exactamente 4 caracteres`,
-          );
-        }
-        break;
-
-      case "Observación":
-        if (val.length > 8000) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} no debe exceder 8000 caracteres`,
-          );
-        }
-        break;
-
-      case "Teléfono1Visita":
-      case "Teléfono2Visita":
-      case "Teléfono3Visita":
-        if (!/^\d{10}$/.test(val)) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} debe tener exactamente 10 dígitos`,
-          );
-        }
-        break;
-
-      case "Correo":
-      case "CalleHorizontalNorte":
-      case "CalleHorizontalSur":
-      case "CalleVerticalEste":
-      case "CalleVerticalOeste":
-        if (val.length > 100) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} no debe exceder 100 caracteres`,
-          );
-        }
-        break;
-
-      case "PaqueteVisitas":
-        if (!/^\d+$/.test(val)) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} debe ser un número entero`,
-          );
-        }
-        break;
-
-      case "MontoNegociación":
-        if (!/^\d+(\.\d{2})?$/.test(val)) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} debe ser un número con dos decimales (ej: 12556.00)`,
-          );
-        }
-        break;
-
-      case "NúmeroMedidor":
-        if (val.length > 15) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} no debe exceder 15 caracteres`,
-          );
-        }
-        if (!/^[a-zA-Z0-9]+$/.test(val)) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} debe contener solo letras y números`,
-          );
-        }
-        break;
-
-      case "EnergíaElectrica":
-      case "AcuseRequerimiento":
-      case "FotografíaPredio":
-        if (val !== "0" && val !== "1") {
-          errors.push(`Fila ${rowIndex + 2}: ${campo} debe ser 0 o 1`);
-        }
-        break;
-
-      case "Latitud":
-      case "Longitud":
-        if (!/^-?\d+\.?\d*$/.test(val)) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} debe contener solo números`,
-          );
-        }
-        break;
-    }
-
-    return errors;
-  };
-
-  const validateAllData = (data) => {
-    const allErrors = [];
-
-    data.forEach((row, index) => {
-      camposEsperadosExcel.forEach((campo) => {
-        const errors = validateFieldValue(campo, row[campo], index);
-        allErrors.push(...errors);
-      });
-    });
-
-    return allErrors;
   };
 
   const processFileData = (data, headers) => {
@@ -341,18 +89,6 @@ const LoadVisitsContent = ({ onClose }) => {
     setFileData(data);
     setNumColumnas(headers.length);
     setNumFilas(data.length);
-
-    // Validar que tenga exactamente 42 columnas
-    if (headers.length !== 42) {
-      setIsValidFormat(false);
-      toast.error(
-        `El archivo tiene ${headers.length} columnas, pero se esperan exactamente 42 columnas.`,
-        { duration: 8000 },
-      );
-      console.error("Columnas recibidas:", headers);
-      console.error("Columnas esperadas:", camposEsperadosExcel);
-      return;
-    }
 
     const validation = validateHeaders(headers);
 
@@ -362,31 +98,9 @@ const LoadVisitsContent = ({ onClose }) => {
       return;
     }
 
-    // Validar datos de las filas
-    const dataErrors = validateAllData(data);
-
-    if (dataErrors.length > 0) {
-      setIsValidFormat(false);
-      // Mostrar los primeros 5 errores
-      const errorsToShow = dataErrors.slice(0, 5);
-      errorsToShow.forEach((error) => {
-        toast.warning(error, { duration: 6000 });
-      });
-
-      if (dataErrors.length > 5) {
-        toast.warning(
-          `... y ${dataErrors.length - 5} errores más. Revise los datos antes de cargar.`,
-          { duration: 6000 },
-        );
-      }
-
-      console.warn("Todos los errores de validación:", dataErrors);
-    } else {
-      setIsValidFormat(true);
-      toast.success(
-        `Archivo válido: ${data.length} filas cargadas correctamente con ${headers.length} columnas.`,
-      );
-    }
+    // Las fechas y demás datos los valida el backend, como validaFechas del legacy.
+    setIsValidFormat(true);
+    toast.success(`Archivo válido: ${data.length} filas con ${headers.length} columnas.`);
   };
 
   const handleFileChange = (e) => {
@@ -436,8 +150,8 @@ const LoadVisitsContent = ({ onClose }) => {
           } else {
             toast.warning("El archivo está vacío o no contiene datos válidos.");
           }
-        } catch (error) {
-          toast.warning("Error al leer el archivo: " + error.message);
+        } catch {
+          toast.warning("No se pudo leer el archivo. Revisa que no esté dañado o abierto en Excel.");
         }
       };
       reader.readAsArrayBuffer(file);
@@ -510,29 +224,19 @@ const LoadVisitsContent = ({ onClose }) => {
       if (response.status === 200) {
         console.log("📄 Respuesta JSON del servidor:", response.data);
 
-        // Si el servidor retorna un archivo Excel binario codificado
-        if (response.data && typeof response.data === "string") {
-          // Convertir de base64 a Blob si es necesario
-          const binaryString = atob(response.data);
-          const bytes = new Uint8Array(binaryString.length);
-          for (let i = 0; i < binaryString.length; i++) {
-            bytes[i] = binaryString.charCodeAt(i);
-          }
-          const blob = new Blob([bytes], {
-            type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-          });
-
-          const url = window.URL.createObjectURL(blob);
-          const link = document.createElement("a");
-          link.href = url;
-          link.download = "resultado_carga_visitas.xlsx";
-          document.body.appendChild(link);
-          link.click();
-          document.body.removeChild(link);
-          window.URL.revokeObjectURL(url);
+        // Legacy: "Visitas cargadas: X de N" y las rechazadas en una hoja xIncorrectas_*.
+        const resultado = response.data ?? {};
+        const leidas = resultado.totalRegistrosLeidos ?? resultado.TotalRegistrosLeidos ?? 0;
+        const cargadas = resultado.totalRegistrosCargados ?? resultado.TotalRegistrosCargados ?? 0;
+        const errores = resultado.errores ?? resultado.Errores ?? [];
+        if (Array.isArray(errores) && errores.length) {
+          const marca = new Date().toISOString().slice(2, 19).replace(/[-T:]/g, "");
+          exportDataToXLSX(
+            errores.map((e) => (typeof e === "object" ? e : { Error: e })),
+            `xIncorrectas_${marca}`,
+          );
         }
-
-        toast.success("Archivo cargado exitosamente");
+        toast.success(`Visitas cargadas: ${cargadas} de ${leidas}.`);
 
         // Limpiar el formulario
         setSelectedFile(null);
@@ -549,48 +253,7 @@ const LoadVisitsContent = ({ onClose }) => {
     } catch (error) {
       console.error("❌ Error al cargar visitas:", error);
 
-      // Manejo de errores específicos
-      if (error.response) {
-        const status = error.response.status;
-        const errorData = error.response.data;
-
-        // Si errorData es un ArrayBuffer, decodificarlo
-        let errorMessage = "Error desconocido";
-        if (errorData instanceof ArrayBuffer) {
-          try {
-            const decoder = new TextDecoder("utf-8");
-            const decodedText = decoder.decode(errorData);
-            console.log("📄 Mensaje decodificado del servidor:", decodedText);
-
-            // Intentar parsear como JSON
-            try {
-              const jsonError = JSON.parse(decodedText);
-              errorMessage =
-                jsonError.message || jsonError.error || decodedText;
-            } catch {
-              errorMessage = decodedText;
-            }
-          } catch (decodeError) {
-            console.error("Error al decodificar respuesta:", decodeError);
-          }
-        } else if (typeof errorData === "string") {
-          errorMessage = errorData;
-        } else if (errorData?.message) {
-          errorMessage = errorData.message;
-        }
-
-        if (status === 400) {
-          toast.error(`Datos inválidos: ${errorMessage}`);
-        } else if (status === 401) {
-          toast.error("Sesión expirada. Por favor inicie sesión nuevamente");
-        } else if (status === 500) {
-          toast.error("Error del servidor al procesar el archivo");
-        } else {
-          toast.error(`Error al cargar: ${errorMessage}`);
-        }
-      } else {
-        toast.error("Error de conexión al cargar el archivo");
-      }
+      notificarError("No se pudo cargar el archivo de visitas.", error);
     } finally {
       setIsLoading(false);
     }
@@ -598,26 +261,13 @@ const LoadVisitsContent = ({ onClose }) => {
 
   return (
     <>
-      {/* Botón de cierre */}
-      <div className="absolute top-2 right-2 z-20">
-        <CloseButtonReusable onClose={onClose} />
-      </div>
-
       <div
-        className="flex flex-col items-center mx-auto px-2 sm:px-4"
-        style={{ width: "100%", height: "100%" }}
+        className="flex flex-col items-center w-full"
       >
         {/* Fila con Título, Select Cartera e Input Archivo */}
-        <div className="w-full grid grid-cols-1 sm:grid-cols-12 gap-4 mb-4 items-center mt-2">
-          {/* Título */}
-          <div className="col-span-1 sm:col-span-3 text-center sm:text-left">
-            <span className="text-lg font-semibold text-jerarquia3">
-              Carga Visitas - Coorin
-            </span>
-          </div>
-
+        <div className="w-full grid grid-cols-1 sm:grid-cols-12 gap-4 mb-4 items-start">
           {/* Select Cartera */}
-          <div className="col-span-1 sm:col-span-3">
+          <div className="col-span-1 sm:col-span-5 lg:col-span-4">
             <CatalogSelect
               id="cartera-select"
               label="Cartera"
@@ -632,7 +282,7 @@ const LoadVisitsContent = ({ onClose }) => {
           </div>
 
           {/* Input con botón anidado */}
-          <div className="relative col-span-1 sm:col-span-6">
+          <div className="relative col-span-1 sm:col-span-7 lg:col-span-8">
             <input
               type="text"
               value={rutaArchivo}

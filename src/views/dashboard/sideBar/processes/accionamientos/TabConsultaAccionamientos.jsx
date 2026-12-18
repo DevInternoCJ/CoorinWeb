@@ -1,3 +1,4 @@
+import { useErrorToast } from "../../../../../hooks/useErrorToast";
 import React, { useEffect, useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 import CatalogSelect from "../../../../../components/Select/CatalogSelect";
@@ -24,11 +25,6 @@ const minimumDateForWallet = (walletId) => {
   date.setDate(1);
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-01`;
 };
-const errorMessage = (error) => {
-  const body = error?.response?.data;
-  return typeof body === "string" ? body : body?.error ?? body?.message ?? body?.mensaje ?? error?.message;
-};
-
 export default function ConsultaContent() {
   const savedQueries = useConsultationStore((state) => state.consultasGuardadas);
   const queriesStatus = useConsultationStore((state) => state.consultasStatus);
@@ -38,7 +34,7 @@ export default function ConsultaContent() {
   const [fechaDesde, setFechaDesde] = useState("");
   const [fechaHasta, setFechaHasta] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [, setError] = useErrorToast();
   const [results, setResults] = useState([]);
 
   useEffect(() => {
@@ -47,9 +43,9 @@ export default function ConsultaContent() {
     setError("");
     if (!cartera) return;
     loadConsultas(cartera, true).catch((requestError) => {
-      setError(requestError?.response?.data?.error ?? "No fue posible cargar las consultas guardadas.");
+      setError("No fue posible cargar las consultas guardadas.", requestError);
     });
-  }, [cartera, loadConsultas]);
+  }, [cartera, loadConsultas, setError]);
 
   const walletQueries = useMemo(() => savedQueries.filter((query) => Number(query.idCartera) === Number(cartera)), [savedQueries, cartera]);
   const queryOptions = useMemo(() => [
@@ -81,7 +77,7 @@ export default function ConsultaContent() {
       });
       setResults(rowsFrom(response));
     } catch (requestError) {
-      setError(errorMessage(requestError) ?? "No fue posible consultar los carteos.");
+      setError("No fue posible consultar los carteos.", requestError);
     } finally {
       setLoading(false);
     }
@@ -108,7 +104,6 @@ export default function ConsultaContent() {
         </div>
       </section>
 
-      {error && <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive" role="alert">{error}</p>}
       <section className="min-h-28 min-w-0 flex-1 overflow-auto rounded-xl border border-border bg-surface" aria-label="Resultados de consulta de carteo">
         <table className="modal-table w-full text-sm">
           <thead className="sticky top-0"><tr>{columns.length ? columns.map((column) => <th key={column}>{column}</th>) : <th>Resultados de carteo</th>}</tr></thead>

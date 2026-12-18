@@ -1,3 +1,5 @@
+import { useErrorToast } from "../../../../hooks/useErrorToast";
+import { obtenerMensajeError } from "../../../../utils/mensajeError";
 import React, { useState, useEffect, useMemo } from "react";
 import IconCircular from "../../../../components/Iconos/IconCircular";
 import {
@@ -5,7 +7,7 @@ import {
   patchLogoutEjecutive,
   patchUnlockedEjecutive,
   ResetPassword,
-} from "../../../../services/mark/Orochi/LokiServices";
+} from "../../../../services/mark/orochi/LokiServices";
 import { toast } from "sonner";
 import { useUserStore } from "../../../../contextGlobal/userStore";
 const TABLE_HEADERS = [
@@ -25,7 +27,7 @@ const TABLE_HEADERS = [
 const TablaSesiones = ({ selectedExecutiveId }) => {
   const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useErrorToast();
   const [loggingOut, setLoggingOut] = useState(null); // Para mostrar estado de logout por ejecutivo
   const [unlocking, setUnlocking] = useState(null); // Para mostrar estado de desbloqueo por ejecutivo
   const [resettingPassword, setResettingPassword] = useState(null); // Para mostrar estado de reset de contraseña
@@ -48,7 +50,7 @@ const TablaSesiones = ({ selectedExecutiveId }) => {
     } catch (error) {
       console.error("Error al desbloquear ejecutivo:", error);
       toast.error(
-        `Error al desbloquear ejecutivo ID: ${rowIdEjecutivo}. ${error.message || "Inténtalo de nuevo."}`,
+        `Error al desbloquear ejecutivo ID: ${rowIdEjecutivo}. ${obtenerMensajeError(error, "Inténtalo de nuevo.")}`,
       );
     } finally {
       setUnlocking(null);
@@ -91,7 +93,7 @@ const TablaSesiones = ({ selectedExecutiveId }) => {
     } catch (error) {
       console.error("Error al cerrar sesión:", error);
       toast.error(
-        `Error al cerrar sesión del ejecutivo ID: ${rowIdEjecutivo}. ${error.message || "Inténtalo de nuevo."}`,
+        `Error al cerrar sesión del ejecutivo ID: ${rowIdEjecutivo}. ${obtenerMensajeError(error, "Inténtalo de nuevo.")}`,
       );
     } finally {
       setLoggingOut(null);
@@ -113,7 +115,7 @@ const TablaSesiones = ({ selectedExecutiveId }) => {
       toast.success(`Contraseña reestablecida para usuario ${usuario}`);
     } catch (error) {
       toast.error(
-        `Error al restablecer contraseña para usuario ${usuario}. ${error.message || "Inténtalo de nuevo."}`,
+        `Error al restablecer contraseña para usuario ${usuario}. ${obtenerMensajeError(error, "Inténtalo de nuevo.")}`,
       );
     } finally {
       setResettingPassword(null);
@@ -169,7 +171,7 @@ const TablaSesiones = ({ selectedExecutiveId }) => {
         setSessions(directSubordinates);
       } catch (e) {
         console.error("Error al obtener las sesiones:", e);
-        setError("Error al cargar las sesiones");
+        setError("No se pudieron cargar las sesiones.", e);
         setSessions([]);
       } finally {
         setLoading(false);
@@ -177,7 +179,7 @@ const TablaSesiones = ({ selectedExecutiveId }) => {
     };
 
     fetchSessions();
-  }, [selectedExecutiveId, idEjecutivoSesion, retryCount]);
+  }, [selectedExecutiveId, idEjecutivoSesion, retryCount, setError]);
 
   return (
     <div className="bg-[var(--color-surface)] overflow-auto rounded-2xl flex flex-col p-4 lg:p-6 w-full h-auto lg:h-82 min-h-64 transition-colors duration-300 border border-dashed border-[var(--color-jerarquia1)]">
@@ -321,10 +323,10 @@ const TablaSesiones = ({ selectedExecutiveId }) => {
                     colSpan={5}
                     style={{
                       textAlign: "center",
-                      color: "var(--color-error, #b71c1c)",
+                      color: "var(--color-text-muted)",
                     }}
                   >
-                    {error}
+                    No se pudieron cargar las sesiones.
                   </td>
                 </tr>
               )}

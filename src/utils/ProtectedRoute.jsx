@@ -1,12 +1,15 @@
 import React from "react";
 import { Navigate, Outlet } from "react-router-dom";
 import { useUserStore } from "../contextGlobal/userStore";
+import { isTokenValid } from "../services/auth/session";
+import useSessionControl from "../hooks/useSessionControl";
 
 const ProtectedRoute = ({ redirectTo = "/" }) => {
   const isAuthenticated = useUserStore((state) => state.isAuthenticated);
-  const token = sessionStorage.getItem("token") || localStorage.getItem("token");
+  const hasSession = isAuthenticated && isTokenValid();
+  useSessionControl(hasSession);
 
-  if (!isAuthenticated || !token) {
+  if (!hasSession) {
     return <Navigate to={redirectTo} replace />;
   }
 

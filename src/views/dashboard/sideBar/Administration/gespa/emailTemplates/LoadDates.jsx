@@ -1,10 +1,14 @@
+import ModalEmptyState from "../../../../../../components/Modal/ModalEmptyState";
+import { useErrorToast } from "../../../../../../hooks/useErrorToast";
 import React, { useState, useEffect } from "react";
-import { PostLoadData } from "../../../../../../services/mark/Orochi/LokiServices";
+import { PostLoadData } from "../../../../../../services/mark/orochi/LokiServices";
 import { useWalletProducts } from "../../../../../login/WalletProduct"; // Importa el hook
 import { IconDrag } from "../../../../../../components/Iconos/IconDrag";
+import { useProductoActivo } from "../../../../../../hooks/useProductoActivo";
 
 const LoadDates = ({
   isModalOpen,
+  selectedProduct,
   onPlantillasChange,
   onDatosDeudorChange,
   onDatosProductoCompletoChange,
@@ -12,7 +16,7 @@ const LoadDates = ({
   const [datosDeudor, setDatosDeudor] = useState({});
   const [datosProductoCompleto, setDatosProductoCompleto] = useState({});
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [error, setError] = useErrorToast();
   const [draggedLabel, setDraggedLabel] = useState("");
   //  Hook corregido
   const {
@@ -21,11 +25,7 @@ const LoadDates = ({
     error: errorStore,
   } = useWalletProducts();
   // Extraer IDs con validación
-  const idProducto = walletProducts?.[0]?.idProducto;
-  const idCartera = walletProducts?.[0]?.idCartera;
-  console.log("Wallet Products:", walletProducts);
-  console.log("idProducto:", idProducto);
-  console.log("idCartera:", idCartera);
+  const { idProducto, idCartera } = useProductoActivo(selectedProduct?.value);
   // Reset function
   const resetAllData = () => {
     setDatosDeudor({});
@@ -44,15 +44,15 @@ const LoadDates = ({
   // Manejar errores del store
   useEffect(() => {
     if (errorStore) {
-      setError(`Error al cargar productos: ${errorStore}`);
+      setError("No se pudieron cargar los productos.", errorStore);
       setLoading(false);
     }
-  }, [errorStore]);
+  }, [errorStore, setError]);
   // Fetch data function
   const fetchData = async () => {
     if (!idCartera || !idProducto) {
       setLoading(false);
-      setError("Faltan datos necesarios (idCartera o idProducto)");
+      setError("Falta la cartera o el producto para cargar los datos.");
       return;
     }
     setLoading(true);
@@ -86,12 +86,12 @@ const LoadDates = ({
           onDatosProductoCompletoChange?.(response.producto);
         }
       } else {
-        setError("No se pudieron cargar los datos del servidor");
+        setError("No se pudieron cargar los datos.");
       }
       setLoading(false);
     } catch (error) {
       console.error("Error al obtener los datos:", error);
-      setError(error.message || "Error al cargar los datos");
+      setError("Error al cargar los datos", error);
       setLoading(false);
     }
   };
@@ -103,9 +103,9 @@ const LoadDates = ({
       setLoading(true);
     } else if (walletProducts === null && !isLoadingStore) {
       setLoading(false);
-      setError("No se encontraron datos del producto en el store");
+      setError("No se encontraron datos del producto.");
     }
-  }, [idCartera, idProducto, isLoadingStore, walletProducts]);
+  }, [idCartera, idProducto, isLoadingStore, walletProducts, setError]);
   // Cuando comienza el arrastre del label o header
   const handleDragStart = (e, labelText) => {
     e.dataTransfer.effectAllowed = "copy";
@@ -192,31 +192,8 @@ const LoadDates = ({
   if (loading) {
     return <SpinnerLoader message="Cargando datos del producto..." />;
   }
-  if (error) {
-    return (
-      <div className="min-h-60 flex flex-col bg-surface border border-destructive/30 shadow-2xs rounded-xl">
-        <div className="flex flex-auto flex-col justify-center items-center p-4 md:p-5">
-          <div className="text-destructive text-center">
-            <svg
-              className="w-12 h-12 mx-auto mb-4"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-              />
-            </svg>
-            <p className="font-semibold">Error</p>
-            <p className="text-sm mt-2">{error}</p>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  if (error) return <ModalEmptyState>No se pudo cargar la información. Intenta de nuevo.</ModalEmptyState>;
+
   if (!idCartera || !idProducto) {
     return (
       <div className="min-h-60 flex flex-col bg-surface border border-yellow-200 shadow-2xs rounded-xl">

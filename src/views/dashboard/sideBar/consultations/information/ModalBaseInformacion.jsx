@@ -1,12 +1,14 @@
-import React, { useRef, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import GlobalModal from "../../../../../components/Modal/GlobalModal";
 import {
+  CameraIcon,
   ClipboardDocumentListIcon,
-  StarIcon,
   DocumentTextIcon,
+  EnvelopeIcon,
+  InformationCircleIcon,
+  MapPinIcon,
+  StarIcon,
 } from "@heroicons/react/24/outline";
-import ModalBase from "../../../board/ModalBase";
-import CloseButtonCampanas from "../../../components/CloseButtonReusable";
 import ModalCicle, { tabsListInformacion } from "./ModalCicle";
 import {
   tabsListAccionamientos,
@@ -18,37 +20,32 @@ import {
 } from "../../processes/managements/ModalGestionesTabs";
 import TableCargaAccionamientos from "../../processes/accionamientos/TwoTablesAccionamientos";
 
-import { MODAL_SIZES } from "./modalConstants";
+import { INFORMATION_SIZES, TITULOS_MODAL } from "./modalConstants";
 import useEjecutivoInfo from "./useEjecutivoInfo";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
 import VerticalTabsLayout from "./VerticalTabsLayout";
-import ModalHeaderInformacion from "./ModalHeaderInformacion";
+import TabsInformacion from "./TabsInformacion";
+import { obtenerPermisosMenu } from "../../../../../utils/permisosMenu";
 
-// ---------------------------------------------------------------------------
-// Helpers
+const MODAL_ICONS = {
+  información: InformationCircleIcon,
+  Accionamientos: StarIcon,
+  Gestiones: DocumentTextIcon,
+  "Captura Visitas": CameraIcon,
+  "Consulta Visitas": MapPinIcon,
+  "Carga Visitas": MapPinIcon,
+  "Corregir Visitas": MapPinIcon,
+  "Eliminar Visitas": MapPinIcon,
+  "Configuración Correos": EnvelopeIcon,
+  "Envios Ejecutivos": EnvelopeIcon,
+};
+
 const ModalBaseInformacion = ({
   onClose,
   tipoInformacion,
   children,
   size = "lg",
-  modalStyle = {},
-  headerComponent: CustomHeader,
-  headerProps = {},
-  showHeader = true,
-  footerComponent: CustomFooter,
-  footerProps = {},
-  showFooter = false,
-  contentClassName = "",
-  modalClassName = "",
-  overlayClassName = "",
-  enableBounce = true,
-  backdropBlur = true,
-  ...props
 }) => {
-  const modalRef = useRef(null);
-  const { bounce } = ModalBase.useModalLogic?.() || { bounce: false };
-  const [localBounce, setLocalBounce] = useState(false);
-
   // Navegación del carrusel (modo información)
   const [carouselNav, setCarouselNav] = useState(null);
 
@@ -59,17 +56,13 @@ const ModalBaseInformacion = ({
   const [mostrarTabla, setMostrarTabla] = useState("");
 
   // Tipos de modal
-  const isConsultaVisitas = tipoInformacion === "Consulta Visitas";
-  const isCapturaVisitas = tipoInformacion === "Captura Visitas";
-  const isCargaVisitas = tipoInformacion === "Carga Visitas";
   const isInformacion = tipoInformacion === "información";
   const isAccionamientos = tipoInformacion === "Accionamientos";
   const isGestiones = tipoInformacion === "Gestiones";
-  const isSupervisor = tipoInformacion === "supervisor";
-  const isStandaloneQuery = tipoInformacion === "Lista Negra" || tipoInformacion === "Arrepentimientos";
 
   // Datos del ejecutivo (desde sessionStorage)
   const userData = useUserStore((state) => state.user);
+  const permisosMenu = obtenerPermisosMenu(userData);
   const idProducto = userData?.idProducto ?? 0;
   const idEjecutivo = userData?.idEjecutivo ?? null;
 
@@ -93,13 +86,6 @@ const ModalBaseInformacion = ({
     if (!loadingExcel) onClose?.();
   };
 
-  // Animación bounce
-  const triggerBounce = () => {
-    if (!enableBounce) return;
-    setLocalBounce(true);
-    setTimeout(() => setLocalBounce(false), 500);
-  };
-
   // Notificar al sidebar que el modal está abierto / cerrado
   useEffect(() => {
     const dispatch = (open, byClose = false) => {
@@ -116,20 +102,9 @@ const ModalBaseInformacion = ({
     return () => dispatch(false);
   }, []);
 
-  // Mantener una geometría estable mientras cambian las tablas y pestañas.
-  const normalizedSize =
-    isConsultaVisitas ? "consultaVisits"
-      : isCapturaVisitas ? (size === "pagos-xl" ? "informacion-xl" : "capturaVisit")
-        : isCargaVisitas ? "cargaVisitas"
-          : isAccionamientos ? "accionamientos-xl"
-            : isGestiones ? "gestiones-xl"
-              : isSupervisor || isInformacion ? "informacion-xl"
-                : size;
-
-  const mergedModalStyle = {
-    ...(MODAL_SIZES[normalizedSize] ?? MODAL_SIZES.informacion),
-    ...modalStyle,
-  };
+  // Los modos con pestañas conservan el mismo ancho al cambiar de vista.
+  const hasTabs = isInformacion || isAccionamientos || isGestiones;
+  const modalSize = hasTabs ? "xl" : INFORMATION_SIZES[size] ?? "lg";
 
   // Pestaña activa de Ofrecimientos (controla controles extra en header)
   const isOffersTab =
@@ -137,161 +112,72 @@ const ModalBaseInformacion = ({
     carouselNav &&
     tabsListInformacion[carouselNav.currentIndex]?.key === "Ofrecimientos";
 
-  // Backdrop click → bounce
-  const handleBackdropClick = (e) => {
-    if (e.target === e.currentTarget) triggerBounce();
-  };
-
   // ---------------------------------------------------------------------------
   // Render
   // ---------------------------------------------------------------------------
   return (
-    <GlobalModal isOpen onClose={handleSafeClose} onBackdropClick={handleBackdropClick} title={tipoInformacion} mode="content" showHeader={false} showCloseButton={!showHeader} closeOnBackdropClick={false} backdropBlur={backdropBlur} overlayClassName={overlayClassName}>
-
-      {/* Contenedor del modal */}
-      <div
-        ref={modalRef}
-        className={`
-          modal-content modal-stable-size bg-[var(--color-surface-modal)] text-[var(--color-text-primary)]
-          rounded-xl shadow-2xl overflow-hidden flex flex-col
-          w-full mx-auto max-h-[calc(100dvh-2rem)]
-          ${modalClassName}
-          ${(bounce || localBounce) && enableBounce ? "animate-bounce-modal" : ""}
-        `}
-        style={mergedModalStyle}
-        onClick={(e) => e.stopPropagation()}
-        {...props}
-      >
-        {/* ── Header ───────────────────────────────────────────────── */}
-        {showHeader && (
-          CustomHeader ? (
-            <CustomHeader onClose={handleSafeClose} {...headerProps} />
-          ) : isInformacion ? (
-            <ModalHeaderInformacion
-              carouselNav={carouselNav}
-              onClose={handleSafeClose}
-            />
-          ) : isStandaloneQuery ? (
-            <header className="flex items-center justify-between gap-3 px-4 py-3 bg-[var(--color-surface-secondary)] border-b border-[var(--color-border)]">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-jerarquia3)]/15 text-[var(--color-jerarquia3)]">
-                  <ClipboardDocumentListIcon className="size-5" aria-hidden="true" />
-                </div>
-                <h2 className="truncate text-lg font-semibold text-[var(--color-text-primary)]">
-                  {tipoInformacion}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={handleSafeClose}
-                aria-label={`Cerrar ${tipoInformacion}`}
-                className="inline-flex size-9 items-center justify-center rounded-lg text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-surface)] hover:text-[var(--color-destructive,#b91c1c)] focus:outline-none focus:ring-2 focus:ring-[var(--color-jerarquia2)]"
-              >
-                <span aria-hidden="true" className="text-2xl leading-none">&times;</span>
-              </button>
-            </header>
-          ) : null
-        )}
-
-        {/* ── Contenido ─────────────────────────────────────────────── */}
-        <div className={`modal-scroll-body w-full ${contentClassName}`}>
-          {isInformacion ? (
-            <div className="flex min-h-0 min-w-0 w-full flex-1 flex-col px-3 py-3 sm:px-4">
-              <ModalCicle
-                renderNavInHeader={false}
-                onNavigationReady={setCarouselNav}
-                headerControlsActive={isOffersTab}
-                mostrarTabla={mostrarTabla}
-                setMostrarTabla={setMostrarTabla}
-                headerStates={{
-                  cartera,
-                  consulta,
-                  carterasOptions,
-                  consultasOptions,
-                  loadingConsultas,
-                  errorConsultas,
-                }}
-              />
-            </div>
-          ) : isAccionamientos ? (
-            <VerticalTabsLayout
-              tabsList={tabsListAccionamientos}
-              componentIcons={COMPONENT_ICONS_ACCIONAMIENTOS}
-              activeTab={activeTab}
-              setActiveTab={setActiveTab}
-              sectionTitle="Accionamientos"
-              sectionIcon={
-                <StarIcon
-                  className="w-5 h-5 text-[var(--color-jerarquia3)]"
-                  aria-hidden="true"
-                />
-              }
-              onClose={handleSafeClose}
-              mostrarTabla={mostrarTabla}
-              setMostrarTabla={setMostrarTabla}
-              onNavigationReady={setCarouselNav}
-            />
-          ) : isGestiones ? (
-            <VerticalTabsLayout
-              tabsList={tabsListGestiones}
-              componentIcons={COMPONENT_ICONS_GESTIONES}
-              activeTab={activeTab}
-              setActiveTab={setActiveTab}
-              sectionTitle="Gestiones"
-              sectionIcon={
-                <DocumentTextIcon
-                  className="w-5 h-5 text-[var(--color-jerarquia3)]"
-                  aria-hidden="true"
-                />
-              }
-              onClose={handleSafeClose}
-              mostrarTabla={mostrarTabla}
-              setMostrarTabla={setMostrarTabla}
-              onNavigationReady={setCarouselNav}
-              extraSidebarClass={
-                activeTab === 2 || activeTab === 3 || activeTab === 4
-                  ? "pt-12"
-                  : ""
-              }
-            />
-          ) : isCapturaVisitas || isSupervisor ? (
-            <div className="relative">
-              <CloseButtonCampanas
-                onClose={handleSafeClose}
-                className="absolute top-1 right-2"
-              />
-              {children}
-            </div>
-          ) : (
-            children
-          )}
+    <GlobalModal
+      isOpen
+      onClose={handleSafeClose}
+      title={TITULOS_MODAL[tipoInformacion] ?? tipoInformacion}
+      icon={MODAL_ICONS[tipoInformacion] ?? ClipboardDocumentListIcon}
+      size={modalSize}
+      headerTabs={isInformacion ? <TabsInformacion carouselNav={carouselNav} /> : undefined}
+      closeOnBackdropClick={false}
+      enableShakeOnBackdropClick
+    >
+      {isInformacion ? (
+        <div className="w-full min-w-0">
+          <ModalCicle
+            renderNavInHeader={false}
+            onNavigationReady={setCarouselNav}
+            headerControlsActive={isOffersTab}
+            mostrarTabla={mostrarTabla}
+            setMostrarTabla={setMostrarTabla}
+            headerStates={{
+              cartera,
+              consulta,
+              carterasOptions,
+              consultasOptions,
+              loadingConsultas,
+              errorConsultas,
+            }}
+          />
         </div>
+      ) : isAccionamientos ? (
+        <VerticalTabsLayout
+          tabsList={tabsListAccionamientos}
+          componentIcons={COMPONENT_ICONS_ACCIONAMIENTOS}
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          sectionTitle="Accionamientos"
+          mostrarTabla={mostrarTabla}
+          setMostrarTabla={setMostrarTabla}
+          onNavigationReady={setCarouselNav}
+        />
+      ) : isGestiones ? (
+        <VerticalTabsLayout
+          tabsList={tabsListGestiones.filter(({ key }) =>
+            (key !== "Editar Gestión" || permisosMenu.editarGestion) &&
+            (key !== "Editar Comentarios" || permisosMenu.editarComentarios))}
+          componentIcons={COMPONENT_ICONS_GESTIONES}
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          sectionTitle="Gestiones"
+          mostrarTabla={mostrarTabla}
+          setMostrarTabla={setMostrarTabla}
+          onNavigationReady={setCarouselNav}
+        />
+      ) : (
+        children
+      )}
 
-        {/* ── Tabla de Accionamientos (fila separada) ───────────────── */}
-        {isAccionamientos && mostrarTabla && (
-          <div className="modal-scroll-body max-h-[min(40dvh,320px)] w-full shrink-0 overflow-auto">
-            <TableCargaAccionamientos tipo={mostrarTabla} />
-          </div>
-        )}
-
-        {/* ── Footer ───────────────────────────────────────────────── */}
-        {showFooter && (
-          CustomFooter ? (
-            <CustomFooter {...footerProps} />
-          ) : (
-            <div className="px-4 py-3 bg-[var(--color-surface-secondary)] border-t border-[var(--color-border)] flex justify-end gap-2">
-              <button
-                onClick={handleSafeClose}
-                className="px-4 py-2 text-sm text-[var(--color-text-secondary)] bg-[var(--color-surface)] border border-[var(--color-border)] rounded-md hover:bg-[var(--color-surface-secondary)]"
-              >
-                Cerrar
-              </button>
-            </div>
-          )
-        )}
-
-        {/* ── Animación bounce CSS ──────────────────────────────────── */}
-      </div>
+      {/* Tabla de Accionamientos */}
+      {isAccionamientos && mostrarTabla && (
+        <div className="mt-4 max-h-[min(40dvh,320px)] w-full overflow-auto">
+          <TableCargaAccionamientos tipo={mostrarTabla} />
+        </div>
+      )}
     </GlobalModal>
   );
 };

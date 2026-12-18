@@ -40,6 +40,8 @@ import ModalBaseAccionamientos from "./sideBar/processes/accionamientos/ModalBas
 import ModalCargaMetas from "./sideBar/processes/goals/ModalCargaMetas";
 import { useDashboardModalUrlSync } from "../../hooks/useDashboardModalUrlSync";
 import { useThemeStore } from "../../contextGlobal/themeStore";
+import { useLogErrorStore } from "../../contextGlobal/logErrorStore";
+import ModalLogError from "../../components/LogError/ModalLogError";
 
 
 const Comments = lazy(() => import("../../views/dashboard/sideBar/gespa/comment/Comments"));
@@ -171,9 +173,6 @@ export default function CoorinDashboard() {
           break;
         case "Consulta Visitas":
           ContentComponent = ConsultVisitContent;
-          contentProps = {
-            onClose: closeModal
-          };
           break;
         case "Captura Visitas":
           ContentComponent = CaptureVisit;
@@ -189,7 +188,6 @@ export default function CoorinDashboard() {
           contentProps = {
             mostrarTabla: false,
             setMostrarTabla: () => { },
-            onClose: closeModal,
           };
           break;
         case "Corregir Visitas":
@@ -248,12 +246,7 @@ export default function CoorinDashboard() {
         <ModalBaseInformacion
           onClose={closeModal}
           tipoInformacion= {selectedSidebarOption}
-          mostrarTabla={mostrarTablaPagosReportados}
-          setMostrarTabla={setMostrarTablaPagosReportados}
           size={size}
-          overlayClassName={selectedSidebarOption === "Carga Visitas" ? "bg-black/20" : ""}
-          showHeader={selectedSidebarOption !== "Carga Visitas"}
-          infoCuenta={selectedSidebarOption === "Captura Visitas" ? cuentaDataCapturaVisita : undefined}
         >
           {ContentComponent && <ContentComponent {...contentProps} />}
         </ModalBaseInformacion>
@@ -353,6 +346,12 @@ export default function CoorinDashboard() {
   const handleSidebarMenuClick = (menuId, menuTitle) => {
     // Cerrar sidebar en móviles después del click
     setSidebarOpen(false);
+
+    // Se abre aparte porque también se abre desde el aviso de una consulta fallida
+    if (menuId === "5DD") {
+      useLogErrorStore.getState().abrir();
+      return;
+    }
 
     // Mapeo de IDs del sidebar a opciones del modal
     const sidebarOptionsMap = {
@@ -492,7 +491,7 @@ export default function CoorinDashboard() {
         >
           <div className=" py-5 sm:py-2">
             <div className="w-full min-w-0 px-2 sm:px-4 lg:px-8 pt-0">
-              <div className="flex flex-wrap justify-between items-center gap-3 mb-0 mt-0 p-0">
+              <div className="coorin-enter flex flex-wrap justify-between items-center gap-3 mb-0 mt-0 p-0">
                 <span className="rounded-2xl backdrop-blur-sm flex items-center gap-2 title-dashboard text-3xl font-medium tracking-tight text-balance sm:text-3xl">
                   <IconCircular
                     size="size-10"
@@ -554,7 +553,7 @@ export default function CoorinDashboard() {
               </div>
 
               <div className="col-span-6 row-start-2 ">
-                <div className="flex justify-between items-center mb-4 mt-4">
+                <div className="coorin-enter flex justify-between items-center mb-4 mt-4" style={{ "--enter-delay": "120ms" }}>
                   <span className="rounded-2xl flex items-center gap-2 title-dashboard text-3xl font-medium tracking-tight text-balance sm:text-3xl">
                     <IconCircular
                       size="size-10"
@@ -587,12 +586,12 @@ export default function CoorinDashboard() {
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-8 w-full mb-8">
-                <div className=" w-full">
+                <div className="coorin-enter w-full" style={{ "--enter-delay": "240ms" }}>
                   <RamificacionSesiones
                     onExecutiveSelect={setSelectedExecutiveId}
                   />
                 </div>
-                <div className=" w-full">
+                <div className="coorin-enter w-full" style={{ "--enter-delay": "320ms" }}>
                   <TablaSesiones selectedExecutiveId={selectedExecutiveId} />
                 </div>
               </div>
@@ -600,6 +599,7 @@ export default function CoorinDashboard() {
           </div>
         </div>
         {modalSidebarOpen && renderSelectedComponent()}
+        <ModalLogError />
       </main>
     </>
   );

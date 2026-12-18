@@ -1,17 +1,20 @@
+import ModalEmptyState from "../../../../components/Modal/ModalEmptyState";
+import { useErrorToast } from "../../../../hooks/useErrorToast";
 import React, { useState, useEffect } from "react";
 import { GetGridFields } from "../../../../services/mark/albaz/LokiServices";
 import useSelectedRowStore from "./selectedRowStore";
 import { useWalletProducts } from "../../../login/WalletProduct";
 import { IconDrag } from "../../../../components/Iconos/IconDrag";
+import { useProductoActivo } from "../../../../hooks/useProductoActivo";
 
-const GridLampsFields = () => {
+const GridLampsFields = ({ idProducto: idProductoElegido }) => {
   const [tableData, setTableData] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [error, setError] = useErrorToast();
   const [draggedHeader, setDraggedHeader] = useState(""); // Estado para el header que se arrastra
   const { setSelectedRow, selectedRowIndex } = useSelectedRowStore();
-  const { walletProducts } = useWalletProducts();
-  const idProducto = walletProducts?.[0]?.idProducto;
+  const { error: errorProductos } = useWalletProducts();
+  const { idProducto } = useProductoActivo(idProductoElegido);
 
   useEffect(() => {
     if (!idProducto || idProducto === 0) return;
@@ -23,13 +26,20 @@ const GridLampsFields = () => {
         setTableData(data);
       } catch (err) {
         console.error("Error fetching grid data:", err);
-        setError(err.message || "Error al cargar los datos de grid");
+        setError("No se pudieron cargar los datos de ejemplo.", err);
       } finally {
         setLoading(false);
       }
     };
     fetchGridData();
-  }, [idProducto]);
+  }, [idProducto, setError]);
+
+  // Sin producto no hay consulta que esperar: se evita dejar la vista cargando.
+  useEffect(() => {
+    if (!errorProductos) return;
+    setError("No se pudieron cargar los productos.", errorProductos);
+    setLoading(false);
+  }, [errorProductos, setError]);
 
   // Cuando comienza el arrastre del header
   const handleDragStart = (e, headerName) => {
@@ -60,40 +70,8 @@ const GridLampsFields = () => {
       </div>
     );
   }
-  if (error) {
-    return (
-      <div className="bg-surface p-4 rounded-lg border border-border shadow-sm">
-        <h3 className="text-lg font-bold mb-3 text-jerarquia3 border-b pb-2">
-          batchdate
-        </h3>
-        <div className="bg-destructive/10 border border-destructive/30 rounded-md p-4">
-          <div className="flex items-center">
-            <div className="text-destructive mr-2">
-              <svg
-                className="h-6 w-6"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-            </div>
-            <div>
-              <h3 className="text-destructive font-medium">
-                Error al cargar los datos
-              </h3>
-              <p className="text-destructive text-sm">{error}</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  if (error) return <ModalEmptyState>No se pudo cargar la información. Intenta de nuevo.</ModalEmptyState>;
+
   if (tableData.length === 0) {
     return (
       <div className="bg-surface p-4 rounded-lg border border-border shadow-sm">

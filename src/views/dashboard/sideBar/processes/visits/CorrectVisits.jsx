@@ -3,188 +3,249 @@ import { toast } from "sonner";
 import FloatingInput from "../../../../../components/Select/FloatingInput";
 import FloatingSelect from "../../../../../components/Select/FloatingSelect";
 import CatalogSelect from "../../../../../components/Select/CatalogSelect";
-import FieldError from "../../../../../components/Formulario/FieldError";
-import useZodValidation from "../../../../../hooks/useZodValidation";
-import { corregirVisitaSchema } from "../../../../../schemas/formSchemas";
+import DatePicker from "../../../../../components/Select/DatePicker";
+import ConfirmModal from "../../../../../components/Modal/ConfirmModal";
 import VisitService from "../../../../../services/visits/VisitService";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
+import { CONFIRMED_CATALOG_IDS } from "../../../../../schemas/formSchemas";
+import { notificarError } from "../../../../../utils/avisarError";
 
-const DATA_OPTIONS = [
-  { value: "comentario", label: "Comentario" },
-  { value: "usuario", label: "Usuario visitador" },
-  { value: "fecha", label: "Fecha de visita" },
-  { value: "sucursal", label: "Sucursal" },
+// Réplica de frmEditarVisitas contra NORI:
+// GET  /procesos/visitas/corregir/buscar  { idCartera, idCuenta }
+// PUT  /procesos/visitas/corregir/editar  { idCartera, idCuenta, fechaVisitaKey, horaVisitaKey, campo, nuevoValor }
+// `campo` es el enum CampoEdicionVisita (NORI no usa JsonStringEnumConverter, por eso va como número).
+const CAMPOS = [
+    { value: "0", label: "Fecha Visita" },
+    { value: "1", label: "Ejecutivo" },
+    { value: "2", label: "Sucursal" },
+    { value: "3", label: "Comentario" },
 ];
 
+const isoLocal = (date) =>
+    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+const hoy = () => isoLocal(new Date());
+// Legacy: dtpFecha.MinDate = hoy - 30 días y MaxDate = hoy.
+const hace30Dias = () => {
+    const fecha = new Date();
+    fecha.setDate(fecha.getDate() - 30);
+    return isoLocal(fecha);
+};
+const valor = (row, ...keys) => keys.map((key) => row?.[key]).find((item) => item !== undefined && item !== null);
+const soloFecha = (texto) => String(texto ?? "").slice(0, 10);
+const soloHora = (texto) => String(texto ?? "").slice(0, 8);
+
 const CorrectVisits = () => {
-  const user = useUserStore((state) => state.user);
-  const [values, setValues] = useState({
-    idCartera: user?.idCartera || user?.IdCartera ? String(user.idCartera ?? user.IdCartera) : "",
-    cuenta: "",
-    dato: "",
-    sucursal: "",
-    usuario: user?.usuario || user?.Usuario || "",
-    fecha: new Date().toISOString().slice(0, 10),
-    comentario: "",
-  });
-  const [validatedPayload, setValidatedPayload] = useState(null);
-  const [matches, setMatches] = useState([]);
-  const [processing, setProcessing] = useState(false);
-  const { errors, validate, clearError } = useZodValidation(corregirVisitaSchema);
+    const user = useUserStore((state) => state.user);
+    const carteraFija = user?.idCartera ? String(user.idCartera) : "";
+    const [cartera, setCartera] = useState(carteraFija);
+    const [cuenta, setCuenta] = useState("");
+    const [visitas, setVisitas] = useState([]);
+    const [seleccion, setSeleccion] = useState(null);
+    const [campo, setCampo] = useState("");
+    const [nuevoValor, setNuevoValor] = useState("");
+    const [processing, setProcessing] = useState(false);
+    const [confirmar, setConfirmar] = useState(false);
 
-  const update = (field, value) => {
-    setValues((current) => ({ ...current, [field]: value }));
-    setValidatedPayload(null);
-    clearError(field);
-  };
+    const limpiarEdicion = () => {
+        setSeleccion(null);
+        setCampo("");
+        setNuevoValor("");
+    };
 
-  const handleValidate = async (event) => {
-    event.preventDefault();
-    const parsed = validate(values);
-    if (!parsed) {
-      toast.error("Revise los campos marcados antes de continuar.");
-      return;
-    }
-    setProcessing(true);
-    try {
-      const result = await VisitService.buscarCorreccion({ idCartera: parsed.idCartera, cuenta: parsed.cuenta });
-      const rows = Array.isArray(result) ? result : result?.data ?? result?.visitas ?? [];
-      setMatches(rows);
-      setValidatedPayload(parsed);
-      toast.success(rows.length ? `Se encontraron ${rows.length} visitas.` : "No se encontraron visitas para corregir.");
-    } catch (error) {
-      setMatches([]);
-      toast.error(error.response?.data?.message || "No se pudieron consultar las visitas.");
-    } finally {
-      setProcessing(false);
-    }
-  };
+    const buscar = async (event) => {
+        event.preventDefault();
+        if (!cartera) return toast.warning("Seleccione la cartera");
+        if (!cuenta.trim()) return toast.warning("Favor de escribir una cuenta");
+        setProcessing(true);
+        limpiarEdicion();
+        try {
+            const result = await VisitService.buscarCorreccion({ idCartera: Number(cartera), idCuenta: cuenta.trim() });
+            const rows = Array.isArray(result) ? result : result?.data ?? [];
+            setVisitas(rows);
+            if (rows.length) toast.info("Seleccione el registro a editar.");
+            else toast.info("No existen visitas para esta cuenta.");
+        } catch (error) {
+            setVisitas([]);
+            notificarError("Error obteniendo la cuenta.", error);
+        } finally {
+            setProcessing(false);
+        }
+    };
 
-  const handleSave = async () => {
-    if (!validatedPayload) return;
-    setProcessing(true);
-    try {
-      await VisitService.editarCorreccion(validatedPayload);
-      toast.success("Corrección guardada correctamente.");
-    } catch (error) {
-      toast.error(error.response?.data?.message || "No se pudo guardar la corrección.");
-    } finally {
-      setProcessing(false);
-    }
-  };
+    const cambiarCampo = (event) => {
+        const siguiente = event.target.value;
+        setCampo(siguiente);
+        setNuevoValor(siguiente === "0" ? hoy() : "");
+    };
 
-  return (
-    <form onSubmit={handleValidate} className="flex h-full flex-col gap-5 p-5" noValidate>
-      <div className="rounded-xl border border-primary/30 bg-primary/10 px-4 py-3 text-sm text-foreground">
-        Consulta la visita antes de guardar una corrección. La cartera y la cuenta se envían como identificadores.
-      </div>
+    const validar = () => {
+        if (!seleccion) return "Seleccione el registro a editar.";
+        if (campo === "") return "Seleccione el dato a corregir.";
+        const texto = String(nuevoValor).trim();
+        if (campo === "0" && (texto < hace30Dias() || texto > hoy())) return "Seleccione una fecha de los últimos 30 días.";
+        if (campo === "1" && !/^[A-Z]{4}$/.test(texto)) return "Escriba la clave de visitador, consta de 4 letras mayúsculas.";
+        if (campo === "2" && !texto) return "Seleccione la sucursal para la visita.";
+        if (campo === "3" && !texto) return "Escriba el comentario de la visita.";
+        return "";
+    };
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div>
-          <CatalogSelect
-            id="idCartera"
-            label="Cartera"
-            value={values.idCartera}
-            onChange={(event) => update("idCartera", event.target.value)}
-            options={[1, 2, 3, 31].map((id) => ({ value: String(id), label: `Cartera ${id}` }))}
-            required
-          />
-          <FieldError id="idCartera-error" message={errors.idCartera} />
-        </div>
-        <FloatingInput
-          id="cuenta"
-          label="Cuenta"
-          value={values.cuenta}
-          onChange={(event) => update("cuenta", event.target.value)}
-          error={errors.cuenta}
-          required
-        />
-        <div>
-          <FloatingSelect
-            id="dato"
-            label="Dato a corregir"
-            value={values.dato}
-            onChange={(event) => update("dato", event.target.value)}
-            options={DATA_OPTIONS}
-            required
-          />
-          <FieldError id="dato-error" message={errors.dato} />
-        </div>
-        <FloatingInput
-          id="sucursal"
-          label="Sucursal"
-          value={values.sucursal}
-          onChange={(event) => update("sucursal", event.target.value)}
-          error={errors.sucursal}
-        />
-        <FloatingInput
-          id="usuario"
-          label="Usuario"
-          value={values.usuario}
-          onChange={(event) => update("usuario", event.target.value)}
-          error={errors.usuario}
-          required
-        />
-        <FloatingInput
-          id="fecha"
-          label="Fecha"
-          type="date"
-          value={values.fecha}
-          onChange={(event) => update("fecha", event.target.value)}
-          error={errors.fecha}
-          required
-        />
-      </div>
+    const pedirConfirmacion = () => {
+        const mensaje = validar();
+        if (mensaje) return toast.warning(mensaje);
+        setConfirmar(true);
+    };
 
-      <div>
-        <label htmlFor="comentario" className="mb-1.5 block text-sm font-medium text-foreground">
-          Comentario <span aria-hidden="true" className="text-destructive">*</span>
-        </label>
-        <textarea
-          id="comentario"
-          name="comentario"
-          value={values.comentario}
-          onChange={(event) => update("comentario", event.target.value)}
-          aria-invalid={Boolean(errors.comentario)}
-          aria-describedby={errors.comentario ? "comentario-error" : undefined}
-          className="min-h-28 w-full resize-y rounded-lg border border-border bg-surface-secondary px-3 py-2.5 text-sm text-foreground outline-none transition focus:border-jerarquia2 focus:ring-2 focus:ring-jerarquia2/30"
-          maxLength={500}
-        />
-        <div className="flex justify-between gap-3">
-          <FieldError id="comentario-error" message={errors.comentario} />
-          <span className="mt-1 ms-auto text-xs text-muted-foreground">{values.comentario.length}/500</span>
-        </div>
-      </div>
+    const guardar = async () => {
+        setConfirmar(false);
+        setProcessing(true);
+        try {
+            await VisitService.editarCorreccion({
+                idCartera: Number(cartera),
+                idCuenta: cuenta.trim(),
+                fechaVisitaKey: valor(seleccion, "fechaVisita", "FechaVisita"),
+                horaVisitaKey: soloHora(valor(seleccion, "horaVisita", "HoraVisita")),
+                campo: Number(campo),
+                nuevoValor: String(nuevoValor).trim(),
+            });
+            toast.success(`Se editó la visita de la cuenta ${cuenta.trim()}.`);
+            const result = await VisitService.buscarCorreccion({ idCartera: Number(cartera), idCuenta: cuenta.trim() });
+            setVisitas(Array.isArray(result) ? result : result?.data ?? []);
+            limpiarEdicion();
+        } catch (error) {
+            notificarError(`Falló la edición de la cuenta ${cuenta.trim()}.`, error);
+        } finally {
+            setProcessing(false);
+        }
+    };
 
-      {validatedPayload && (
-        <div className="rounded-lg border border-primary/30 bg-primary/10 px-4 py-3 text-sm text-foreground">
-          La operación para la cuenta <strong>{validatedPayload.cuenta}</strong> está lista para conectarse al backend.
-        </div>
-      )}
+    const filaClave = (row) => `${valor(row, "fechaVisita", "FechaVisita")}|${valor(row, "horaVisita", "HoraVisita")}`;
 
-      {matches.length > 0 && (
-        <div className="max-h-36 overflow-auto rounded-lg border border-border bg-surface-secondary p-3 text-xs text-foreground">
-          {matches.slice(0, 20).map((match, index) => (
-            <div key={match.id ?? match.idVisita ?? index} className="flex justify-between gap-3 border-b border-border py-1 last:border-0">
-              <span>{match.fecha ?? match.Fecha ?? "Visita"}</span>
-              <span className="text-muted-foreground">{match.comentario ?? match.Comentario ?? "Registro encontrado"}</span>
+    return (
+        <form onSubmit={buscar} className="flex flex-col gap-5" noValidate>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <CatalogSelect
+                    id="corregir-cartera"
+                    label="Cartera"
+                    value={cartera}
+                    onChange={(event) => { setCartera(event.target.value); setVisitas([]); limpiarEdicion(); }}
+                    disabled={Boolean(carteraFija)}
+                    required
+                />
+                <FloatingInput
+                    id="corregir-cuenta"
+                    label="Cuenta"
+                    value={cuenta}
+                    onChange={(event) => { setCuenta(event.target.value); setVisitas([]); limpiarEdicion(); }}
+                    required
+                />
+                <div className="flex items-end">
+                    <button
+                        type="submit"
+                        disabled={processing}
+                        className="inline-flex w-full items-center justify-center rounded-lg border border-transparent bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-jerarquia3 focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50"
+                    >
+                        {processing ? "Procesando…" : "Buscar visitas"}
+                    </button>
+                </div>
             </div>
-          ))}
-        </div>
-      )}
 
-      <div className="mt-auto flex justify-end">
-        <button
-          type={validatedPayload ? "button" : "submit"}
-          onClick={validatedPayload ? handleSave : undefined}
-          disabled={processing}
-          className="inline-flex items-center justify-center gap-x-2 rounded-lg border border-transparent bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-jerarquia3 focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50"
-        >
-          {processing ? "Procesando…" : validatedPayload ? "Guardar corrección" : "Buscar visita"}
-        </button>
-      </div>
-    </form>
-  );
+            {visitas.length > 0 && (
+                <div className="max-h-64 overflow-auto rounded-lg border border-border">
+                    <table className="min-w-full text-left text-xs">
+                        <thead className="sticky top-0 bg-surface text-muted-foreground">
+                            <tr>
+                                {["Fecha visita", "Hora", "Ejecutivo", "Sucursal", "Contacto", "Situación", "Comentario"].map((titulo) => (
+                                    <th key={titulo} className="whitespace-nowrap px-3 py-2 font-semibold">{titulo}</th>
+                                ))}
+                            </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border">
+                            {visitas.map((row) => {
+                                const activa = seleccion && filaClave(seleccion) === filaClave(row);
+                                return (
+                                    <tr
+                                        key={filaClave(row)}
+                                        onClick={() => setSeleccion(row)}
+                                        aria-selected={Boolean(activa)}
+                                        className={`cursor-pointer text-foreground hover:bg-overlay ${activa ? "bg-overlay ring-1 ring-inset ring-primary" : ""}`}
+                                    >
+                                        <td className="whitespace-nowrap px-3 py-2">{soloFecha(valor(row, "fechaVisita", "FechaVisita"))}</td>
+                                        <td className="whitespace-nowrap px-3 py-2">{soloHora(valor(row, "horaVisita", "HoraVisita"))}</td>
+                                        <td className="whitespace-nowrap px-3 py-2">{valor(row, "usuario", "Usuario")} {valor(row, "nombreEjecutivo", "NombreEjecutivo")}</td>
+                                        <td className="whitespace-nowrap px-3 py-2">{valor(row, "sucursal", "Sucursal") ?? "—"}</td>
+                                        <td className="whitespace-nowrap px-3 py-2">{valor(row, "contacto", "Contacto") ?? "—"}</td>
+                                        <td className="whitespace-nowrap px-3 py-2">{valor(row, "situacion", "Situacion") ?? "—"}</td>
+                                        <td className="max-w-72 truncate px-3 py-2" title={valor(row, "comentario", "Comentario") ?? ""}>{valor(row, "comentario", "Comentario") ?? "—"}</td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+
+            {seleccion && (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <FloatingSelect id="corregir-campo" label="Dato a corregir" value={campo} onChange={cambiarCampo} options={CAMPOS} required />
+                    {campo === "0" && (
+                        <DatePicker id="corregir-fecha" label="Nueva fecha de visita" value={nuevoValor} onChange={setNuevoValor} min={hace30Dias()} max={hoy()} className="w-full" />
+                    )}
+                    {campo === "1" && (
+                        <FloatingInput
+                            id="corregir-ejecutivo"
+                            label="Clave del ejecutivo"
+                            value={nuevoValor}
+                            onChange={(event) => setNuevoValor(event.target.value.replace(/[^a-zA-Z]/g, "").toUpperCase().slice(0, 4))}
+                            maxLength={4}
+                            required
+                        />
+                    )}
+                    {campo === "2" && (
+                        <CatalogSelect
+                            id="corregir-sucursal"
+                            label="Sucursal"
+                            catalogId={CONFIRMED_CATALOG_IDS.SUCURSALES}
+                            value={nuevoValor}
+                            onChange={(event) => setNuevoValor(event.target.value)}
+                            required
+                        />
+                    )}
+                    {campo === "3" && (
+                        <div className="md:col-span-2">
+                            <label htmlFor="corregir-comentario" className="mb-1.5 block text-sm font-medium text-foreground">Nuevo comentario</label>
+                            <textarea
+                                id="corregir-comentario"
+                                value={nuevoValor}
+                                onChange={(event) => setNuevoValor(event.target.value)}
+                                maxLength={8000}
+                                className="min-h-28 w-full resize-y rounded-lg border border-border bg-surface-secondary px-3 py-2.5 text-sm text-foreground outline-none transition focus:border-jerarquia2 focus:ring-2 focus:ring-jerarquia2/30"
+                            />
+                        </div>
+                    )}
+                    <div className="flex items-end justify-end md:col-span-2">
+                        <button
+                            type="button"
+                            onClick={pedirConfirmacion}
+                            disabled={processing || campo === ""}
+                            className="inline-flex items-center justify-center rounded-lg border border-transparent bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-jerarquia3 focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50"
+                        >
+                            Guardar corrección
+                        </button>
+                    </div>
+                </div>
+            )}
+
+            <ConfirmModal
+                isOpen={confirmar}
+                onClose={() => setConfirmar(false)}
+                onConfirm={guardar}
+                title="Edición de visita"
+                confirmText="Editar"
+            >
+                <p>¿Desea editar la información de la visita?</p>
+            </ConfirmModal>
+        </form>
+    );
 };
 
 export default CorrectVisits;

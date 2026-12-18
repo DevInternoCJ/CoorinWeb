@@ -243,6 +243,8 @@ body {
 /* Wrapper posicional */
 .floating-select-wrapper {
   position: relative;
+  /* No crecer con la fila: la etiqueta se centra según el alto del contenedor. */
+  height: fit-content;
 }
 
 /* El select en sí: apariencia limpia, colores via var() */
@@ -481,21 +483,16 @@ body {
   min-width: 0;
 }
 
-/* Entrada breve y escalonada para los accesos principales del dashboard. */
+/* Entrada escalonada de los accesos principales del dashboard. */
 .dashboard-card-grid > [role="button"] {
-  animation: dashboard-card-enter 180ms ease-out both;
+  animation: coorin-rise 380ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 
-.dashboard-card-grid > [role="button"]:nth-child(2) { animation-delay: 35ms; }
-.dashboard-card-grid > [role="button"]:nth-child(3) { animation-delay: 70ms; }
-.dashboard-card-grid > [role="button"]:nth-child(4) { animation-delay: 105ms; }
-.dashboard-card-grid > [role="button"]:nth-child(5) { animation-delay: 140ms; }
-.dashboard-card-grid > [role="button"]:nth-child(6) { animation-delay: 175ms; }
-
-@keyframes dashboard-card-enter {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
+.dashboard-card-grid > [role="button"]:nth-child(2) { animation-delay: 60ms; }
+.dashboard-card-grid > [role="button"]:nth-child(3) { animation-delay: 120ms; }
+.dashboard-card-grid > [role="button"]:nth-child(4) { animation-delay: 180ms; }
+.dashboard-card-grid > [role="button"]:nth-child(5) { animation-delay: 240ms; }
+.dashboard-card-grid > [role="button"]:nth-child(6) { animation-delay: 300ms; }
 
 .dashboard-card-grid > [role="button"]:focus-visible {
   outline: 2px solid var(--color-jerarquia2);
@@ -507,10 +504,6 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dashboard-card-grid > [role="button"] {
-    animation: none;
-  }
-
   .dashboard-card-grid > [role="button"]:active {
     transform: none;
   }
@@ -570,10 +563,45 @@ body {
   min-height: 100%;
 }
 
-.quality-report-body > .modal-content-grid {
+/* El modal se ajusta a su contenido y solo desplaza el cuerpo si no cabe. */
+.modal-container.modal-auto-size {
+  max-height: calc(100dvh - 1rem);
+}
+.modal-auto-size > .modal-scroll-body {
+  flex: 0 1 auto;
+  scrollbar-gutter: auto;
+}
+
+/* Cuerpo con scroll propio en escritorio y scroll completo en pantallas pequeñas. */
+.modal-fill-body {
   display: flex;
-  height: 100%;
+  flex: 1 1 0%;
   flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.modal-fill-body > * {
+  flex: 1 0 auto;
+  min-width: 0;
+}
+.modal-fill-pane {
+  min-height: 14rem;
+  max-height: 60dvh;
+}
+@media (min-width: 1024px) and (min-height: 640px) {
+  .modal-fill-body {
+    overflow: hidden;
+  }
+  .modal-fill-body > * {
+    flex: 1 1 0%;
+    min-height: 0;
+  }
+  .modal-fill-pane {
+    min-height: 0;
+    max-height: none;
+  }
 }
 
 .modal-content:not(.modal-dialog-custom) > .modal-xl-container {
@@ -582,23 +610,48 @@ body {
   max-height: 100%;
 }
 
-/* Modal motion stays on the compositor: opacity and transform only. */
+/*
+ * Movimiento de la interfaz: solo opacidad y transform.
+ * `backwards` evita que un transform residual afecte a elementos fixed o sticky al terminar.
+ */
+.coorin-enter {
+  animation: coorin-rise 380ms cubic-bezier(0.2, 0.8, 0.2, 1) var(--enter-delay, 0ms) backwards;
+}
+
+/* Contenido de los modales, pestañas y submenús: se repite al mostrarse de nuevo. */
+.modal-scroll-body > .modal-content-grid,
+.modal-fill-body > * {
+  animation: coorin-rise 320ms cubic-bezier(0.2, 0.8, 0.2, 1) 90ms backwards;
+}
+
+.modal-container [role="tabpanel"],
+.coorin-scroll-area .hs-accordion-content > * {
+  animation: coorin-rise 260ms ease-out backwards;
+}
+
+/* Solo las primeras filas, para no penalizar tablas con miles de registros. */
+.modal-table tbody tr:nth-child(-n + 15) {
+  animation: coorin-fade 260ms ease-out backwards;
+}
+
 .coorin-modal-backdrop-enter {
-  animation: coorin-backdrop-enter 140ms ease-out both;
+  animation: coorin-fade 200ms ease-out backwards;
 }
 
 .coorin-modal-enter {
-  animation: coorin-modal-enter 180ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: coorin-modal-enter 280ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 
-@keyframes coorin-backdrop-enter {
+@keyframes coorin-fade {
   from { opacity: 0; }
-  to { opacity: 1; }
+}
+
+@keyframes coorin-rise {
+  from { opacity: 0; transform: translateY(14px); }
 }
 
 @keyframes coorin-modal-enter {
-  from { opacity: 0; transform: scale(0.96); }
-  to { opacity: 1; transform: scale(1); }
+  from { opacity: 0; transform: translateY(16px) scale(0.95); }
 }
 
 @keyframes coorin-modal-nudge {
@@ -615,7 +668,7 @@ body {
   animation: coorin-modal-nudge 260ms ease-out both;
 }
 
-@media (max-width: 639px) {
+@media (max-width: 639px), (max-height: 560px) {
   .modal-container.modal-stable-size,
   .modal-content.modal-stable-size {
     height: calc(100dvh - 1rem) !important;
@@ -626,8 +679,17 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .coorin-modal-backdrop-enter,
+  /* Con los efectos del sistema desactivados se conserva un fundido, sin desplazamientos. */
+  .coorin-enter,
   .coorin-modal-enter,
+  .dashboard-card-grid > [role="button"],
+  .modal-scroll-body > .modal-content-grid,
+  .modal-fill-body > *,
+  .modal-container [role="tabpanel"],
+  .coorin-scroll-area .hs-accordion-content > * {
+    animation-name: coorin-fade;
+  }
+
   .animate-bounce-modal,
   .animate-shake-modal {
     animation: none !important;
@@ -695,15 +757,47 @@ label {
   flex-direction: column;
   flex: 1;
   min-width: 0;
-  max-width: 300px;
   color: var(--color-text-primary);
   transition:
     background 0.3s ease,
     border-color 0.3s ease,
     color 0.3s ease;
 }
+@media (min-width: 1024px) {
+  .productividad-branch {
+    max-width: 300px;
+  }
+}
 .productividad-branch * {
   color: var(--color-text-primary);
+}
+
+/* Selección en los árboles de jerarquía: mismo estilo que la Ramificación del tablero
+   (fondo jerarquia1 + texto --color-text-black), legible en claro y oscuro. */
+.tree-node-heading {
+  border-radius: 0.375rem;
+  transition: background-color 0.15s ease;
+}
+.tree-node-heading:not(.is-selected):hover {
+  background: var(--color-surface-secondary);
+}
+.tree-node-heading.is-selected {
+  background: var(--color-jerarquia1);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.tree-node-label {
+  color: var(--color-text-primary);
+}
+.tree-node-heading.is-selected .tree-node-label {
+  color: var(--color-text-black);
+  font-weight: 600;
+}
+/* Ejecutivo de la sesión (Productividad, Metas… y Ramificación del tablero) cuando está seleccionado */
+.productividad-branch .sticky-session-executive.selected,
+.tree-session.is-selected,
+.tree-session.is-selected * {
+  background: var(--color-jerarquia1);
+  color: var(--color-text-black);
 }
 
 /* === Contenedor de jerarquía con scroll horizontal === */

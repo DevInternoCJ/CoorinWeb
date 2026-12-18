@@ -1,3 +1,4 @@
+import { notificarError } from "../../../../../utils/avisarError";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import ReusableModal from "../../../../../components/Modal/GlobalModal";
@@ -30,12 +31,6 @@ const getValue = (row, ...keys) => {
   return undefined;
 };
 
-const extractErrorMessage = (error) =>
-  error?.response?.data?.mensaje ||
-  error?.response?.data?.message ||
-  error?.message ||
-  "No fue posible generar el reporte.";
-
 const compareByStartTime = (left, right) => {
   const a = String(getValue(left, "HoraInicio", "horaInicio", "hora_inicio") || "");
   const b = String(getValue(right, "HoraInicio", "horaInicio", "hora_inicio") || "");
@@ -51,7 +46,6 @@ const ModalDayExecutive = ({ isOpen, onClose }) => {
   const [rows, setRows] = useState([]);
   const [loadingReport, setLoadingReport] = useState(false);
   const [reportStatus, setReportStatus] = useState("idle");
-  const [loadError, setLoadError] = useState("");
   const [errors, setErrors] = useState({});
   const requestSequence = useRef(0);
 
@@ -69,7 +63,6 @@ const ModalDayExecutive = ({ isOpen, onClose }) => {
     setRows([]);
     setReportStatus("idle");
     setErrors({});
-    setLoadError("");
     setDate(getYesterday());
     setExecutiveId("");
     setSelectedExecutive(null);
@@ -106,7 +99,6 @@ const ModalDayExecutive = ({ isOpen, onClose }) => {
     setLoadingReport(true);
     setReportStatus("loading");
     setErrors({});
-    setLoadError("");
     const currentRequest = ++requestSequence.current;
     try {
       const result = await getExecutiveDayReport(parsed.data);
@@ -117,11 +109,17 @@ const ModalDayExecutive = ({ isOpen, onClose }) => {
       if (!orderedRows.length) toast.info(result.message || "Sin entradas del ejecutivo en el día.");
     } catch (error) {
       if (currentRequest !== requestSequence.current) return;
-      const message = extractErrorMessage(error);
       setRows([]);
+      // NORI responde 400 cuando el día no tiene registros; el legacy lo trata como aviso, no como falla.
+      const sinRegistros = error?.response?.status === 400
+        && /no se encontr/i.test(String(error?.response?.data?.error ?? ""));
+      if (sinRegistros) {
+        setReportStatus("empty");
+        toast.info("Sin entradas del ejecutivo en el día.");
+        return;
+      }
       setReportStatus("error");
-      setLoadError(message);
-      toast.error(message);
+      notificarError("No fue posible generar el reporte.", error, { modulo: "Día del ejecutivo" });
     } finally {
       if (currentRequest === requestSequence.current) setLoadingReport(false);
     }
@@ -155,10 +153,7 @@ const ModalDayExecutive = ({ isOpen, onClose }) => {
       onClose={onClose}
       title="Día del ejecutivo"
       icon={IconDayExecutive}
-      iconClassName="text-jerarquia3"
-      size="day-executive"
-      modalClassName="modal-stable-size"
-      contentClassName="modal-scroll-body min-h-0 overflow-y-auto"
+      size="xl"
       closeOnBackdropClick={false}
       enableShakeOnBackdropClick
     >
@@ -213,10 +208,6 @@ const ModalDayExecutive = ({ isOpen, onClose }) => {
           </div>
         </section>
 
-        {loadError && (
-          <div className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-foreground" role="alert">{loadError}</div>
-        )}
-
         <section className="min-h-56 flex-1 overflow-hidden rounded-xl border border-border bg-layer">
           {loadingReport ? (
             <div className="flex h-full min-h-56 flex-col items-center justify-center gap-3 text-muted-foreground">
@@ -255,6 +246,12 @@ const ModalDayExecutive = ({ isOpen, onClose }) => {
               <span className="mb-3 flex size-12 items-center justify-center rounded-full bg-surface text-muted-foreground"><IconDayExecutive className="size-6" /></span>
               <h3 className="text-sm font-semibold text-foreground">Sin entradas para este día</h3>
               <p className="mt-1 max-w-md text-xs text-muted-foreground">Selecciona otra fecha o ejecutivo para actualizar automáticamente el reporte.</p>
+            </div>
+          ) : reportStatus === "error" ? (
+            <div className="flex h-full min-h-56 flex-col items-center justify-center px-6 text-center">
+              <span className="mb-3 flex size-12 items-center justify-center rounded-full bg-surface text-muted-foreground"><IconDayExecutive className="size-6" /></span>
+              <h3 className="text-sm font-semibold text-foreground">No se pudo generar el reporte</h3>
+              <p className="mt-1 max-w-md text-xs text-muted-foreground">Presiona Actualizar para intentarlo de nuevo o elige otra fecha o ejecutivo.</p>
             </div>
           ) : (
             <div className="flex h-full min-h-56 flex-col items-center justify-center px-6 text-center">

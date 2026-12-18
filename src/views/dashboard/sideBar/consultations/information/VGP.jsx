@@ -1,6 +1,6 @@
 import React from "react";
 import PaymentsContent from "./Payments";
-import { getVgpInformation } from "../../../../../services/mark/Orochi/LokiServices";
+import { getVgpInformation } from "../../../../../services/mark/orochi/LokiServices";
 
 export default function VGP() {
   return (

@@ -1,10 +1,13 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import { obtenerMensajeError } from "../../../../utils/mensajeError";
+import ModalEmptyState from "../../../../components/Modal/ModalEmptyState";
+import { useErrorToast } from "../../../../hooks/useErrorToast";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import OptionFields from "./OptionFields";
 import {
   GetScreenFields,
   SaveScreenFields,
-} from "../../../../services/mark/Orochi/LokiServices";
+} from "../../../../services/mark/orochi/LokiServices";
 import { useUserStore } from "../../../../contextGlobal/userStore";
 import SaveButton from "../../sideBar/Administration/gespa/ButtonSave";
 
@@ -15,7 +18,7 @@ const TableEditFields = ({
 }) => {
   const [editData, setEditData] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [error, setError] = useErrorToast();
   const [saving, setSaving] = useState(false);
   const [saveResult, setSaveResult] = useState(null);
   const initialLoadRef = useRef(false);
@@ -46,23 +49,20 @@ const TableEditFields = ({
     [selectedRowData],
   );
 
-  useEffect(() => {
-    if (!selectedRowData || editData.length === 0) return;
-    const updatedData = editData.map((item) => {
-      const bracketFields = extractBracketFields(item.campos);
-      if (bracketFields.length > 0) {
-        let newCampos = item.campos;
-        bracketFields.forEach((field) => {
-          const value = getFieldValueFromRow(field);
-          if (value && value !== "" && value !== "NULL" && value !== null) {
-            newCampos = newCampos.replace(`[${field}]`, value);
-          }
-        });
-        return { ...item, campos: newCampos };
-      }
-      return item;
+  // Legacy (frmCamposPantalla): la fila de muestra solo pinta una vista previa;
+  // la definición con [Campo] es lo que se guarda y nunca se sobrescribe.
+  const vistaPrevia = useMemo(() => {
+    if (!selectedRowData) return [];
+    return editData.map((item) => {
+      let texto = item.campos ?? "";
+      extractBracketFields(texto).forEach((field) => {
+        const value = getFieldValueFromRow(field);
+        if (value !== "" && value !== "NULL" && value != null) {
+          texto = texto.replace(`[${field}]`, value);
+        }
+      });
+      return { id: item.id, alias: item.alias, texto };
     });
-    setEditData(updatedData);
   }, [selectedRowData, editData, extractBracketFields, getFieldValueFromRow]);
 
   useEffect(() => {
@@ -76,25 +76,31 @@ const TableEditFields = ({
 
         console.log("TableEditFields - Cargando datos por primera vez...");
         const data = await GetScreenFields(idProducto);
-        const transformedData = data.map((item, index) => ({
-          id: item.id || index + 1,
-          position: item.posición,
-          alias: item.aliasCampo,
-          campos: item.nombreCampo,
-          formato: item.idFormatoCampo,
-          resaltado: item.resaltado,
-        }));
+        // Legacy (frmCamposPantalla): siempre 18 posiciones; las que no existen se dan de alta al llenarlas.
+        const porPosicion = new Map(data.map((item) => [Number(item.posición), item]));
+        const transformedData = Array.from({ length: 18 }, (_, index) => {
+          const item = porPosicion.get(index + 1);
+          return {
+            id: index + 1,
+            position: index + 1,
+            alias: item?.aliasCampo ?? "",
+            campos: item?.nombreCampo ?? "",
+            formato: item?.idFormatoCampo,
+            resaltado: item?.resaltado,
+            existe: Boolean(item),
+          };
+        });
         setEditData(transformedData);
       } catch (err) {
         console.error("Error fetching screen fields:", err);
-        setError(err.message || "Error al cargar los campos de pantalla");
+        setError("Error al cargar los campos de pantalla", err);
         initialLoadRef.current = false;
       } finally {
         setLoading(false);
       }
     };
     fetchScreenFields();
-  }, [idProducto]);
+  }, [idProducto, setError]);
 
   useEffect(() => {
     if (editData.length === 0 || !onFieldNamesChange) return;
@@ -135,16 +141,17 @@ const TableEditFields = ({
     setSaving(true);
     setSaveResult(null);
     setConfirming(false);
-    const campos = editData.map((item) => {
-      return {
+    // Existentes → UPDATE (editar: true); nuevas con contenido → INSERT (editar: false); vacías se omiten.
+    const campos = editData
+      .filter((item) => item.existe || String(item.campos ?? "").trim() || String(item.alias ?? "").trim())
+      .map((item) => ({
         posicion: item.position,
         alias: item.alias,
         nombreCampo: item.campos,
         formatoCampo: item.formato,
         resaltado: typeof item.resaltado === "number" ? item.resaltado : 1,
-        editar: true,
-      };
-    });
+        editar: Boolean(item.existe),
+      }));
 
     const payload = {
       idProducto,
@@ -157,6 +164,9 @@ const TableEditFields = ({
 
     try {
       await SaveScreenFields(payload);
+      setEditData((rows) => rows.map((row) => (
+        campos.some((campo) => campo.posicion === row.position) ? { ...row, existe: true } : row
+      )));
       setSaveResult("Guardado correctamente");
       toast.success("Cambios guardados correctamente", {
         description: "Los campos de pantalla se han actualizado",
@@ -166,7 +176,7 @@ const TableEditFields = ({
       console.error("Error al guardar:", error);
       setSaveResult("Error al guardar");
       toast.error("Error al guardar", {
-        description: error.message || "No se pudieron guardar los cambios",
+        description: obtenerMensajeError(error, "No se pudieron guardar los cambios"),
         duration: 4000,
       });
     } finally {
@@ -234,37 +244,7 @@ const TableEditFields = ({
     );
   }
 
-  if (error) {
-    return (
-      <div className="bg-[var(--color-surface-modal)] p-6 rounded-lg border border-border shadow-sm">
-        <div className="bg-red-50 border border-red-200 rounded-md p-4">
-          <div className="flex items-center">
-            <div className="text-red-400 mr-2">
-              <svg
-                className="h-6 w-6"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                />
-              </svg>
-            </div>
-            <div>
-              <h3 className="text-red-800 font-medium">
-                Error al cargar los datos
-              </h3>
-              <p className="text-red-600 text-sm">{error}</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  if (error) return <ModalEmptyState>No se pudo cargar la información. Intenta de nuevo.</ModalEmptyState>;
 
   return (
     <div className="bg-[var(--color-border)] rounded-lg shadow-sm max-h-75 overflow-auto">
@@ -279,9 +259,13 @@ const TableEditFields = ({
       {selectedRowData && (
         <div className="mb-4 p-3 bg-green-50 border border-green-200 rounded-md">
           <p className="text-sm text-green-800">
-            <strong>Datos de fila seleccionada aplicados:</strong> Los campos
-            entre [ ] se han reemplazado con valores reales
+            <strong>Vista previa con la fila seleccionada</strong>
           </p>
+          <ul className="mt-2 space-y-1 text-sm text-green-900">
+            {vistaPrevia.map((linea) => (
+              <li key={linea.id} className="[overflow-wrap:anywhere]">{linea.texto}</li>
+            ))}
+          </ul>
         </div>
       )}
 

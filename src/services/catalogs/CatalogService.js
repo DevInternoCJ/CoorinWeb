@@ -6,7 +6,7 @@ import {
   productoSchema,
   valorCatalogoSchema,
 } from "../../schemas/formSchemas";
-import { clearAuth, getToken } from "../mark/albaz/LokiServices";
+import { getToken } from "../auth/session";
 import { ACTIVE_SERVER } from "../../config/backend";
 
 const unwrap = (payload, keys = []) => {
@@ -37,13 +37,9 @@ const normalizeProducto = (row) => ({
 
 const request = async (config) => {
   if (!getToken()) throw new Error("No hay token de autenticación disponible.");
-  try {
-    const response = await api.request(config);
-    return response.data;
-  } catch (error) {
-    if ([401, 403].includes(error.response?.status)) clearAuth();
-    throw error;
-  }
+  // El 401 lo atiende apiConfig; un 403 es falta de permiso y no invalida la sesión.
+  const response = await api.request(config);
+  return response.data;
 };
 
 const parseList = (schema, payload, keys) => {
@@ -106,11 +102,14 @@ export const CatalogService = {
     return catalogBootstrapSchema.parse(normalized);
   },
 
-  async getColumnasProducto(idProducto) {
+  // idProducto = 0 pide las columnas de la vista general Cartera_<idCartera> (requiere idCartera).
+  async getColumnasProducto(idProducto, idCartera) {
+    const params = { servidor: ACTIVE_SERVER, idProducto };
+    if (Number(idProducto) === 0) params.idCartera = idCartera;
     const data = await request({
       method: "GET",
       url: "/Catalogo/ColumnasProducto",
-      params: { servidor: ACTIVE_SERVER, idProducto },
+      params,
     });
     return unwrap(data, ["Columnas", "columnas"]).map((item) => String(item?.nombre ?? item?.Nombre ?? item)).filter(Boolean);
   },

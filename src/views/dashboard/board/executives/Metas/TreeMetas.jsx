@@ -1,6 +1,7 @@
+import { useErrorToast } from "../../../../../hooks/useErrorToast";
 import React, { useEffect, useState } from "react";
 import JerarquiaConR from "../../branchs/JerarquiaConR.jsx";
-import { obetenerJerarquiaEncargados } from "../../../../../services/mark/Orochi/LokiServices.js";
+import { obetenerJerarquiaEncargados } from "../../../../../services/mark/orochi/LokiServices.js";
 
 const TreeMetas = ({
   setSelectedExecutives,
@@ -10,7 +11,7 @@ const TreeMetas = ({
 }) => {
   const [executiveTree, setExecutiveTree] = useState([]);
   const [loadingJerarquia, setLoadingJerarquia] = useState(false);
-  const [errorJerarquia, setErrorJerarquia] = useState(null);
+  const [errorJerarquia, setErrorJerarquia] = useErrorToast();
   const [allHierarchyIds, setAllHierarchyIds] = useState([]);
 
   useEffect(() => {
@@ -58,7 +59,7 @@ const TreeMetas = ({
       }
     };
     fetchExecutiveTree();
-  }, []);
+  }, [setErrorJerarquia]);
 
   useEffect(() => {
     const userData = JSON.parse(localStorage.getItem("userData"));
@@ -102,7 +103,7 @@ const TreeMetas = ({
 
   return (
     <div
-      className="metas-block metas-block-1 w-full lg:w-auto bg-layer rounded-lg shadow border border-jerarquia1/30 p-1.5"
+      className="metas-block metas-block-1 flex w-full min-w-0 flex-col bg-layer rounded-lg shadow border border-jerarquia1/30 p-1.5"
       style={{ fontSize: "0.92em" }}
     >
       <JerarquiaConR
@@ -114,6 +115,8 @@ const TreeMetas = ({
         setSelectedExecutives={setSelectedExecutives}
         setSelectedRows={setSelectedRows}
         setSelectedExecutiveNode={setSelectedExecutiveNode}
+        className="modal-fill-pane flex-1"
+        style={{ height: "auto", maxHeight: undefined, maxWidth: "none" }}
       />
     </div>
   );

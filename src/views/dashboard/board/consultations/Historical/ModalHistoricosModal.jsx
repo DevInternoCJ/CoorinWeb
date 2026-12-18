@@ -17,8 +17,6 @@ const HistoricosModal = ({
     const [isIndividual, setIsIndividual] = useState(); // null: ninguno, true: individual, false: archivo
     // Estados para los controles
     const [cartera, setCartera] = useState("");
-    const [carteras] = useState(["American Express"]);
-    const [carterasProductosData] = useState([]);
     const [, setProducto] = useState("");
     const [, setProductos] = useState(["-Sin Producto-"]);
     const [, setTipoSeleccionado] = useState(null);
@@ -46,8 +44,6 @@ const HistoricosModal = ({
         <HistoricosTipoSelector
             cartera={cartera}
             setCartera={setCartera}
-            carteras={carteras}
-            carterasProductosData={carterasProductosData}
             setProductos={setProductos}
             setProducto={setProducto}
             isIndividual={isIndividual}
@@ -61,19 +57,15 @@ const HistoricosModal = ({
         <ReusableModal
             isOpen={isOpen}
             onClose={onClose}
-            size="historicos"
+            size="lg"
             showHeader={true}
-            title="Históricos - Coorin"
+            title="Históricos"
             icon={IconHistoricos}
-            iconClassName="text-jerarquia3"
-            headerProps={{ titleClassName: "text-jerarquia3", carteraSelector }}
-            showFooter={false}
+            headerControls={carteraSelector}
             enableBounce={enableBounce}
             enableShakeOnBackdropClick={enableShakeOnBackdropClick}
             enableBounceOnBackdropOrEscape={enableBounceOnBackdropOrEscape}
             closeOnBackdropClick={closeOnBackdropClick}
-            contentClassName={isIndividual === undefined ? 'p-0 min-h-0' : 'modal-scroll-body flex min-h-0 flex-col gap-4 overflow-y-auto'}
-            modalClassName="modal-stable-size border-0 shadow-2xl"
             {...props}
         >
             {/* Contenido principal con filtros */}
@@ -81,8 +73,6 @@ const HistoricosModal = ({
                 <HistoricosTipoSelector
                     cartera={cartera}
                     setCartera={setCartera}
-                    carteras={carteras}
-                    carterasProductosData={carterasProductosData}
                     setProductos={setProductos}
                     setProducto={setProducto}
                     isIndividual={isIndividual}
@@ -95,8 +85,6 @@ const HistoricosModal = ({
                         onIndividualChange={handleIndividualChange}
                         cartera={cartera}
                         setCartera={setCartera}
-                        carteras={carteras}
-                        carterasProductosData={carterasProductosData}
                         setProductos={setProductos}
                         setProducto={setProducto}
                         isIndividual={isIndividual}

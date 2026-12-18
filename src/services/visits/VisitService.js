@@ -7,7 +7,8 @@ const request = async (config) => {
     const response = await api.request(config);
     return response;
   } catch (error) {
-    if ([401, 403].includes(error.response?.status)) clearAuth();
+    // Un 403 es falta de permiso (p. ej. jerarquía), no una sesión inválida.
+    if (error.response?.status === 401) clearAuth();
     throw error;
   }
 };
@@ -31,12 +32,12 @@ export const VisitService = {
     return response.data;
   },
 
-  async cargar({ idCartera, archivo, complemento = false, idEjecutivo }) {
+  // Contrato NORI: CargaVisitasRequestDto { IdCartera, UsarComplemento, ArchivoExcel }.
+  async cargar({ idCartera, archivo, complemento = false }) {
     const formData = new FormData();
     formData.append("idCartera", String(idCartera));
-    formData.append("complemento", String(complemento));
-    if (idEjecutivo != null) formData.append("idEjecutivo", String(idEjecutivo));
-    formData.append("archivo", archivo);
+    formData.append("usarComplemento", String(Boolean(complemento)));
+    formData.append("archivoExcel", archivo);
     const response = await request({
       method: "POST",
       url: "/procesos/visitas/carga",
@@ -46,11 +47,18 @@ export const VisitService = {
     return response;
   },
 
-  async consultar(payload) {
+  // Contrato NORI: ConsultaVisitasRequestDto { IdCartera, IdConsulta, FechaDesde, FechaHasta, IncluirComplemento }.
+  async consultar({ idCartera, idConsulta, fechaInicio, fechaFin, complemento = false }) {
     const response = await request({
       method: "POST",
       url: "/procesos/visitas/consulta",
-      data: payload,
+      data: {
+        idCartera,
+        idConsulta,
+        fechaDesde: fechaInicio,
+        fechaHasta: fechaFin,
+        incluirComplemento: Boolean(complemento),
+      },
       responseType: "blob",
     });
     return response;
@@ -74,10 +82,11 @@ export const VisitService = {
     return response.data;
   },
 
+  // Contrato NORI: EliminarVisitasRequestDto { IdCartera, ArchivoExcel }.
   async eliminar({ idCartera, archivo }) {
     const formData = new FormData();
     formData.append("idCartera", String(idCartera));
-    formData.append("archivo", archivo);
+    formData.append("archivoExcel", archivo);
     const response = await request({
       method: "POST",
       url: "/procesos/visitas/eliminar",

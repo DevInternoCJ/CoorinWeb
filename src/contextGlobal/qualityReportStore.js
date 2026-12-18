@@ -1,3 +1,4 @@
+import { obtenerMensajeError } from "../utils/mensajeError";
 import { create } from "zustand";
 import { getQualityReport } from "../services/reports/qualityService";
 
@@ -31,10 +32,7 @@ export const useQualityReportStore = create((set, get) => ({
       .catch((error) => {
         const message = error?.response?.status === 404
           ? "La API activa aún no tiene disponible la consulta de calidad."
-          : error?.response?.data?.error
-            ?? error?.response?.data?.message
-            ?? error?.message
-            ?? "No fue posible consultar los monitoreos de calidad.";
+          : obtenerMensajeError(error, "No fue posible consultar los monitoreos de calidad.");
         if (requestVersion === qualityReportVersion) set({ rows: [], status: "error", error: message });
         throw error;
       })

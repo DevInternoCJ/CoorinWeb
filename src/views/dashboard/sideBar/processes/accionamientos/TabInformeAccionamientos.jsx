@@ -1,8 +1,9 @@
+import { useErrorToast } from "../../../../../hooks/useErrorToast";
 import React, { useEffect, useMemo, useState } from "react";
 import CatalogSelect from "../../../../../components/Select/CatalogSelect";
 import DatePicker from "../../../../../components/Select/DatePicker";
 import FloatingSelect from "../../../../../components/Select/FloatingSelect";
-import { getAccionamientosInforme, infoEjecutivo } from "../../../../../services/mark/Orochi/LokiServices";
+import { getAccionamientosInforme, infoEjecutivo } from "../../../../../services/mark/orochi/LokiServices";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
 import { filterExecutiveConsultations, minimumInformationDate } from "../../../../../utils/consultationInfo";
 import { toast } from "sonner";
@@ -34,11 +35,11 @@ export default function InformeContent() {
   const [fechaDesde, setFechaDesde] = useState("");
   const [fechaHasta, setFechaHasta] = useState("");
   const [conteo, setConteo] = useState(false);
-  const [usarComplemento, setUsarComplemento] = useState(true);
+  const [usarComplemento, setUsarComplemento] = useState(false);
   const [consultas, setConsultas] = useState([]);
   const [loadingConsultas, setLoadingConsultas] = useState(true);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [, setError] = useErrorToast();
   const [results, setResults] = useState([]);
   const [hasQueried, setHasQueried] = useState(false);
 
@@ -57,14 +58,14 @@ export default function InformeContent() {
       .then((response) => {
         if (active) setConsultas(filterExecutiveConsultations(response, { walletId: cartera }));
       })
-      .catch(() => {
-        if (active) setError("No fue posible cargar el catálogo de consultas.");
+      .catch((cause) => {
+        if (active) setError("No fue posible cargar el catálogo de consultas.", cause);
       })
       .finally(() => {
         if (active) setLoadingConsultas(false);
       });
     return () => { active = false; };
-  }, [executiveId, cartera]);
+  }, [executiveId, cartera, setError]);
 
   const consultaOptions = useMemo(
     () => consultas.map((item) => {
@@ -128,7 +129,7 @@ export default function InformeContent() {
       setResults(asRows(response));
       setHasQueried(true);
     } catch (requestError) {
-      setError(requestError?.response?.data?.error || requestError?.response?.data?.message || requestError?.response?.data?.mensaje || requestError?.message || "No fue posible generar el informe de accionamientos.");
+      setError("No fue posible generar el informe de accionamientos.", requestError);
     } finally {
       setLoading(false);
     }
@@ -162,7 +163,6 @@ export default function InformeContent() {
         </div>
 
         {loadingConsultas && <p className="mt-3 text-xs text-secondary">Cargando consultas disponibles…</p>}
-        {error && <p className="mt-3 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger">{error}</p>}
 
         <div className="mt-5 flex justify-end">
           <button type="button" onClick={handleConsultar} disabled={loading || accessDenied} className="btn-success min-w-36 px-4 py-2 disabled:cursor-not-allowed disabled:opacity-60">

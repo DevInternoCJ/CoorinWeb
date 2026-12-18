@@ -1,5 +1,5 @@
 import api from "../../loki/apiConfig";
-import { clearAuth, getToken } from "../mark/Orochi/LokiServices";
+import { clearAuth, getToken } from "../mark/orochi/LokiServices";
 
 const getErrorMessage = (error) => {
   const data = error?.response?.data;

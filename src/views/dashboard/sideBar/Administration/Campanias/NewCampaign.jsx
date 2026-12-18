@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { newCampaign } from "../../../../../services/mark/Orochi/LokiServices";
+import { newCampaign } from "../../../../../services/mark/orochi/LokiServices";
 import { toast } from "sonner";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
 import FloatingInput from "../../../../../components/Select/FloatingInput";

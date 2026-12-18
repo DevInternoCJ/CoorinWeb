@@ -1,3 +1,4 @@
+import { obtenerMensajeError } from "../../../../../utils/mensajeError";
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import SelectWallet from "../../../board/screenFields/SelectWallet";
 import ButtonSave from "../../../sideBar/Administration/gespa/ButtonSave";
@@ -6,9 +7,8 @@ import {
   PostSaveScripts,
   deleteScripts,
   putUpdateScripts,
-} from "../../../../../services/mark/Orochi/LokiServices";
+} from "../../../../../services/mark/orochi/LokiServices";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
-import { useWalletProducts } from "../../../../login/WalletProduct";
 import { toast } from "sonner";
 import { IconClean } from "./IconScripts";
 import {
@@ -25,11 +25,13 @@ import {
   ScriptTextEditor,
   EmptyState,
 } from "./ScriptsComponents";
+import { useProductoActivo } from "../../../../../hooks/useProductoActivo";
 
 const EditionScripts = ({
   scripts = [],
   placeholderValues = {},
   onScriptsUpdate,
+  idProducto: idProductoElegido,
 }) => {
   const [selectedScript, setSelectedScript] = useState(null);
   const [editedData, setEditedData] = useState({
@@ -42,8 +44,7 @@ const EditionScripts = ({
   const [showPreview, setShowPreview] = useState(false);
   const [cursorPosition, setCursorPosition] = useState(0);
   const editableRef = useRef(null);
-  const { walletProducts } = useWalletProducts();
-  const idProducto = walletProducts?.[0]?.idProducto;
+  const { idProducto } = useProductoActivo(idProductoElegido);
   const user = useUserStore((state) => state.user);
   const idEjecutivo = user?.idEjecutivo;
   // Inicialización de script
@@ -425,7 +426,7 @@ const EditionScripts = ({
         success: "Cambios guardados correctamente",
         error: (error) => {
           console.error("Error al guardar script:", error);
-          return error.message || "Error desconocido";
+          return obtenerMensajeError(error, "No se pudo guardar el script.");
         },
       },
     );

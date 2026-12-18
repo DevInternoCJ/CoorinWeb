@@ -1,7 +1,7 @@
 // consulta complemento
 import React, { useState, useEffect } from "react";
 import CatalogSelect from "../../../../../components/Select/CatalogSelect";
-import { getQueryComplement } from "../../../../../services/mark/Orochi/LokiServices";
+import { getQueryComplement } from "../../../../../services/mark/orochi/LokiServices";
 import { exportFromAPIResponse } from "../../../../../utils/ExcelExporter";
 import { toast } from "sonner";
 import FieldError from "../../../../../components/Formulario/FieldError";

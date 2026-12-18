@@ -1,9 +1,10 @@
+import { useErrorToast } from "../../../../../../hooks/useErrorToast";
 import React, { useEffect, useMemo, useState } from "react";
 import CatalogSelect from "../../../../../../components/Select/CatalogSelect";
 import DatePicker from "../../../../../../components/Select/DatePicker";
 import { useUserStore } from "../../../../../../contextGlobal/userStore";
 import { ACTIVE_SERVER } from "../../../../../../config/backend";
-import { getAccountStatementsGespa, markAccountStatementGespa } from "../../../../../../services/mark/Orochi/LokiServices";
+import { getAccountStatementsGespa, markAccountStatementGespa } from "../../../../../../services/mark/orochi/LokiServices";
 import { exportDataToXLSX } from "../../../../../../utils/ExcelExporter";
 
 const today = new Date().toISOString().slice(0, 10);
@@ -25,7 +26,7 @@ export default function AccountStatements() {
   const [loading, setLoading] = useState(false);
   const [marking, setMarking] = useState(false);
   const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useErrorToast();
   const [hasQueried, setHasQueried] = useState(false);
 
   useEffect(() => {
@@ -56,7 +57,7 @@ export default function AccountStatements() {
       setRows(responseRows); setHasQueried(true);
       setMessage(responseRows.length ? "Consulta terminada con " + responseRows.length.toLocaleString("es-MX") + " estado(s) de cuenta." : "No existen registros para el periodo seleccionado.");
     } catch (requestError) {
-      setError(requestError?.response?.data?.message || requestError?.message || "Falló al consultar estados de cuenta.");
+      setError("Falló al consultar estados de cuenta.", requestError);
     } finally { setLoading(false); }
   };
 
@@ -85,7 +86,7 @@ export default function AccountStatements() {
       setRows((current) => current.map((row, index) => selectedKeys.has(rowKey(row, index)) ? { ...row, Enviado: "Si" } : row));
       setSelected({}); setMessage("Registros marcados.");
     } catch (requestError) {
-      setError(requestError?.response?.data?.message || requestError?.message || "Falló al marcar uno o más estados de cuenta.");
+      setError("Falló al marcar uno o más estados de cuenta.", requestError);
     } finally { setMarking(false); }
   };
 
@@ -98,7 +99,6 @@ export default function AccountStatements() {
           <DatePicker id="estados-cuenta-desde" label="Fecha desde" value={fechaDesde} onChange={(value) => { setFechaDesde(value); resetResults(); }} min={minDate} max={today} />
           <DatePicker id="estados-cuenta-hasta" label="Fecha hasta" value={fechaHasta} onChange={(value) => { setFechaHasta(value); resetResults(); }} min={minDate} max={today} />
         </div>
-        {error && <p className="mt-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
         {message && !error && <p className="mt-3 text-sm text-muted-foreground">{message}</p>}
         <div className="mt-5 flex justify-end"><button type="button" onClick={handleSearch} disabled={loading || marking} className="inline-flex items-center gap-x-2 rounded-lg border border-transparent bg-primary px-3 py-2 text-sm font-semibold text-white transition hover:bg-jerarquia3 focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50">{loading ? "Consultando…" : "Consultar"}</button></div>
       </section>

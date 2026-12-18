@@ -1,3 +1,5 @@
+import { obtenerMensajeError } from "../../../../../utils/mensajeError";
+import { useErrorToast } from "../../../../../hooks/useErrorToast";
 import React, { useMemo, useState } from "react";
 import * as XLSX from "xlsx";
 import { toast } from "sonner";
@@ -28,7 +30,7 @@ const TabVicidialLoad = () => {
   const [headers, setHeaders] = useState([]);
   const [preview, setPreview] = useState([]);
   const [recordCount, setRecordCount] = useState(0);
-  const [validationError, setValidationError] = useState("");
+  const [validationError, setValidationError] = useErrorToast();
   const [resultMessage, setResultMessage] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
@@ -103,7 +105,7 @@ const TabVicidialLoad = () => {
         toast.error(message);
       }
     } catch (error) {
-      const message = error?.message || "No fue posible cargar los intentos de Vicidial.";
+      const message = obtenerMensajeError(error, "No fue posible cargar los intentos de Vicidial.");
       setResultMessage(message);
       toast.error(message);
     } finally {
@@ -142,7 +144,6 @@ const TabVicidialLoad = () => {
         {file && <p className="mt-3 truncate text-xs text-secondary">{file.name} · {recordCount} registros</p>}
         <p className="mt-3 text-xs text-secondary">El archivo debe incluir una fila de encabezados y 5 o 6 columnas por registro. Para archivos con comas dentro de un campo, usa Excel .xlsx.</p>
         <p className="mt-1 break-words text-xs text-secondary">Columnas esperadas: {EXPECTED_COLUMNS.join(", " )}</p>
-        {validationError && <p className="mt-3 rounded-lg border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger" role="alert">{validationError}</p>}
         {resultMessage && <p className="mt-3 rounded-lg border border-border bg-layer px-3 py-2 text-sm text-primary" role="status">{resultMessage}</p>}
 
         <div className="mt-4 flex flex-wrap items-center justify-end gap-3">

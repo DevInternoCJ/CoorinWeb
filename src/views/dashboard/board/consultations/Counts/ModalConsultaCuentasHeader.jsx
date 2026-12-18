@@ -1,20 +1,57 @@
 import React, { useState } from "react";
-import { IconCuentas } from "../IconesConsultations";
 import FloatingSelect from "../../../../../components/Select/FloatingSelect";
 import CatalogSelect from "../../../../../components/Select/CatalogSelect";
+import useCatalogOptions from "../../../../../hooks/useCatalogOptions";
+import CatalogService from "../../../../../services/catalogs/CatalogService";
+
+// Legacy (frmCuentas.CambiaCartera): si existe la vista Cartera_X se consulta toda la cartera sin producto;
+// en las carteras 4 y 31 la casilla "General" permite elegir entre la vista general y un producto.
+const GENERAL = "0";
+const CARTERAS_CON_ELECCION = ["4", "31"];
 
 // ModalHeader Component
-const ModalConsultaCuentasHeader = ({ onClose, onHeaderDataChange, jerarquia = 0 }) => {
+const ModalConsultaCuentasHeader = ({ onHeaderDataChange, jerarquia = 0 }) => {
   const [cartera, setCartera] = useState("");
   const [producto, setProducto] = useState("");
-  const [consulta, setConsulta] = useState("");
+  // "Contar" es el modo inicial del legacy (rdoContar): los filtros quedan habilitados desde el inicio.
+  const [consulta, setConsulta] = useState("general");
+  const { productoOptions } = useCatalogOptions({ loadProducts: true, idCartera: cartera });
+  const [tieneGeneral, setTieneGeneral] = useState(null);
+
+  React.useEffect(() => {
+    if (!cartera) {
+      setTieneGeneral(null);
+      return undefined;
+    }
+    let activo = true;
+    setTieneGeneral(null);
+    CatalogService.getColumnasProducto(0, Number(cartera))
+      .then((columnas) => { if (activo) setTieneGeneral(columnas.length > 0); })
+      .catch(() => { if (activo) setTieneGeneral(false); });
+    return () => { activo = false; };
+  }, [cartera]);
+
+  const conEleccion = CARTERAS_CON_ELECCION.includes(String(cartera));
+  const opcionesProducto = React.useMemo(() => {
+    const general = { value: GENERAL, label: "General (toda la cartera)" };
+    if (conEleccion) return [general, ...productoOptions];
+    if (tieneGeneral) return [general];
+    return productoOptions;
+  }, [conEleccion, tieneGeneral, productoOptions]);
+
+  // Como frmCuentas: con vista general se usa esa; si no, el primer producto de la cartera.
+  React.useEffect(() => {
+    if (!cartera || producto || tieneGeneral === null) return;
+    const inicial = tieneGeneral && !conEleccion ? GENERAL : productoOptions[0]?.value;
+    if (inicial !== undefined && inicial !== "") setProducto(String(inicial));
+  }, [cartera, producto, tieneGeneral, conEleccion, productoOptions]);
 
   // Notificar cambios en los datos del header
   React.useEffect(() => {
     if (onHeaderDataChange) {
       onHeaderDataChange({
         idCartera: Number(cartera) || null,
-        idProducto: Number(producto) || null,
+        idProducto: producto === GENERAL ? 0 : Number(producto) || null,
         tipoConsulta: consulta,
         esDetalleResultado: consulta === "detalle",
       });
@@ -22,38 +59,18 @@ const ModalConsultaCuentasHeader = ({ onClose, onHeaderDataChange, jerarquia = 0
   }, [cartera, producto, consulta, onHeaderDataChange]);
 
   return (
-    <div className="flex flex-col gap-3 mb-2 w-full">
-      {/* Fila 1: Título y botón de cierre alineados */}
-      <div className="flex items-center justify-between w-full">
-        <h2 className="modal-title min-w-0 flex-1">
-          <IconCuentas className="modal-title-icon" />
-          Consulta cuentas
-        </h2>
-
-        {/* Botón de cierre */}
-        <button
-          type="button"
-          aria-label="Cerrar consulta de cuentas"
-          onClick={onClose}
-          className="shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive text-3xl rounded-lg size-9 flex items-center justify-center transition-colors focus:outline-none focus:ring-2 focus:ring-jerarquia2"
-        >
-          &times;
-        </button>
-      </div>
-
-      {/* Fila 2: Grid de selects - 3 columnas en móvil/tablet, fila horizontal en desktop */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 lg:flex lg:flex-row gap-3 w-full">
+      <div className="grid w-full grid-cols-1 gap-3 sm:grid-cols-3">
         {/* Consulta */}
         <div className="relative w-full lg:flex-1">
           <FloatingSelect
             id="consulta-select"
             value={consulta}
-            label="Tipo de consulta"
+            label="Resultado"
             onChange={(e) => setConsulta(e.target.value)}
             required
             options={[
-              { value: "general", label: "General" },
-              ...(Number(jerarquia) > 1 ? [{ value: "detalle", label: "Detalle" }] : []),
+              { value: "general", label: "Contar (resumen)" },
+              ...(Number(jerarquia) > 1 ? [{ value: "detalle", label: "Detalle de cuentas" }] : []),
             ]}
           />
         </div>
@@ -62,9 +79,8 @@ const ModalConsultaCuentasHeader = ({ onClose, onHeaderDataChange, jerarquia = 0
         <div className="relative w-full lg:flex-1"><CatalogSelect id="cartera-select" label="Cartera" value={cartera} onChange={(e) => { setCartera(e.target.value); setProducto(""); }} required /></div>
 
         {/* Producto */}
-        <div className="relative w-full lg:flex-1"><CatalogSelect type="producto" id="producto-select" label="Producto (opcional)" idCartera={cartera} value={producto} onChange={(e) => setProducto(e.target.value)} /></div>
+        <div className="relative w-full lg:flex-1"><FloatingSelect id="producto-select" label="Producto" value={producto} onChange={(e) => setProducto(e.target.value)} options={opcionesProducto} disabled={!cartera || (tieneGeneral && !conEleccion)} required /></div>
       </div>
-    </div>
   );
 };
 

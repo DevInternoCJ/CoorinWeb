@@ -1,7 +1,5 @@
 import React from "react";
 import GlobalModal from "../../../../../components/Modal/GlobalModal";
-import ModalBase from "../../../board/ModalBase";
-import IconCircular from "../../../../../components/Iconos/IconCircular";
 import SelectWallet from "../../../board/screenFields/SelectWallet";
 import SaveButton from "../../Administration/gespa/ButtonSave";
 import { IconComment } from "./IconsComments";
@@ -20,26 +18,6 @@ const WALLET_OPTIONS = [
 ];
 
 // Componentes pequeños
-const ModalHeader = ({ onClose }) => (
-  <header className="bg-[var(--color-surface-secondary)] p-3 pt-3 w-full flex gap-5 justify-between items-start border-b border-[var(--color-border)]">
-    <div className="block md:flex items-start justify-between w-2/4 gap-3">
-      <div className="flex items-center gap-2 text-jerarquia3">
-        <IconCircular>
-          <IconComment className="size-5" />
-        </IconCircular>
-        <h2 className="text-xl font-bold text-jerarquia3">Comentarios</h2>
-      </div>
-    </div>
-    <button
-      onClick={onClose}
-      className="text-jerarquia3 hover:bg-[var(--color-surface)] hover:text-red-600 text-4xl rounded-full w-8 h-8 flex items-center justify-center transition-colors"
-      aria-label="Cerrar modal"
-    >
-      &times;
-    </button>
-  </header>
-);
-
 const CheckboxGroup = ({ options, childrenBelow }) => (
   <div className="w-full min-w-0 flex flex-col justify-between items-start gap-3 md:flex-1">
     {options.map((opt) => (
@@ -129,8 +107,8 @@ const CommentForm = ({
   commentError,
   showTextarea = true,
 }) => (
-  <div className="bg-[var(--color-surface-secondary)]">
-    <div className="m-3 py-4 sm:m-5">
+  <div>
+    <div className="pt-4">
       {showTextarea ? (
         <>
           <FloatingTextarea
@@ -153,8 +131,6 @@ const CommentForm = ({
 
 // --- Componente principal ---
 const Comments = ({ onClose, onSaveComment }) => {
-  const { bounce } = ModalBase.useModalLogic();
-
   const { activeView, toggleView } = useViewManager();
   const { situationOptions, loading } = useSituationCatalog();
   const form = useCommentForm();
@@ -185,81 +161,71 @@ const Comments = ({ onClose, onSaveComment }) => {
   ];
 
   return (
-    <GlobalModal isOpen onClose={onClose} title="Comentarios" mode="content" showHeader={false} showCloseButton={false}>
-      <div
-        className={`modal-stable-size modal-stable-compact ${
-          bounce ? "animate-bounce-modal" : ""
-        } w-[min(90vw,56rem)] bg-[var(--color-surface)] modal-container rounded-2xl shadow-2xl max-w-4xl overflow-hidden border border-[var(--color-border)] flex flex-col`}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <ModalHeader onClose={onClose} />
-        <div className="modal-scroll-body bg-[var(--color-surface-secondary)]">
-          <section className="flex w-full flex-col justify-center items-stretch gap-4 px-3 py-4 bg-[var(--color-surface)] border-b border-[var(--color-border)] sm:px-6 md:flex-row md:items-start md:gap-6">
-            <CheckboxGroup
-              options={checkboxOptions}
-              childrenBelow={
-                activeView === VIEW_TYPES.ADD ? (
-                  <SituationSelectSection
-                    situationOptions={situationOptions}
-                    loading={loading}
-                    selectedSituation={form.selectedSituation}
-                    onSituationChange={form.setSelectedSituation}
-                  />
-                ) : null
-              }
+    <GlobalModal isOpen onClose={onClose} title="Comentarios" icon={IconComment} size="lg">
+      <section className="flex w-full flex-col justify-center items-stretch gap-4 rounded-lg border border-border bg-surface px-3 py-4 sm:px-4 md:flex-row md:items-start md:gap-6">
+        <CheckboxGroup
+          options={checkboxOptions}
+          childrenBelow={
+            activeView === VIEW_TYPES.ADD ? (
+              <SituationSelectSection
+                situationOptions={situationOptions}
+                loading={loading}
+                selectedSituation={form.selectedSituation}
+                onSituationChange={form.setSelectedSituation}
+              />
+            ) : null
+          }
+        />
+
+        {/* Right column */}
+        {activeView === VIEW_TYPES.ADD ? (
+          <div className="w-full min-w-0 space-y-3 md:flex-1">
+            <SelectWallet
+              options={WALLET_OPTIONS}
+              value={form.selectedWallet}
+              onChange={form.setSelectedWallet}
+              label="Seleccionar"
+              id="wallet-select"
             />
+            <FloatingInput
+              id="search-input"
+              label="Ingresar"
+              value={form.searchValue}
+              onChange={(e) => form.setSearchValue(e.target.value)}
+            />
+          </div>
+        ) : (
+          <div className="w-full min-w-0 space-y-3 md:flex-1">
+            <SelectWallet
+              options={WALLET_OPTIONS}
+              value={form.selectedWallet}
+              onChange={form.setSelectedWallet}
+              label="Seleccionar"
+              id="wallet-select"
+            />
+            <FloatingInput
+              id="search-input"
+              label="Ingresar"
+              value={form.searchValue}
+              onChange={(e) => form.setSearchValue(e.target.value)}
+            />
+          </div>
+        )}
+      </section>
 
-            {/* Right column */}
-            {activeView === VIEW_TYPES.ADD ? (
-              <div className="w-full min-w-0 space-y-3 md:flex-1">
-                <SelectWallet
-                  options={WALLET_OPTIONS}
-                  value={form.selectedWallet}
-                  onChange={form.setSelectedWallet}
-                  label="Seleccionar"
-                  id="wallet-select"
-                />
-                <FloatingInput
-                  id="search-input"
-                  label="Ingresar"
-                  value={form.searchValue}
-                  onChange={(e) => form.setSearchValue(e.target.value)}
-                />
-              </div>
-            ) : (
-              <div className="w-full min-w-0 space-y-3 md:flex-1">
-                <SelectWallet
-                  options={WALLET_OPTIONS}
-                  value={form.selectedWallet}
-                  onChange={form.setSelectedWallet}
-                  label="Seleccionar"
-                  id="wallet-select"
-                />
-                <FloatingInput
-                  id="search-input"
-                  label="Ingresar"
-                  value={form.searchValue}
-                  onChange={(e) => form.setSearchValue(e.target.value)}
-                />
-              </div>
-            )}
-          </section>
-
-          {activeView === VIEW_TYPES.LIST && (
-            <div role="status" className="mx-3 my-4 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted-foreground sm:mx-5">
-              NORI permite guardar comentarios individuales, pero aún no publica una ruta de carga masiva. Puedes ingresar cada cuenta o expediente y registrar su comentario aquí.
-            </div>
-          )}
-
-          {/* Comment form */}
-          <CommentForm
-            commentText={form.commentText}
-            onCommentChange={(val) => form.setCommentText(val)}
-            onSave={handleSave}
-            showTextarea
-          />
+      {activeView === VIEW_TYPES.LIST && (
+        <div role="status" className="mt-4 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted-foreground">
+          NORI permite guardar comentarios individuales, pero aún no publica una ruta de carga masiva. Puedes ingresar cada cuenta o expediente y registrar su comentario aquí.
         </div>
-      </div>
+      )}
+
+      {/* Comment form */}
+      <CommentForm
+        commentText={form.commentText}
+        onCommentChange={(val) => form.setCommentText(val)}
+        onSave={handleSave}
+        showTextarea
+      />
     </GlobalModal>
   );
 };

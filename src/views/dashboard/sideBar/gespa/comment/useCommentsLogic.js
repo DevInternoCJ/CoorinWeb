@@ -1,9 +1,19 @@
 // useCommentsLogic.js
+import { notificarError } from "../../../../../utils/avisarError";
+import { useErrorToast } from "../../../../../hooks/useErrorToast";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { getCatalogoValueCard, UpdateComments } from "../../../../../services/mark/Orochi/LokiServices";
+import { getCatalogoValueCard, UpdateComments } from "../../../../../services/mark/orochi/LokiServices";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
 import { VisitService } from "../../../../../services/visits/VisitService";
+
+// Igual que validaComentario del legacy: un tramo con 10 o más dígitos se guarda como " XXXX-<últimos 4> ".
+const TRAMO_TELEFONO = /[\d\s+!/\\$*#%&()=?¡_<>{}-]+/g;
+export const ocultarTelefonos = (texto) =>
+  String(texto ?? "").replace(TRAMO_TELEFONO, (tramo) => {
+    const digitos = tramo.replace(/\D/g, "");
+    return digitos.length >= 10 ? ` XXXX-${digitos.slice(-4)} ` : tramo;
+  });
 
 const VIEW_TYPES = Object.freeze({ ADD: "add", LIST: "list" });
 
@@ -57,7 +67,7 @@ export const useCommentForm = (initial = {}) => {
 export const useSituationCatalog = () => {
   const [situationOptions, setSituationOptions] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useErrorToast();
 
   useEffect(() => {
     let mounted = true;
@@ -84,7 +94,7 @@ export const useSituationCatalog = () => {
       } catch (err) {
         console.error("Error al cargar catálogo:", err);
         if (mounted) {
-          setError(err?.message ?? String(err));
+          setError("No se pudieron cargar las situaciones.", err);
           setSituationOptions([]);
         }
       } finally {
@@ -97,7 +107,7 @@ export const useSituationCatalog = () => {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [setError]);
 
   return { situationOptions, loading, error };
 };
@@ -125,8 +135,14 @@ export const useSaveComment = ({
       searchValue: form.searchValue,
     });
 
-    // si opts.allowEmpty es true, saltamos la validación de longitud
-    if (!opts.allowEmpty && text.length < 10) {
+    // Legacy: el comentario no puede ir vacío; los 10 caracteres solo se piden al cambiar situación.
+    if (!opts.allowEmpty && !text) {
+      toast.error("Escriba un comentario.");
+      const ta = document.getElementById("comment-textarea");
+      if (ta) ta.focus();
+      return false;
+    }
+    if (!opts.allowEmpty && changeSituationActive && text.length < 10) {
       toast.error(`El comentario debe tener al menos 10 caracteres (actual: ${text.length}).`);
       const ta = document.getElementById("comment-textarea");
       if (ta) ta.focus();
@@ -146,7 +162,11 @@ export const useSaveComment = ({
         (opt) => String(opt.value) === String(selectedId),
       );
 
-      if (selectedId && !isValidSituation) {
+      if (!selectedId) {
+        toast.error("Seleccione la nueva situación.");
+        return false;
+      }
+      if (!isValidSituation) {
         toast.error("La situación seleccionada no es válida.");
         return false;
       }
@@ -159,7 +179,7 @@ export const useSaveComment = ({
         : 0,
       idCartera: idCartera || null,
       idCuenta: String(form.searchValue || "").trim() || null,
-      comentario: form.commentText || null,
+      comentario: ocultarTelefonos(form.commentText) || null,
       idEjecutivo: idEjecutivo || null,
     };
     
@@ -189,31 +209,7 @@ export const useSaveComment = ({
     } catch (err) {
       console.error(" Error guardando comentario:", err, err?.response?.data);
       
-      let serverMsg = "Error al guardar comentario";
-      const body = err?.response?.data;
-      if (body) {
-        if (typeof body === "string") {
-          serverMsg = body;
-        } else if (body?.message) {
-          serverMsg = String(body.message);
-        } else if (body?.errors && typeof body.errors === "object") {
-          const parts = Object.entries(body.errors).map(([k, v]) => {
-            if (Array.isArray(v)) return `${k}: ${v.join(", ")}`;
-            return `${k}: ${String(v)}`;
-          });
-          serverMsg = parts.join(" | ");
-        } else {
-          try {
-            serverMsg = JSON.stringify(body);
-          } catch {
-            serverMsg = String(body);
-          }
-        }
-      } else if (err?.message) {
-        serverMsg = String(err.message);
-      }
-        
-      toast.error(serverMsg || "Error al guardar comentario");
+      notificarError("No se pudo guardar el comentario.", err);
       return false;
     }
   }, [

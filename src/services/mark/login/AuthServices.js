@@ -1,4 +1,5 @@
 import api from "../../../loki/apiConfig";
+import { getToken, isTokenValid, setToken } from "../../auth/session";
 
 const API_URL = import.meta.env.VITE_API_URL;
 
@@ -18,7 +19,6 @@ export const loginUser = async (userData) => {
       version: "3.4.2",
       servidor: "Albaz",
     };
-    console.log("Enviando a /Auth/login:", requestData);
     const response = await api.post("/Auth/login", requestData, {
       headers: {
         Accept: "application/json, text/plain, */*",
@@ -45,14 +45,7 @@ export const loginUser = async (userData) => {
       response.data.ejecutivo.Token
     ) {
       // Guardar en sessionStorage para que persista en recargas pero se borre al cerrar la pestaña
-      sessionStorage.setItem("token", response.data.ejecutivo.Token);
-      console.log(
-        " Token guardado en sessionStorage:",
-        response.data.ejecutivo.Token,
-      );
-      // Verificar que realmente se guardó
-      const savedToken = sessionStorage.getItem("token");
-      console.log("Token recuperado de sessionStorage:", savedToken);
+      setToken(response.data.ejecutivo.Token);
       // Guardar datos del usuario en sessionStorage
       sessionStorage.setItem(
         "userData",
@@ -99,6 +92,22 @@ export const loginUser = async (userData) => {
     }
     throw error;
   }
+};
+
+// --- ENDPOINT PARA RENOVAR EL TOKEN ---
+// Contrato: POST /Auth/renovar-token con el JWT vigente en Authorization
+// y sin body; responde 200 { token } o 401 si la sesión ya no está activa.
+export const renewToken = async () => {
+  const currentToken = getToken();
+  const { data } = await api.post("/Auth/renovar-token", undefined, {
+    // useSessionControl contempla que el backend aún no tenga este endpoint.
+    logIgnorar: [404, 405],
+  });
+  if (!isTokenValid(data?.token)) {
+    throw new Error("El backend no devolvió un token renovado válido.");
+  }
+  // No revivir la sesión si el usuario la cerró mientras se renovaba.
+  if (getToken() === currentToken) setToken(data.token);
 };
 
 //(userData, idEjecutivo)

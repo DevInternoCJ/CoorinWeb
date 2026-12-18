@@ -22,7 +22,6 @@ const ConsultationService = {
 
   async realizarBusquedaGeneral(payload) {
     ensureAuthenticated();
-    console.log(payload)
     const response = await api.post("/Generales/busqueda-general", {
       ...payload,
       servidor: ACTIVE_SERVER,

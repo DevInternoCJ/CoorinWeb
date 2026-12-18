@@ -3,12 +3,14 @@ import HistoricosTipoSelector from "./HistoricosTipoSelector";
 // import ExcelDownloader from "./ExcelDownloader";
 // import ConsorcioLogo from "../../../../../assets/logo_coorin_5.svg";
 import { toast } from "sonner";
-import { exportDataToXLSX } from "../../../../../utils/ExcelExporter";
+import { exportDataToXLSX, exportSheetsToXLSX } from "../../../../../utils/ExcelExporter";
+import { avisarError } from "../../../../../utils/avisarError";
+import { TIPOS_ERROR } from "../../../../../services/logs/LogErrorService";
 
 import {
   historySingle,
   historyArchivoUpload,
-} from "../../../../../services/mark/Orochi/LokiServices";
+} from "../../../../../services/mark/orochi/LokiServices";
 
 async function fetchHistorySingle(params) {
   // Construir el body según los parámetros recibidos
@@ -29,12 +31,22 @@ async function fetchHistorySingle(params) {
   return await historySingle(body);
 }
 
+// Una hoja por concepto devuelto (Cuenta, Gestiones, Visitas…), como el DataSet completo que exportaba el legacy.
+const exportHistorico = (json, filename) => {
+  const sheets = Object.entries(json ?? {})
+    .filter(([, rows]) => Array.isArray(rows))
+    .map(([name, rows]) => ({ name, rows }));
+  if (!sheets.some(({ rows }) => rows.length)) {
+    toast.warning("No se encontró información para los conceptos seleccionados.");
+    return;
+  }
+  exportSheetsToXLSX(sheets, filename);
+};
+
 const ModalConsultaHistoricosFiltros = ({
   onIndividualChange,
   cartera,
   setCartera,
-  carteras,
-  carterasProductosData,
   setProductos,
   setProducto,
   isIndividual,
@@ -60,6 +72,7 @@ const ModalConsultaHistoricosFiltros = ({
   });
   const [fechaHasta, setFechaHasta] = useState(() => {
     const hoy = new Date();
+    hoy.setDate(hoy.getDate() - 1);
     const dd = String(hoy.getDate()).padStart(2, "0");
     const mm = String(hoy.getMonth() + 1).padStart(2, "0");
     const yyyy = hoy.getFullYear();
@@ -76,9 +89,15 @@ const ModalConsultaHistoricosFiltros = ({
   });
   const [isLoading, setIsLoading] = useState(false);
   const [excelBlob, setExcelBlob] = useState(null);
+  // Evita reenviar el mismo archivo si cambian cartera o conceptos durante la consulta.
+  const procesandoArchivo = React.useRef(false);
 
   // Declarar handleBuscar después de allowSubmit y isLoading para evitar ReferenceError
   const handleBuscar = React.useCallback(async () => {
+    if (!Number(cartera)) {
+      toast.warning("Seleccione una cartera");
+      return;
+    }
     if (isIndividual) {
       if (!allowSubmit) return;
       // 1. Validar que haya al menos un checkbox seleccionado
@@ -100,8 +119,8 @@ const ModalConsultaHistoricosFiltros = ({
         );
         return;
       }
-      // 2. Si el checkbox "cuenta" está marcado, validar que haya una cuenta válida
-      if (checkedItems.cuenta) {
+      // 2. En modo individual la cuenta siempre es obligatoria (como rbCuenta del legacy)
+      {
         if (!idCuenta || idCuenta.trim() === "") {
           toast.warning("Debe ingresar un número de cuenta");
           return;
@@ -116,8 +135,7 @@ const ModalConsultaHistoricosFiltros = ({
       try {
         setIsLoading(true);
         toast.loading("Consultando histórico...", { id: "buscar-loading" });
-        const userData = JSON.parse(localStorage.getItem("userData"));
-        const idCartera = userData?.idCartera || 1;
+        const idCartera = Number(cartera);
         const formatFecha = (fecha) => {
           if (!fecha) return null;
           const [dia, mes, anio] = fecha.split("/");
@@ -136,7 +154,6 @@ const ModalConsultaHistoricosFiltros = ({
           fechaHasta: periodo ? formatFecha(fechaHasta) : null,
           cuenta: idCuenta || null,
         };
-        console.log("Body enviado al endpoint:", params);
         const result = await fetchHistorySingle(params);
         toast.dismiss("buscar-loading");
         if (result?.data && result.data.size === 0) {
@@ -152,17 +169,10 @@ const ModalConsultaHistoricosFiltros = ({
           const text = await result.data.text();
           try {
             const json = JSON.parse(text);
-            console.log("[ExcelExporter] JSON parseado:", json);
-            if (json.Cuenta && Array.isArray(json.Cuenta)) {
-              exportDataToXLSX(json.Cuenta, `historico_${idCuenta}`);
-            } else {
-              toast.error(
-                "No se encontró información de cuenta para exportar.",
-              );
-            }
+            exportHistorico(json, `historico_${idCuenta}`);
           } catch (e) {
             console.error("No se pudo parsear el blob a JSON", e);
-            toast.error("Error al procesar los datos para exportar a Excel.");
+            avisarError("Error al procesar los datos para exportar a Excel.", e, { modulo: "Consulta de históricos: Excel", tipo: TIPOS_ERROR.CONSULTA });
           }
         } else if (Array.isArray(result.data)) {
           exportDataToXLSX(result.data, `historico_${idCuenta}`);
@@ -176,14 +186,13 @@ const ModalConsultaHistoricosFiltros = ({
       } catch (error) {
         console.error("Error al consultar histórico individual:", error);
         toast.dismiss("buscar-loading");
-        toast.error("Error al consultar histórico individual");
+        avisarError("Error al consultar histórico individual", error, { modulo: "Consulta de históricos", tipo: TIPOS_ERROR.CONSULTA });
       } finally {
         setIsLoading(false);
       }
     } else {
       // Modo archivo
       if (!archivo) {
-        console.log("[Archivo] No hay archivo seleccionado");
         toast.warning("Debes seleccionar un archivo Excel");
         return;
       }
@@ -208,15 +217,10 @@ const ModalConsultaHistoricosFiltros = ({
       }
       try {
         setIsLoading(true);
-        console.log(
-          "[Archivo] Iniciando consulta por archivo. Archivo:",
-          archivo,
-        );
         toast.loading("Consultando histórico por archivo...", {
           id: "buscar-loading",
         });
-        const userData = JSON.parse(localStorage.getItem("userData"));
-        const idCartera = userData?.idCartera || 1;
+        const idCartera = Number(cartera);
         const formatFecha = (fecha) => {
           if (!fecha) return null;
           const [dia, mes, anio] = fecha.split("/");
@@ -235,12 +239,9 @@ const ModalConsultaHistoricosFiltros = ({
           FechaDesde: periodo ? formatFecha(fechaDesde) : null,
           FechaHasta: periodo ? formatFecha(fechaHasta) : null,
         };
-        console.log("[Archivo] Body enviado a /Historico/archivo:", body);
         const result = await historyArchivoUpload(body);
-        console.log("[Archivo] Respuesta recibida:", result);
         toast.dismiss("buscar-loading");
         if (result?.data && result.data.size === 0) {
-          console.log("[Archivo] El archivo no contiene cuentas válidas");
           toast.warning("El archivo no contiene cuentas válidas");
           setExcelBlob(null);
           return;
@@ -250,20 +251,10 @@ const ModalConsultaHistoricosFiltros = ({
           const text = new TextDecoder("utf-8").decode(result.data);
           try {
             const json = JSON.parse(text);
-            console.log(
-              "[ExcelExporter] JSON parseado desde ArrayBuffer:",
-              json,
-            );
-            if (json.Cuenta && Array.isArray(json.Cuenta)) {
-              exportDataToXLSX(json.Cuenta, "HistoricoPorArchivo");
-            } else {
-              toast.error(
-                "No se encontró información de cuenta para exportar.",
-              );
-            }
+            exportHistorico(json, "HistoricoPorArchivo");
           } catch (e) {
             console.error("No se pudo parsear el ArrayBuffer a JSON", e);
-            toast.error("Error al procesar los datos para exportar a Excel.");
+            avisarError("Error al procesar los datos para exportar a Excel.", e, { modulo: "Consulta de históricos: Excel", tipo: TIPOS_ERROR.CONSULTA });
           }
         } else if (
           result.data instanceof Blob &&
@@ -272,17 +263,10 @@ const ModalConsultaHistoricosFiltros = ({
           const text = await result.data.text();
           try {
             const json = JSON.parse(text);
-            console.log("[ExcelExporter] JSON parseado:", json);
-            if (json.Cuenta && Array.isArray(json.Cuenta)) {
-              exportDataToXLSX(json.Cuenta, "HistoricoPorArchivo");
-            } else {
-              toast.error(
-                "No se encontró información de cuenta para exportar.",
-              );
-            }
+            exportHistorico(json, "HistoricoPorArchivo");
           } catch (e) {
             console.error("No se pudo parsear el blob a JSON", e);
-            toast.error("Error al procesar los datos para exportar a Excel.");
+            avisarError("Error al procesar los datos para exportar a Excel.", e, { modulo: "Consulta de históricos: Excel", tipo: TIPOS_ERROR.CONSULTA });
           }
         } else if (Array.isArray(result.data)) {
           exportDataToXLSX(result.data, "HistoricoPorArchivo");
@@ -299,13 +283,13 @@ const ModalConsultaHistoricosFiltros = ({
           error,
         );
         toast.dismiss("buscar-loading");
-        toast.error("Error al consultar histórico por archivo");
+        avisarError("Error al consultar histórico por archivo", error, { modulo: "Consulta de históricos", tipo: TIPOS_ERROR.CONSULTA });
       } finally {
         setIsLoading(false);
-        console.log("[Archivo] Consulta por archivo finalizada");
       }
     }
   }, [
+    cartera,
     isIndividual,
     allowSubmit,
     checkedItems,
@@ -320,7 +304,8 @@ const ModalConsultaHistoricosFiltros = ({
 
   // Efecto para procesar automáticamente el archivo si ya está subido y hay al menos un checkbox marcado
   useEffect(() => {
-    if (!isIndividual && archivo) {
+    // Sin cartera se conserva el archivo: la consulta arranca al seleccionarla.
+    if (!isIndividual && archivo && Number(cartera) && !procesandoArchivo.current) {
       const algunoSeleccionado = Object.entries(checkedItems)
         .filter(([key]) =>
           [
@@ -334,11 +319,13 @@ const ModalConsultaHistoricosFiltros = ({
         )
         .some(([, checked]) => checked);
       if (algunoSeleccionado) {
-        console.log(
-          "[Archivo] useEffect: archivo y checkbox válidos, procesando automáticamente",
-        );
         (async () => {
-          await handleBuscar();
+          procesandoArchivo.current = true;
+          try {
+            await handleBuscar();
+          } finally {
+            procesandoArchivo.current = false;
+          }
           // Limpiar archivo y checkboxes después de procesar
           setArchivo(null);
           const fileInput = document.getElementById("archivoInput");
@@ -354,7 +341,7 @@ const ModalConsultaHistoricosFiltros = ({
         })();
       }
     }
-  }, [archivo, checkedItems, isIndividual, handleBuscar]);
+  }, [archivo, cartera, checkedItems, isIndividual, handleBuscar]);
 
   useEffect(() => {
     if (isIndividual === true) {
@@ -475,8 +462,6 @@ const ModalConsultaHistoricosFiltros = ({
       <HistoricosTipoSelector
         cartera={cartera}
         setCartera={setCartera}
-        carteras={carteras}
-        carterasProductosData={carterasProductosData}
         setProductos={setProductos}
         setProducto={setProducto}
         isIndividual={isIndividual}
@@ -575,8 +560,8 @@ const ModalConsultaHistoricosFiltros = ({
                           );
                           return;
                         }
-                        // 2. Si el checkbox "cuenta" está marcado, validar que haya una cuenta válida
-                        if (checkedItems.cuenta) {
+                        // 2. En modo individual la cuenta siempre es obligatoria (como rbCuenta del legacy)
+                        {
                           if (!idCuenta || idCuenta.trim() === "") {
                             toast.warning("Debe ingresar un número de cuenta");
                             return;
@@ -623,10 +608,6 @@ const ModalConsultaHistoricosFiltros = ({
                       style={{ display: "none" }}
                       onChange={async (e) => {
                         if (e.target.files && e.target.files[0]) {
-                          console.log(
-                            "[Archivo] Archivo seleccionado desde input:",
-                            e.target.files[0],
-                          );
                           setArchivo(e.target.files[0]);
                           toast.success(
                             "Archivo seleccionado: " + e.target.files[0].name,
@@ -640,6 +621,10 @@ const ModalConsultaHistoricosFiltros = ({
                       disabled={isLoading}
                       onClick={async () => {
                         if (isLoading) return;
+                        if (!Number(cartera)) {
+                          toast.warning("Seleccione una cartera");
+                          return;
+                        }
                         const algunoSeleccionado = Object.entries(checkedItems)
                           .filter(([key]) =>
                             [
@@ -662,10 +647,6 @@ const ModalConsultaHistoricosFiltros = ({
                           document.getElementById("archivoInput").click();
                           return;
                         }
-                        console.log(
-                          "[Archivo] Botón Seleccionar ejecutado. Archivo actual:",
-                          archivo,
-                        );
                         await handleBuscar();
                       }}
                     >

@@ -9,7 +9,7 @@ Este documento define los componentes, estados visuales y reglas de interacción
 - Usar Preline como base para botones, controles y accesibilidad.
 - Usar únicamente tokens semánticos existentes: `bg-surface`, `bg-layer`, `bg-background`, `text-foreground`, `text-muted-foreground`, `border-border`, `bg-primary` y `text-destructive`.
 - No aplicar colores fijos para resolver modo claro/oscuro. Los valores de tema viven en `src/themes/coorin.css`.
-- Los modales deben usar `ReusableModal`. Cada modal incluye título, icono y cierre accesible. Mantener dimensiones estables durante carga, resultados y cambios de pestaña; adaptar el tamaño únicamente al viewport. El cuerpo usa `modal-scroll-body` con scroll interno y cabecera/footer sin contracción. En móvil, respetar el alto dinámico `dvh` y los márgenes del viewport.
+- Los modales deben usar `GlobalModal` (ver «Modales»). Cada modal incluye título, icono y cierre accesible. Mantener dimensiones estables durante carga, resultados y cambios de pestaña; adaptar el tamaño únicamente al viewport. El cuerpo usa `modal-scroll-body` con scroll interno y cabecera/footer sin contracción. En móvil, respetar el alto dinámico `dvh` y los márgenes del viewport.
 
 ## Controles obligatorios
 
@@ -22,12 +22,35 @@ Este documento define los componentes, estados visuales y reglas de interacción
 | Texto, cuenta, número | `FloatingInput` | Usar el tipo HTML adecuado y helper/error del componente. |
 | Fecha | `DatePicker` | Guarda y envía ISO `YYYY-MM-DD`; no sustituirlo por un `input type="date"` aislado. Definir `min`/`max` cuando aplique. |
 
+## Modales
+
+Todas las piezas viven en `src/components/Modal/`. No crear encabezados, botones de cierre ni marcos propios dentro de un modal.
+
+| Necesidad | Uso |
+|---|---|
+| Modal | `GlobalModal` con `title` e `icon` (componente que acepte `className`) |
+| Ancho | `size`: `sm` (28rem), `md` (48rem), `lg` (64rem), `xl` (80rem) |
+| Alto | `height`: `stable` (por defecto), `tall`, `auto` para avisos breves |
+| Tabla o árbol que llena el modal | `bodyLayout="fill"` con un solo hijo y `modal-fill-pane` en el área desplazable; en pantallas pequeñas se desplaza todo el cuerpo |
+| Filtros en el encabezado | `headerControls` |
+| Pestañas | `headerTabs` con `ModalTabs` (`orientation="vertical"` para columna lateral) |
+| Pie | `footer`, u `onSave` para Cancelar/Guardar |
+| Confirmación | `ConfirmModal` (`tone="danger"` si elimina) |
+| Aviso inicial | `ModalEmptyState` |
+
+## Manejo de errores
+
+- El interceptor de `src/loki/apiConfig.js` registra el detalle técnico en el log y deja en el error un mensaje legible. No mostrar estatus HTTP, textos de axios, SQL ni excepciones.
+- En las vistas usar `const [error, setError] = useErrorToast()` (`src/hooks/useErrorToast.js`): `setError("No se pudo guardar.", causa)` avisa una falla, `setError("Selecciona una cartera.")` una validación y `setError("")` limpia.
+- Fuera de un estado usar `notificarError(mensaje, causa)` de `src/utils/avisarError.js`, siempre con la causa cuando exista.
+- `error` solo indica si hubo falla. En el área de datos mostrar un texto neutro («No se pudo cargar la información»), nunca el mensaje del error.
+
 ## Patrón de formularios de reporte
 
 1. Panel de filtros en `bg-surface` con borde `border-border`.
 2. Controles en grid adaptable: una columna en móvil, dos en tamaño medio y cuatro cuando haya espacio.
 3. Botón principal `bg-primary`, deshabilitado mientras se procesa la consulta.
-4. Mensajes de validación o backend dentro de un bloque `bg-destructive/10` y `border-destructive/30`.
+4. Errores y validaciones de formulario por toast (ver «Manejo de errores»). Solo la validación de un campo puntual va junto a él con `FieldError`.
 5. Área de resultados en `bg-layer`: encabezado, contador de registros y tabla con scroll interno.
 6. Estados explícitos: inicial, cargando, vacío y error. Nunca mostrar una tabla vacía sin explicación.
 
@@ -61,6 +84,6 @@ Este documento define los componentes, estados visuales y reglas de interacción
 
 - Catálogos: `src/components/Select/CatalogSelect.jsx`
 - Fechas: `src/components/Select/DatePicker.jsx`
-- Modal: `src/views/dashboard/board/modalGlobalReboot/ReusableModal.jsx`
+- Modal: `src/components/Modal/GlobalModal.jsx`
 - Patrón Día del Ejecutivo: `src/views/dashboard/board/consultations/DayExecutive/ModalDayExecutive.jsx`
 - Patrón Lista Negra: `src/views/dashboard/sideBar/consultations/DarkList.jsx`

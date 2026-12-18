@@ -1,15 +1,13 @@
 import React, { useState } from "react";
 import { toast } from "sonner";
 import ButtonSave from "../ButtonSave";
-import { postSavePhrases } from "../../../../../../services/mark/Orochi/LokiServices";
-import { useWalletProducts } from "../../../../../login/WalletProduct";
+import { postSavePhrases } from "../../../../../../services/mark/orochi/LokiServices";
+import { useProductoActivo } from "../../../../../../hooks/useProductoActivo";
 
-export const InputPhrases = ({ onPhraseSaved }) => {
+export const InputPhrases = ({ onPhraseSaved, idProducto: idProductoElegido }) => {
   const [phrase, setPhrase] = useState("");
   const [loading, setLoading] = useState(false);
-  const { walletProducts } = useWalletProducts();
-  const idProducto = walletProducts?.[0]?.idProducto;
-  const idCartera = walletProducts?.[0]?.idCartera;
+  const { idProducto, idCartera } = useProductoActivo(idProductoElegido);
   const userData = JSON.parse(localStorage.getItem("userData") || "{}");
   const idEjecutivo = userData?.idEjecutivo || userData?.id || null;
   const isValidPhrase = phrase.trim().length > 0;

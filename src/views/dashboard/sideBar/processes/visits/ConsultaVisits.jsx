@@ -1,9 +1,9 @@
+import { useErrorToast } from "../../../../../hooks/useErrorToast";
 import React, { useState, useEffect } from "react";
 import FloatingSelect from "../../../../../components/Select/FloatingSelect";
 import {
   infoEjecutivo,
-} from "../../../../../services/mark/Orochi/LokiServices";
-import CloseButtonReusable from "../../../components/CloseButtonReusable";
+} from "../../../../../services/mark/orochi/LokiServices";
 import { VisitService } from "../../../../../services/visits/VisitService";
 import FieldError from "../../../../../components/Formulario/FieldError";
 import useZodValidation from "../../../../../hooks/useZodValidation";
@@ -11,8 +11,10 @@ import { consultaVisitasSchema } from "../../../../../schemas/formSchemas";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
 import { useCatalogOptions } from "../../../../../hooks/useCatalogOptions";
 import { filterExecutiveConsultations, getConsultationWalletOptions, minimumInformationDate } from "../../../../../utils/consultationInfo";
+import { exportDataToXLSX } from "../../../../../utils/ExcelExporter";
+import { toast } from "sonner";
 
-const ConsultVisitContent = ({ onClose }) => {
+const ConsultVisitContent = () => {
   const userData = useUserStore((state) => state.user);
   const idCartera = userData?.idCartera || 1;
   const idProducto =
@@ -32,9 +34,9 @@ const ConsultVisitContent = ({ onClose }) => {
   const [desde, setDesde] = useState(new Date().toISOString().slice(0, 10));
   const [hasta, setHasta] = useState(new Date().toISOString().slice(0, 10));
   const [loadingConsultas, setLoadingConsultas] = useState(false);
-  const [errorConsultas, setErrorConsultas] = useState(null);
+  const [errorConsultas, setErrorConsultas] = useErrorToast();
   const [loadingExcel, setLoadingExcel] = useState(false);
-  const [errorExcel, setErrorExcel] = useState(null);
+  const [, setErrorExcel] = useErrorToast();
   const { errors, validate, clearError } = useZodValidation(consultaVisitasSchema);
 
   useEffect(() => {
@@ -50,13 +52,13 @@ const ConsultVisitContent = ({ onClose }) => {
         });
         setConsultasOptions(filtered);
       })
-      .catch(() => {
-        setErrorConsultas("Error al cargar las consultas");
+      .catch((cause) => {
+        setErrorConsultas("No se pudieron cargar las consultas.", cause);
         setConsultasOptions([]);
         setConsultationWalletOptions([]);
       })
       .finally(() => setLoadingConsultas(false));
-  }, [idEjecutivo, cartera, idProducto]);
+  }, [idEjecutivo, cartera, idProducto, setErrorConsultas]);
 
   const carterasOptions = catalogWalletOptions.length
     ? catalogWalletOptions.map((item) => ({ id: item.value, nombre: item.label }))
@@ -92,49 +94,12 @@ const ConsultVisitContent = ({ onClose }) => {
         fechaFin: parsed.fechaFin,
         complemento: false,
       });
-      // response.data es un Blob
-      if (response && response.data instanceof Blob) {
-        // Leer el contenido del blob como texto
-        const text = await response.data.text();
-        let csvContent = text;
-        // Si parece JSON, convertir a CSV
-        try {
-          const json = JSON.parse(text);
-          if (
-            Array.isArray(json) &&
-            json.length > 0 &&
-            typeof json[0] === "object"
-          ) {
-            const headers = Object.keys(json[0]);
-            const rows = json.map((obj) =>
-              headers
-                .map((h) => {
-                  let value = obj[h];
-                  // Quitar comas internas para no romper el CSV
-                  if (typeof value === "string")
-                    value = value.replace(/,/g, "");
-                  return value;
-                })
-                .join(","),
-            );
-            csvContent = headers.join(",") + "\n" + rows.join("\n");
-          }
-        } catch (e) {
-          console.error("Error al convertir a CSV:", e);
-          // No es JSON, dejar como está
-        }
-        // Descargar como CSV limpio
-        const blob = new Blob([csvContent], { type: "text/csv" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `consulta_visitas_${desde}_a_${hasta}.csv`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+      // NORI responde JSON; se exporta a .xlsx como el legacy (ExportToExcelSAX), sin alterar los textos.
+      const data = response?.data instanceof Blob ? JSON.parse(await response.data.text()) : response?.data;
+      if (Array.isArray(data) && data.length) {
+        exportDataToXLSX(data, `consulta_visitas_${desde}_a_${hasta}`);
       } else {
-        setErrorExcel("No se pudo descargar el archivo.");
+        toast.info("Consulta terminada sin registros.");
       }
     } catch (err) {
       setErrorExcel("Error al obtener las búsquedas.", err);
@@ -145,26 +110,13 @@ const ConsultVisitContent = ({ onClose }) => {
 
   return (
     <>
-      {/* Botón de cierre */}
-      <div className="absolute top-2 right-2 z-20">
-        <CloseButtonReusable onClose={onClose} />
-      </div>
-
       <div
-        className="flex flex-col items-center mx-auto px-2 sm:px-4"
-        style={{ width: "100%", height: "100%" }}
+        className="flex flex-col items-center w-full"
       >
-        {/* Row 1: Título, Select Cartera, Select Consulta */}
-        <div className="w-full grid grid-cols-1 sm:grid-cols-12 gap-4 mb-4 items-center mt-2">
-          {/* Título */}
-          <div className="col-span-1 sm:col-span-4 text-center sm:text-left">
-            <span className="text-lg font-semibold text-jerarquia3">
-              Consulta Visitas
-            </span>
-          </div>
-
+        {/* Row 1: Select Cartera, Select Consulta */}
+        <div className="w-full grid grid-cols-1 sm:grid-cols-12 gap-4 mb-4 items-start">
           {/* Select Cartera */}
-          <div className="col-span-1 sm:col-span-4">
+          <div className="col-span-1 sm:col-span-6">
             <FloatingSelect
               id="cartera-select-consults-visits"
               label="Cartera"
@@ -182,7 +134,7 @@ const ConsultVisitContent = ({ onClose }) => {
           </div>
 
           {/* Select Consulta */}
-          <div className="col-span-1 sm:col-span-4">
+          <div className="col-span-1 sm:col-span-6">
             <FloatingSelect
               id="consulta-select-consult-visits"
               label="Consulta"
@@ -199,14 +151,11 @@ const ConsultVisitContent = ({ onClose }) => {
                 })),
               ]}
               disabled={loadingConsultas || !!errorConsultas}
-              placeholder={loadingConsultas ? "Cargando..." : errorConsultas ? "Error" : "Consulta"}
+              placeholder={loadingConsultas ? "Cargando..." : errorConsultas ? "No disponible" : "Consulta"}
             />
             <FieldError id="idConsulta-error" message={errors.idConsulta} />
             {loadingConsultas && (
               <span className="text-xs text-[var(--color-text-muted)] mt-0.5 block">Cargando...</span>
-            )}
-            {errorConsultas && (
-              <span className="text-xs text-[var(--color-error,#b71c1c)] mt-0.5 block">{errorConsultas}</span>
             )}
           </div>
         </div>
@@ -278,9 +227,6 @@ const ConsultVisitContent = ({ onClose }) => {
             >
               {loadingExcel ? "Exportando..." : "Guardar Excel"}
             </button>
-            {errorExcel && (
-              <div className="text-red-500 text-xs mt-1">{errorExcel}</div>
-            )}
           </div>
         </div>
       </div>

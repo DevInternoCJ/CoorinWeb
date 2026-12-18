@@ -1,3 +1,4 @@
+import { useErrorToast } from "../../../../../hooks/useErrorToast";
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import FloatingSelect from "../../../../../components/Select/FloatingSelect";
 import FloatingInput from "../../../../../components/Select/FloatingInput";
@@ -5,7 +6,7 @@ import { Toaster, toast } from "sonner";
 import {
   infoEjecutivo,
   getExportReportPayments,
-} from "../../../../../services/mark/Orochi/LokiServices";
+} from "../../../../../services/mark/orochi/LokiServices";
 import { exportFromAPIResponse } from "../../../../../utils/ExcelExporter";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
 import { filterExecutiveConsultations } from "../../../../../utils/consultationInfo";
@@ -29,6 +30,8 @@ const ReportingPaymentsContent = ({
   // Bandera para saber si la búsqueda fue manual
   const [cartera, setCartera] = useState(() => {
     const saved = localStorage.getItem("selectedCartera");
+    // Legacy: si el ejecutivo tiene cartera asignada se usa esa y no se puede cambiar.
+    if (idCartera) return idCartera;
     return saved ? parseInt(saved, 10) : idCartera;
   });
   const [consulta, setConsulta] = useState("0");
@@ -38,7 +41,7 @@ const ReportingPaymentsContent = ({
   const [jerarquia, setJerarquia] = useState(jerarquiaDefault);
   const [consultasOptions, setConsultasOptions] = useState([]);
   const [loadingConsultas, setLoadingConsultas] = useState(false);
-  const [errorConsultas, setErrorConsultas] = useState(null);
+  const [errorConsultas, setErrorConsultas] = useErrorToast();
   const [loadingTabla, setLoadingTabla] = useState(false);
   const [errorTabla, setErrorTabla] = useState(null);
   const [tablaData, setTablaData] = useState([]);
@@ -87,12 +90,12 @@ const ReportingPaymentsContent = ({
         });
         setConsultasOptions(filtered);
       })
-      .catch(() => {
-        setErrorConsultas("Error al cargar las consultas");
+      .catch((cause) => {
+        setErrorConsultas("No se pudieron cargar las consultas.", cause);
         setConsultasOptions([]);
       })
       .finally(() => setLoadingConsultas(false));
-  }, [cartera, idProducto, idEjecutivo]);
+  }, [cartera, idProducto, idEjecutivo, setErrorConsultas]);
 
   // Efecto para reiniciar estados al cambiar de tab
   useEffect(() => {
@@ -127,7 +130,8 @@ const ReportingPaymentsContent = ({
   );
 
   // Callback para solicitar los datos usando los parámetros guardados si existen
-  const fetchPagosReportados = useCallback(async () => {
+  // Recibe los filtros explícitos para no buscar con los de un clic anterior.
+  const fetchPagosReportados = useCallback(async (params) => {
     if (accessDenied) {
       toast.warning("Pagos Reportados requiere jerarquía 2 o superior.");
       return;
@@ -136,8 +140,6 @@ const ReportingPaymentsContent = ({
     setErrorTabla(null);
     setTablaData([]);
     setErrorToastShown(false);
-    // Usar los parámetros guardados si existen, si no los actuales
-    const params = paramsGuardados || searchParams;
     try {
       console.log("Enviando a getExportReportPayments:", params);
       const response = await getExportReportPayments(params);
@@ -182,7 +184,7 @@ const ReportingPaymentsContent = ({
     } finally {
       setLoadingTabla(false);
     }
-  }, [searchParams, paramsGuardados, errorToastShown, accessDenied]);
+  }, [errorToastShown, accessDenied]);
 
   // El primer click expande el modal y guarda los parámetros, el segundo hace la búsqueda con esos parámetros
   const handleBuscar = useCallback(() => {
@@ -202,8 +204,8 @@ const ReportingPaymentsContent = ({
       );
       setMostrarTabla(true);
     } else {
-      setParamsGuardados(null); // Limpiar los parámetros guardados para usar los actuales
-      fetchPagosReportados();
+      setParamsGuardados(null);
+      fetchPagosReportados(searchParams);
       localStorage.removeItem("reportingPaymentsParams");
     }
   }, [mostrarTabla, fetchPagosReportados, setMostrarTabla, searchParams, accessDenied]);
@@ -222,7 +224,8 @@ const ReportingPaymentsContent = ({
         setIdProducto(paramsGuardados.idProducto);
       if (paramsGuardados.jerarquia !== undefined)
         setJerarquia(paramsGuardados.jerarquia);
-      fetchPagosReportados();
+      fetchPagosReportados(paramsGuardados);
+      setParamsGuardados(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mostrarTabla, paramsGuardados]);
@@ -305,7 +308,6 @@ const ReportingPaymentsContent = ({
                     disabled={!!(loadingConsultas || errorConsultas)}
                   />
                   {loadingConsultas && <span className="text-xs text-[var(--color-text-muted)] block mt-0.5">Cargando...</span>}
-                  {errorConsultas && <span className="text-xs text-[var(--color-btn-danger-text,#b91c1c)] block mt-0.5">{errorConsultas}</span>}
                 </div>
                 {/* Botón Buscar */}
                 <div className="flex justify-center">

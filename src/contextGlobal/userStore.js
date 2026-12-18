@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { getWalletProduct } from '../services/mark/Orochi/LokiServices';
+import { getWalletProduct } from '../services/mark/orochi/LokiServices';
 import { useCatalogStore } from './catalogStore';
 import { useConsultationStore } from './consultationStore';
 import { useQualityReportStore } from './qualityReportStore';

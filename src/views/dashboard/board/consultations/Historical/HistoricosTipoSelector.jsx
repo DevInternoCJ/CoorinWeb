@@ -1,13 +1,11 @@
 import React from "react";
 import { IconWarning } from "../../../board/executives/scripts/IconScripts";
-import FloatingSelect from "../../../../../components/Select/FloatingSelect";
+import CatalogSelect from "../../../../../components/Select/CatalogSelect";
 
-const HistoricosTipoSelector = ({ 
-    cartera, 
-    setCartera, 
-    carteras, 
-    carterasProductosData, 
-    setProductos, 
+const HistoricosTipoSelector = ({
+    cartera,
+    setCartera,
+    setProductos,
     setProducto, 
     isIndividual, 
     setTipoSeleccionado, 
@@ -21,21 +19,17 @@ const HistoricosTipoSelector = ({
             {/* Selectores */}
             <div className="w-full flex flex-col sm:flex-row sm:items-center sm:justify-center gap-2 sm:gap-4">
                 <div className="relative w-full sm:w-64">
-                    <FloatingSelect
+                    {/* El catálogo entrega el idCartera que exige /Historico/individual y /Historico/archivo. */}
+                    <CatalogSelect
+                        id="historicos-cartera-select"
                         label="Cartera"
                         value={cartera}
                         onChange={e => {
                             setCartera(e.target.value);
-                            const productosFiltrados = carterasProductosData
-                                .filter(item => item.cartera === e.target.value)
-                                .map(item => item.producto);
-                            const productosConDefault = ["-Sin Producto-", ...productosFiltrados];
-                            setProductos(productosConDefault);
-                            setProducto("-Sin Producto-");
+                            setProductos?.(["-Sin Producto-"]);
+                            setProducto?.("-Sin Producto-");
                         }}
-                        id="historicos-cartera-select"
-                        options={carteras}
-                        placeholder={carteras.length ? "Seleccionar…" : "Sin opciones"}
+                        required
                     />
                 </div>
                 

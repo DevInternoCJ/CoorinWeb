@@ -1,3 +1,4 @@
+import { obtenerMensajeError } from "../utils/mensajeError";
 import { create } from "zustand";
 import { getAuditReport } from "../services/reports/auditService";
 
@@ -23,7 +24,7 @@ export const useAuditReportStore = create((set, get) => ({
       return response;
     } catch (error) {
       if (get().requestVersion === requestVersion) {
-        set({ rows: [], total: 0, status: "error", error: error?.response?.data?.message || error?.response?.data?.error || "No fue posible consultar la auditoría." });
+        set({ rows: [], total: 0, status: "error", error: obtenerMensajeError(error, "No fue posible consultar la auditoría.") });
       }
       throw error;
     }

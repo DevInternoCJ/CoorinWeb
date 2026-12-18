@@ -1,3 +1,4 @@
+import { useErrorToast } from "../../../../../../hooks/useErrorToast";
 import React, { useState } from "react";
 import CatalogSelect from "../../../../../../components/Select/CatalogSelect";
 import { useUserStore } from "../../../../../../contextGlobal/userStore";
@@ -11,7 +12,7 @@ const AccountBlocking = () => {
   const [comentarios, setComentarios] = useState("");
   const [resultado, setResultado] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [, setError] = useErrorToast();
 
   const buscar = async () => {
     if (!cartera || !cuenta.trim()) return setError("Selecciona una cartera e indica la cuenta.");
@@ -19,7 +20,7 @@ const AccountBlocking = () => {
     try {
       setResultado(await buscarBloqueoCuentaGespa({ idCuenta: cuenta.trim(), idCartera: Number(cartera), idEjecutivo: String(user?.idEjecutivo ?? user?.IdEjecutivo ?? ""), comentarios: comentarios.trim(), bloqueo: false, servidor: ACTIVE_SERVER }));
     } catch (requestError) {
-      setError(requestError?.response?.data?.message || requestError.message || "No fue posible buscar la cuenta.");
+      setError("No fue posible buscar la cuenta.", requestError);
     } finally { setLoading(false); }
   };
 
@@ -27,10 +28,10 @@ const AccountBlocking = () => {
     if (!cartera || !cuenta.trim()) return setError("Selecciona una cartera e indica la cuenta.");
     setLoading(true); setError("");
     try {
-      const data = await ejecutarBloqueoCuentaGespa({ idCuenta: cuenta.trim(), idCartera: String(cartera), idEjecutivo: String(user?.idEjecutivo ?? user?.IdEjecutivo ?? ""), comentarios: comentarios.trim(), bloqueo, servidor: ACTIVE_SERVER });
+      const data = await ejecutarBloqueoCuentaGespa({ idCuenta: cuenta.trim(), idCartera: Number(cartera), idEjecutivo: String(user?.idEjecutivo ?? user?.IdEjecutivo ?? ""), comentarios: comentarios.trim(), bloqueo, servidor: ACTIVE_SERVER });
       setResultado(data || { message: bloqueo ? "Cuenta bloqueada correctamente." : "Cuenta desbloqueada correctamente." });
     } catch (requestError) {
-      setError(requestError?.response?.data?.message || requestError.message || "No fue posible actualizar el bloqueo.");
+      setError("No fue posible actualizar el bloqueo.", requestError);
     } finally { setLoading(false); }
   };
 
@@ -43,7 +44,6 @@ const AccountBlocking = () => {
       <textarea id="bloqueo-comentarios" className="min-h-20 w-full rounded-lg border p-3" placeholder="Comentarios" value={comentarios} onChange={(event) => setComentarios(event.target.value)} />
       <div className="flex flex-wrap gap-2"><button type="button" className="btn-secondary rounded-lg px-4 py-2" onClick={buscar} disabled={loading}>Buscar</button><button type="button" className="btn-danger rounded-lg px-4 py-2" onClick={() => ejecutar(true)} disabled={loading}>Bloquear</button><button type="button" className="btn-success rounded-lg px-4 py-2" onClick={() => ejecutar(false)} disabled={loading}>Desbloquear</button></div>
       {resultado && <pre className="max-h-40 overflow-auto rounded-lg bg-surface-secondary p-3 text-xs text-foreground">{JSON.stringify(resultado, null, 2)}</pre>}
-      {error && <p className="text-sm text-red-600" role="alert">{error}</p>}
     </div>
   );
 };

@@ -1,5 +1,8 @@
+import { notificarError } from "../../../../../utils/avisarError";
 import React, { useState, useEffect } from "react";
+import { QueueListIcon } from "@heroicons/react/24/outline";
 import GlobalModal from "../../../../../components/Modal/GlobalModal";
+import { modalButton } from "../../../../../components/Modal/modalStyles";
 import FloatingSelect from "../../../../../components/Select/FloatingSelect";
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
@@ -7,7 +10,7 @@ import {
   infoEjecutivo,
   CargarFilasConsulta,
   sendArchiveCampanias,
-} from "../../../../../services/mark/Orochi/LokiServices";
+} from "../../../../../services/mark/orochi/LokiServices";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
 import { useConsultationStore } from "../../../../../contextGlobal/consultationStore";
 
@@ -142,8 +145,7 @@ const ModalFilasCampañas = ({
     // Limpiar headers
     const cleanHeaders = fileHeaders.map((header) =>
       header
-        ? header
-            .safeToString(header)
+        ? safeToString(header)
             .trim()
             .replace(/[\r\n]/g, "")
         : "",
@@ -152,8 +154,7 @@ const ModalFilasCampañas = ({
     // Función local para normalizar
     const normalize = (text) => {
       if (!text) return "";
-      return text
-        .safeToString(text)
+      return safeToString(text)
         .toLowerCase()
         .replace(/[áàäâ]/g, "a")
         .replace(/[éèëê]/g, "e")
@@ -539,24 +540,8 @@ const valB = safeToString(b[colIdx] || "").toLowerCase();
         setFilasCargadas(0);
       }
     } catch (err) {
-      let errorMsg = "Error al cargar filas.";
-      if (err.response && err.response.data) {
-        try {
-          // Si es arraybuffer, intentar parsear
-          const decoder = new TextDecoder("utf-8");
-          const text = decoder.decode(new Uint8Array(err.response.data));
-          const data = JSON.parse(text);
-          errorMsg = data.mensaje || errorMsg;
-        } catch (e) {
-          ((errorMsg =
-            "No se pudo procesar la respuesta de error del servidor."),
-            e);
-        }
-      } else if (err.message) {
-        errorMsg = err.message;
-      }
-      toast.error(errorMsg);
-      setMensajeCarga(errorMsg);
+      notificarError("No se pudieron cargar las filas.", err);
+      setMensajeCarga("");
       setFilasCargadas(0);
     } finally {
       setLoading(false);
@@ -624,199 +609,96 @@ const valB = safeToString(b[colIdx] || "").toLowerCase();
     } catch (err) {
       console.error("  Error al cargar la consulta:", err);
 
-      // Mensaje de error específico y claro para el usuario
-      let errorMessage = "No se pudo realizar la carga de filas";
-
-      // Personalizar mensaje según el tipo de error
-      if (err.response?.status === 401) {
-        errorMessage = "Sesión expirada. Por favor, inicia sesión nuevamente";
-      } else if (err.response?.status === 404) {
-        errorMessage = "No se encontró la consulta o campaña especificada";
-      } else if (err.response?.status === 500) {
-        errorMessage = "Error interno del servidor. Intenta nuevamente";
-      } else if (err.message?.includes("token")) {
-        errorMessage = "Error de autenticación. Verifica tu sesión";
-      } else if (err.message?.includes("Network")) {
-        errorMessage = "Error de conexión. Verifica tu conexión a internet";
-      } else if (err.message?.includes("timeout")) {
-        errorMessage = "La operación tardó demasiado. Intenta nuevamente";
-      } else if (err.response?.data?.message) {
-        // Si el servidor envía un mensaje específico, usarlo
-        errorMessage = `No se pudo cargar: ${err.response.data.message}`;
-      } else if (err.response?.data?.error || err.response?.data?.Error) {
-        errorMessage = `No se pudo cargar: ${err.response.data.error ?? err.response.data.Error}`;
-      } else if (err.message) {
-        // Usar el mensaje del error si existe
-        errorMessage = `Error: ${err.message}`;
-      }
-
-      toast.error(errorMessage);
+      notificarError("No se pudo realizar la carga de filas.", err);
     } finally {
       setLoading(false);
     }
   };
   return open ? (
-    <GlobalModal isOpen={open} onClose={onClose} title="Filas de campaña" mode="content" showHeader={false} showCloseButton={false}>
-      <div
-        className="modal-container modal-stable-size flex w-[min(96vw,80rem)] max-w-6xl flex-col overflow-hidden rounded-xl border border-border bg-surface-modal p-3 text-foreground shadow-2xl sm:p-5"
-      >
-        <div className="mb-3 flex shrink-0 items-center justify-between border-b border-border pb-3">
-          <span className="pl-1 text-lg font-semibold text-jerarquia3 sm:text-xl">
-            Filas de trabajo
-          </span>
-          <button
-            type="button"
-            className="inline-flex size-8 items-center justify-center rounded-lg text-xl text-muted-foreground transition hover:bg-surface-secondary hover:text-destructive focus:outline-none focus:ring-2 focus:ring-jerarquia2"
-            onClick={onClose}
-            aria-label="Cerrar"
-          >
-            &times;
-          </button>
-        </div>
-        <div
-          className="modal-scroll-body min-h-0 flex-1 overflow-y-auto"
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            width: "100%",
-            minHeight: 0,
-          }}
-        >
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "1fr 1fr 1fr",
-              alignItems: "center",
-              width: "100%",
-              gap: 18,
-            }}
-          >
-            {tipoFilas === "archivo" ? (
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <span style={{ fontWeight: "bold", color: "var(--color-text-primary)" }}>
-                  Cartera:
-                </span>
-                <span style={{ color: "var(--color-text-primary)" }}>{user?.cartera ?? user?.Cartera ?? campaignWallet ?? "—"}</span>
-              </div>
-            ) : (
-              <div></div>
-            )}
-            {fileRows.length === 0 && (
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "row",
-                  justifyContent: "center",
-                  alignItems: "center",
-                  gap: 18,
-                  height: "100%",
-                }}
-              >
-                <label style={{ color: "var(--color-text-primary)", fontWeight: 400 }}>
-                  <input
-                    type="radio"
-                    name="tipo"
-                    checked={tipoFilas === "archivo"}
-                    onChange={() => setTipoFilas("archivo")}
-                  />{" "}
-                  Archivo
-                </label>
-                <label style={{ color: "var(--color-text-primary)", fontWeight: 400 }}>
-                  <input
-                    type="radio"
-                    name="tipo"
-                    checked={tipoFilas === "consulta"}
-                    onChange={() => setTipoFilas("consulta")}
-                  />{" "}
-                  Consulta
-                </label>
-              </div>
-            )}
-            <div></div>
+    <GlobalModal isOpen={open} onClose={onClose} title="Filas de trabajo" icon={QueueListIcon} size="xl" footer={(
+      <div className="flex flex-col gap-3">
+        {tipoFilas === "archivo" && fileRows.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 font-semibold text-jerarquia3">
+            <span>{fileCols} / 3 columnas</span>
+            <span>{fileRows.length} {fileRows.length === 1 ? "registro" : "registros"}</span>
+            <button type="button" className={`${modalButton.primary} w-full sm:w-auto`} onClick={handleCargarArchivo} disabled={loading || !formatoValido}>
+              {loading ? "Cargando..." : "Cargar"}
+            </button>
           </div>
+        )}
+        <p role="status" className={!formatoValido && fileRows.length > 0 ? "font-semibold text-destructive" : "text-muted-foreground"}>
+          {(tipoFilas === "consulta" && consultaCargada && mensajeCarga) ||
+          (fileRows.length > 0 && filasCargadas > 0 && mensajeCarga)
+            ? mensajeCarga
+            : fileRows.length > 0
+              ? !formatoValido
+                ? mensajeValidacion || "El formato del documento es incorrecto. Los headers deben ser: Cuenta, Usuario, Teléfono"
+                : "Verifique la equivalencia de columnas, si es correcta presione Cargar."
+              : "Resultado"}
+        </p>
+      </div>
+    )}>
+      <div className="flex w-full min-w-0 flex-col gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-sm text-foreground">
+          {fileRows.length === 0 && (
+            <div className="flex items-center gap-5" role="radiogroup" aria-label="Origen de las filas">
+              {[["archivo", "Archivo"], ["consulta", "Consulta"]].map(([value, label]) => (
+                <label key={value} className="flex cursor-pointer items-center gap-2">
+                  <input type="radio" name="tipo" className="modal-radio" checked={tipoFilas === value} onChange={() => setTipoFilas(value)} />
+                  {label}
+                </label>
+              ))}
+            </div>
+          )}
+          {tipoFilas === "archivo" && (
+            <p><span className="font-semibold">Cartera:</span> {user?.cartera ?? user?.Cartera ?? campaignWallet ?? "—"}</p>
+          )}
+        </div>
           {tipoFilas === "archivo" ? (
             <>
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  width: "100%",
-                  marginTop: 12,
-                }}
-              >
+              <div className="flex w-full min-w-0 items-center gap-2">
                 <input
                   type="text"
                   value={fileName}
                   readOnly
-                  style={{
-                    flex: 1,
-                    padding: "4px 10px",
-                    borderRadius: 4,
-                    border: "1px solid #ccc",
-                    marginRight: 8,
-                    minWidth: 0,
-                    width: "100%",
-                  }}
+                  aria-label="Archivo seleccionado"
+                  placeholder="Ningún archivo seleccionado"
+                  className="block w-full min-w-0 flex-1 truncate rounded-lg border border-border bg-surface-secondary px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-jerarquia2"
                 />
-                <label
-                  style={{
-                    background: "var(--color-jerarquia2)",
-                    color: "#fff",
-                    border: "none",
-                    borderRadius: 4,
-                    padding: "4px 18px",
-                    fontWeight: 500,
-                    cursor: "pointer",
-                  }}
-                >
+                <label className={`${modalButton.primary} shrink-0 cursor-pointer focus-within:ring-2 focus-within:ring-jerarquia2`}>
                   Archivo
                   <input
                     type="file"
                     accept=".xls,.xlsx"
-                    style={{ display: "none" }}
+                    className="sr-only"
                     onChange={handleFileChange}
                   />
                 </label>
               </div>
-              <div style={{ width: "100%", marginBottom: 8 }}>
-                <table className="modal-table">
-                  <thead>
-                    <tr>
-                      <th>Cuenta</th>
-                      <th>Usuario</th>
-                      <th>Teléfono</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td colSpan={3} style={{ textAlign: "center" }}>
-                        {" "}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
+              {fileRows.length === 0 && (
+                <div className="overflow-x-auto">
+                  <table className="modal-table">
+                    <thead>
+                      <tr>
+                        <th>Cuenta</th>
+                        <th>Usuario</th>
+                        <th>Teléfono</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td colSpan={3} className="!py-10 !text-center text-muted-foreground">Seleccione un archivo para revisar sus filas.</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              )}
               {/* Tabla cargada desde archivo */}
-              {(() => {
-                console.log("🎯 Evaluando renderizado de tabla:");
-                console.log("- fileRows.length:", fileRows.length);
-                console.log("- tipoFilas:", tipoFilas);
-                console.log("- Debe mostrar tabla:", fileRows.length > 0);
-                return null;
-              })()}
               {fileRows.length > 0 && (
                 <div
-                  className="scrollbar-gray"
-                  style={{
-                    width: "100%",
-                    marginBottom: 8,
-                    maxHeight: 320,
-                    height: 320,
-                    overflowY: "auto",
-                  }}
+                  className="scrollbar-gray max-h-[min(50dvh,24rem)] w-full overflow-auto"
                 >
-                  <table className="modal-table" style={{ marginTop: 12 }}>
+                  <table className="modal-table">
                     <thead>
                       <tr>
                         {/* Columna 1 */}
@@ -1038,17 +920,7 @@ const valB = safeToString(b[colIdx] || "").toLowerCase();
             </>
           ) : (
             <>
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "center",
-                  width: "100%",
-                    marginTop: 16,
-                  justifyContent: "center",
-                  minHeight: 180,
-                }}
-              >
+              <div className="flex min-h-44 w-full flex-col items-center justify-center">
                 <div className="mb-4 mt-0 flex w-full max-w-lg items-end justify-center gap-3">
                   <FloatingSelect
                     id="campanias-consulta-select"
@@ -1081,85 +953,8 @@ const valB = safeToString(b[colIdx] || "").toLowerCase();
               </div>
             </>
           )}
-        </div>
-        {/* Grid resumen abajo del modal, arriba de Resultado solo si está en archivo */}
-        {tipoFilas === "archivo" && fileRows.length > 0 && (
-          <div
-            style={{
-              display: "grid",
-                gridTemplateColumns: "1fr auto 1fr",
-              alignItems: "center",
-              width: "100%",
-              position: "relative",
-              marginTop: 12,
-              padding: "0 12px",
-              fontWeight: 600,
-              fontSize: 13,
-            }}
-          >
-            {/* Columna: número de columnas */}
-            <div
-              style={{ textAlign: "left", color: "var(--color-jerarquia3)" }}
-            >
-              ( {fileCols} / 3 )
-            </div>
-            {/* Columna: botón cargar */}
-            <div style={{ textAlign: "center" }}>
-              <button
-                style={{
-                  background: !formatoValido
-                    ? "#ccc"
-                    : "var(--color-jerarquia2)",
-                  color: "#fff",
-                  border: "none",
-                  borderRadius: 4,
-                  padding: "8px 12px",
-                  fontWeight: 600,
-                  fontSize: 14,
-                  cursor: loading || !formatoValido ? "not-allowed" : "pointer",
-                  opacity: loading || !formatoValido ? 0.7 : 1,
-                }}
-                onClick={handleCargarArchivo}
-                disabled={loading || !formatoValido}
-              >
-                {loading ? "Cargando..." : "Cargar"}
-              </button>
-            </div>
-            {/* Columna: número de registros */}
-            <div
-              style={{ textAlign: "right", color: "var(--color-jerarquia3)" }}
-            >
-              ( {fileRows.length} / {fileRows.length} )
-            </div>
-          </div>
-        )}
-        <div
-          className="mt-3 shrink-0 border-t border-border pt-3 text-sm"
-          style={{
-            color: !formatoValido && fileRows.length > 0 ? "#ff4444" : "#444",
-            fontSize: 13,
-            marginTop: "auto",
-            paddingTop: 18,
-            width: "100%",
-            textAlign: "left",
-            fontWeight:
-              !formatoValido && fileRows.length > 0 ? "600" : "normal",
-          }}
-        >
-          {(tipoFilas === "consulta" && consultaCargada && mensajeCarga) ||
-          (fileRows.length > 0 && filasCargadas > 0 && mensajeCarga)
-            ? mensajeCarga
-            : fileRows.length > 0
-              ? !formatoValido
-                ? `${
-                    mensajeValidacion ||
-                    "El formato del documento es incorrecto. Los headers deben ser: Cuenta, Usuario, Teléfono"
-                  }`
-                : "Verifique la equivalencia de columnas, si es correcta presione Cargar."
-              : "Resultado"}
-        </div>
       </div>
-      </GlobalModal>
+    </GlobalModal>
   ) : null;
 };
 

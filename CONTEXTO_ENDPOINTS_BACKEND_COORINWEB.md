@@ -11,6 +11,7 @@ La ruta es relativa al host/base URL configurado para la API. Salvo que se indiq
 | Método | Ruta | Uso |
 |---|---|---|
 | POST | `/api/Auth/login` | Iniciar sesión; recibe credenciales y genera/valida la sesión según el flujo de autenticación. |
+| POST | `/api/Auth/renovar-token` | Renovar el JWT vigente (header `Authorization`, sin body); responde `{ token }`. 401 si venció o la sesión ya no está activa. |
 | POST | `/api/Auth/reintentar-login` | Reintentar el inicio de sesión de acuerdo con la lógica del backend. |
 | POST | `/api/Auth/validar-contrasenia` | Validar una contraseña. |
 | GET | `/api/Auth/validar-sesion` | Comprobar la sesión actual. |

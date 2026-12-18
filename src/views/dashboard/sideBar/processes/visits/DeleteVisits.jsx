@@ -79,7 +79,7 @@ const DeleteVisits = () => {
   };
 
   return (
-    <form onSubmit={handlePrepare} className="flex h-full min-h-0 flex-col gap-4 p-5" noValidate>
+    <form onSubmit={handlePrepare} className="flex flex-col gap-4" noValidate>
       <div className="rounded-xl border border-amber-400/40 bg-amber-100/60 px-4 py-3 text-sm text-amber-900">
         <span className="font-semibold">Acción destructiva.</span>{" "}
         Revise el preview y confirme explícitamente antes de enviar el archivo al backend.

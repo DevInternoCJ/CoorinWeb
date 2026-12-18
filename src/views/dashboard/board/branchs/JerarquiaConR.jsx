@@ -1,4 +1,18 @@
-import React, { useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
+
+const nombreDe = (node) =>
+  String(node?.nombreEjecutivo || node?.NombreEjecutivo || node?.ejecutivo || node?.nombre || "");
+
+// Sin acentos ni mayúsculas: "jimenez" encuentra "Jiménez".
+const normalizar = (texto) => String(texto).normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase();
+
+// Conserva los nodos que coinciden y la ruta de jefes hasta ellos (igual que la Ramificación del tablero).
+const filtrarArbol = (nodes, query) => (Array.isArray(nodes) ? nodes.reduce((result, node) => {
+  const children = filtrarArbol(node?.subordinados, query);
+  const texto = normalizar(`${node?.usuario || node?.Usuario || ""} ${nombreDe(node)}`);
+  if (texto.includes(query) || children.length) result.push({ ...node, subordinados: children });
+  return result;
+}, []) : []);
 
 const JerarquiaConR = ({
   executiveTree,
@@ -29,19 +43,15 @@ const JerarquiaConR = ({
   const ramificacionRef = useRef(null);
   // Estado local para colapsar/expandir nodos
   const [collapsedNodes, setCollapsedNodes] = useState({});
+  const [searchTerm, setSearchTerm] = useState("");
+  const query = normalizar(searchTerm.trim());
+  const visibleTree = useMemo(
+    () => (query ? filtrarArbol(executiveTree, query) : executiveTree),
+    [executiveTree, query],
+  );
 
   const toggleCollapse = (id) => {
     setCollapsedNodes((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
-
-  // Función para hacer scroll hacia arriba
-  const scrollToTop = () => {
-    if (ramificacionRef.current) {
-      ramificacionRef.current.scrollTo({
-        top: 0,
-        behavior: "smooth",
-      });
-    }
   };
 
   // Recolectar todos los ids de un nodo (incluye el propio nodo y todos sus subordinados recursivamente)
@@ -63,8 +73,9 @@ const JerarquiaConR = ({
     const nodeKey = `${keyPath || "node"}-${node.idEjecutivo || node.usuario || Math.random()}`;
     const hasSub =
       Array.isArray(node.subordinados) && node.subordinados.length > 0;
-    const isCollapsed = !!collapsedNodes[node.idEjecutivo];
-    const isSelected = selectedExecutiveNode === node.idEjecutivo;
+    // Al buscar se despliegan las ramas para que se vean las coincidencias.
+    const isCollapsed = query ? false : !!collapsedNodes[node.idEjecutivo];
+    const isSelected = Number(selectedExecutiveNode) === Number(node.idEjecutivo);
     return (
       <div
         key={nodeKey}
@@ -80,15 +91,8 @@ const JerarquiaConR = ({
       >
         {/* Heading */}
         <div
-          className="hs-accordion-heading py-px rounded-md flex items-center gap-x-0.5 w-full"
-          style={
-            isSelected
-              ? {
-                  background: "var(--color-jerarquia1)",
-                  color: "var(--color-jerarquia4)",
-                }
-              : {}
-          }
+          className={`hs-accordion-heading tree-node-heading py-px flex items-center gap-x-0.5 w-full${isSelected ? " is-selected" : ""}`}
+          aria-selected={isSelected}
         >
           {hasSub && (
             <button
@@ -146,34 +150,25 @@ const JerarquiaConR = ({
               if (allIds.length > 0) setSelectedExecutives(allIds);
               else if (node.idEjecutivo)
                 setSelectedExecutives([Number(node.idEjecutivo)]);
-              // Notificar al componente padre sobre la selección del nodo
+              // Notificar al componente padre sobre la selección del nodo.
+              // No se mueve el scroll: el usuario conserva su lugar en el árbol.
               if (onNodeSelect) onNodeSelect(node);
-              setTimeout(() => {
-                if (ramificacionRef.current)
-                  ramificacionRef.current.scrollTo({
-                    top: 0,
-                    behavior: "smooth",
-                  });
-              }, 100);
             }}
             onDoubleClick={() => {
               if (hasSub) toggleCollapse(node.idEjecutivo);
             }}
-            title={node.usuario + " - " + node.nombreEjecutivo}
+            title={`${node.usuario} - ${nombreDe(node)}`}
           >
             <span
-              className="text-xs font-medium w-full"
+              className="tree-node-label text-xs font-medium w-full px-1"
               style={{
-                color: isSelected
-                  ? "var(--color-jerarquia4)"
-                  : "var(--color-text-black)",
                 whiteSpace: "nowrap",
                 overflow: "hidden",
                 textOverflow: "ellipsis",
                 display: "inline-block",
               }}
             >
-              {node.usuario} - {node.nombreEjecutivo}
+              {node.usuario} - {nombreDe(node)}
             </span>
           </div>
         </div>
@@ -205,7 +200,7 @@ const JerarquiaConR = ({
     const nodeKey = `${keyPath || "node"}-${node.idEjecutivo || node.usuario || Math.random()}`;
     const hasSub =
       Array.isArray(node.subordinados) && node.subordinados.length > 0;
-    const isCollapsed = !!collapsedNodes[node.idEjecutivo];
+    const isCollapsed = query ? false : !!collapsedNodes[node.idEjecutivo];
     const indexUV = usuariosValidadores.findIndex(
       (u) => u.idEjecutivo === node.idEjecutivo,
     );
@@ -231,15 +226,7 @@ const JerarquiaConR = ({
       >
         {/* Heading */}
         <div
-          className="hs-accordion-heading py-0.5 rounded-md flex items-center gap-x-0.5 w-full"
-          style={
-            isChecked
-              ? {
-                  background: "var(--color-jerarquia1)",
-                  color: "var(--color-jerarquia4)",
-                }
-              : {}
-          }
+          className={`hs-accordion-heading tree-node-heading py-0.5 flex items-center gap-x-0.5 w-full${isChecked ? " is-selected" : ""}`}
         >
           {hasSub && (
             <button
@@ -303,20 +290,17 @@ const JerarquiaConR = ({
             }}
           />
           <span
-            className="text-xs font-medium"
+            className="tree-node-label text-xs font-medium"
             style={{
               cursor: isDisabled ? "not-allowed" : "pointer",
               userSelect: "none",
-              color: isChecked
-                ? "var(--color-jerarquia4)"
-                : "var(--color-text-black)",
             }}
             onClick={() => {
               if (!isDisabled && indexUV !== -1)
                 handleSeleccionarUsuario(node.usuario, indexUV);
             }}
           >
-            {node.usuario} - {node.nombreEjecutivo}
+            {node.usuario} - {nombreDe(node)}
           </span>
         </div>
         {/* Collapse */}
@@ -360,10 +344,15 @@ const JerarquiaConR = ({
         ...style,
       }}
     >
+      {/* Encabezado fijo: ejecutivo de la sesión + buscador, visibles aunque se desplace el árbol */}
+      <div
+        className="sticky z-[4] bg-[var(--color-surface)] pb-2"
+        style={{ top: "-1vh", marginTop: "-1vh", paddingTop: "1vh" }}
+      >
       {/* Usuario y Ejecutivo principal (solo si no se omite) */}
       {!omitSessionExecutive && idEjecutivoSesion && (
         <div
-          className={`sticky-session-executive${
+          className={`sticky-session-executive !static !mb-2${
             useCheckbox
               ? ""
               : selectedExecutiveNode === Number(idEjecutivoSesion)
@@ -402,9 +391,6 @@ const JerarquiaConR = ({
               }
               setSelectedRows?.([]);
               setSelectedExecutiveNode?.(Number(idEjecutivoSesion));
-              setTimeout(() => {
-                scrollToTop();
-              }, 100);
             }
             // En modo checkbox, el sticky executive es solo informativo
           }}
@@ -416,6 +402,33 @@ const JerarquiaConR = ({
           {usuarioSesion} - {nombreSesion}
         </div>
       )}
+        <div className="relative">
+          <svg className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[var(--color-text-muted)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+          <input
+            type="search"
+            value={searchTerm}
+            onChange={(event) => setSearchTerm(event.target.value)}
+            placeholder="Buscar por nombre o usuario…"
+            aria-label="Buscar ejecutivo por nombre o usuario en la jerarquía"
+            className="block w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-secondary)] py-1.5 ps-8 pe-7 [&::-webkit-search-cancel-button]:appearance-none text-xs font-medium text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)]/70 focus:border-[var(--color-jerarquia2)] focus:outline-none focus:ring-2 focus:ring-[var(--color-jerarquia2)]"
+          />
+          {searchTerm && (
+            <button
+              type="button"
+              onClick={() => setSearchTerm("")}
+              aria-label="Limpiar búsqueda"
+              className="absolute inset-y-0 end-0 flex items-center pe-2.5 text-[var(--color-text-muted)] hover:text-[var(--color-jerarquia3)]"
+            >
+              <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
+                <path d="M18 6 6 18M6 6l12 12" />
+              </svg>
+            </button>
+          )}
+        </div>
+      </div>
       {loadingJerarquia ? (
         <div
           style={{
@@ -460,23 +473,28 @@ const JerarquiaConR = ({
       ) : errorJerarquia ? (
         <div
           style={{
-            color: "#b71c1c",
+            color: "var(--color-text-muted)",
             fontWeight: 500,
             fontSize: 14,
             textAlign: "center",
             marginTop: 30,
           }}
         >
-          {errorJerarquia}
+          No se pudo cargar la jerarquía.
         </div>
       ) : (
         <div role="tree" aria-orientation="vertical" data-hs-tree-view>
-          {Array.isArray(executiveTree) &&
-            executiveTree.map((rootNode, i) =>
+          {Array.isArray(visibleTree) &&
+            visibleTree.map((rootNode, i) =>
               useCheckbox
                 ? renderNodeCheckbox(rootNode, 0, `root-${i}`)
                 : renderNode(rootNode, 0, `root-${i}`),
             )}
+          {query && !visibleTree.length && (
+            <p className="px-2 py-4 text-center text-xs text-[var(--color-text-muted)]" role="status">
+              Ningún ejecutivo coincide con «{searchTerm.trim()}».
+            </p>
+          )}
         </div>
       )}
     </div>

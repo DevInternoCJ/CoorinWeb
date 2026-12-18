@@ -1,8 +1,9 @@
+import { useErrorToast } from "../../../../../hooks/useErrorToast";
 import React, { useState, useEffect } from "react";
 import {
   getCatalogoCard,
   getCatalogoValueCard,
-} from "../../../../../services/mark/Orochi/LokiServices";
+} from "../../../../../services/mark/orochi/LokiServices";
 
 const ModalCatalogosContent = () => {
   const [catalogsData, setCatalogsData] = useState([]);
@@ -11,7 +12,7 @@ const ModalCatalogosContent = () => {
   const [selectedValue, setSelectedValue] = useState(null); // Para trackear el valor seleccionado
   const [loading, setLoading] = useState(true);
   const [loadingValues, setLoadingValues] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useErrorToast();
 
   // Estados para ordenamiento
   const [catalogSort, setCatalogSort] = useState({ field: null, order: null }); // 'asc' | 'desc' | null
@@ -48,7 +49,7 @@ const ModalCatalogosContent = () => {
         }
       } catch (err) {
         console.error("Error al cargar catálogos:", err);
-        setError("Error al cargar los catálogos");
+        setError("No se pudieron cargar los catálogos.", err);
         setCatalogsData([]);
       } finally {
         setLoading(false);
@@ -56,7 +57,7 @@ const ModalCatalogosContent = () => {
     };
 
     loadCatalogs();
-  }, []);
+  }, [setError]);
 
   // Cargar valores de catálogos al montar el componente
   useEffect(() => {
@@ -284,12 +285,9 @@ const ModalCatalogosContent = () => {
                 <tr>
                   <td
                     colSpan="2"
-                    className="px-3 py-8 text-center text-red-500"
+                    className="px-3 py-8 text-center text-muted-foreground"
                   >
-                    <div className="flex items-center justify-center">
-                      <span className="mr-2"></span>
-                      {error}
-                    </div>
+                    No se pudieron cargar los catálogos.
                   </td>
                 </tr>
               ) : catalogsData.length === 0 ? (

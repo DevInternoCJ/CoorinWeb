@@ -1,6 +1,9 @@
 import React, { useState, useCallback } from "react";
 import ReusableModal from "../../../../../components/Modal/GlobalModal";
+import FloatingSelect from "../../../../../components/Select/FloatingSelect";
 import ModalValidadoresContent from "./ModalValidadoresContent";
+import { useCatalogOptions } from "../../../../../hooks/useCatalogOptions";
+import { useUserStore } from "../../../../../contextGlobal/userStore";
 import { IconValidadores } from "../IconesEjecutives";
 
 const ValidadoresModal = ({
@@ -12,15 +15,20 @@ const ValidadoresModal = ({
     closeOnBackdropClick = false,
     ...props
 }) => {
-    // Estados para el footer dinámico
+    // Legacy (frmValidadores): carteras y productos del catálogo; la cartera del ejecutivo, si la tiene.
+    const user = useUserStore((state) => state.user);
+    const carteraInicial = user?.idCartera ? String(user.idCartera) : "";
     const [footerData, setFooterData] = useState({
         lastAction: null,
         lastUser: null,
         producto: "",
         arrepentimientos: false,
         isProcessingChange: false,
-        cartera: "american_express"
+        cartera: carteraInicial
     });
+    const { carteraOptions, productoOptions } = useCatalogOptions({ idCartera: footerData.cartera });
+    // Arrepentimientos solo existe para la cartera 1.
+    const permiteArrepentimientos = String(footerData.cartera) === "1";
 
     // Resetear producto y cartera al cerrar el modal
     React.useEffect(() => {
@@ -31,10 +39,10 @@ const ValidadoresModal = ({
                 producto: "",
                 arrepentimientos: false,
                 isProcessingChange: false,
-                cartera: "american_express"
+                cartera: carteraInicial
             });
         }
-    }, [isOpen]);
+    }, [isOpen, carteraInicial]);
 
     // Función para manejar cambios en los datos del footer
     const handleFooterDataChange = useCallback((data) => {
@@ -45,66 +53,44 @@ const ValidadoresModal = ({
 
     // Selectores para pasar al header
     const carteraSelector = (
-        <div className="relative mb-0 w-full md:w-auto">
-            <select
-                className="peer p-4 pe-9 block w-full bg-surface-secondary border-transparent rounded-lg text-base focus:outline-none focus:ring-2 focus:ring-jerarquia1 focus:border-jerarquia1 disabled:opacity-50 disabled:pointer-events-none"
-                style={{ minHeight: '3.2rem' }}
-                value={footerData.cartera}
-                onChange={e => setFooterData(f => ({ ...f, cartera: e.target.value }))}
-                id="cartera-select-header"
-            >
-                <option value="american_express">American Express</option>
-            </select>
-            <label
-                htmlFor="cartera-select-header"
-                className="absolute top-0 start-0 p-2 h-full truncate pointer-events-none transition ease-in-out duration-100 border border-transparent peer-disabled:opacity-50 peer-disabled:pointer-events-none peer-focus:text-xs peer-focus:-translate-y-1.5 peer-focus:text-muted-foreground peer-not-placeholder-shown:text-xs peer-not-placeholder-shown:-translate-y-1.5 peer-not-placeholder-shown:text-muted-foreground"
-            >
-                Cartera
-            </label>
-        </div>
+        <FloatingSelect
+            id="cartera-select-header"
+            label="Cartera"
+            value={footerData.cartera}
+            onChange={e => setFooterData(f => ({ ...f, cartera: e.target.value, producto: "", arrepentimientos: false }))}
+            options={carteraOptions}
+            disabled={Boolean(user?.idCartera)}
+        />
     );
     const productoSelector = (
-        <div className="relative mb-0 w-full md:w-auto">
-            <select
-                className="peer p-4 pe-9 block w-full bg-surface-secondary border-transparent rounded-lg text-base focus:outline-none focus:ring-2 focus:ring-jerarquia1 focus:border-jerarquia1 disabled:opacity-50 disabled:pointer-events-none"
-                style={{ minHeight: '3.2rem' }}
-                value={footerData.producto}
-                onChange={e => setFooterData(f => ({ ...f, producto: e.target.value }))}
-                id="producto-select-header"
-            >
-                <option value="" disabled hidden></option>
-                <option value="Amex">American Express</option>
-            </select>
-            <label
-                htmlFor="producto-select-header"
-                className="absolute top-0 start-0 p-2 h-full truncate pointer-events-none transition ease-in-out duration-100 border border-transparent peer-disabled:opacity-50 peer-disabled:pointer-events-none peer-focus:text-xs peer-focus:-translate-y-1.5 peer-focus:text-muted-foreground peer-not-placeholder-shown:text-xs peer-not-placeholder-shown:-translate-y-1.5 peer-not-placeholder-shown:text-muted-foreground"
-            >
-                Producto
-            </label>
-        </div>
+        <FloatingSelect
+            id="producto-select-header"
+            label="Producto"
+            value={footerData.producto}
+            onChange={e => setFooterData(f => ({ ...f, producto: e.target.value }))}
+            options={productoOptions}
+            disabled={!footerData.cartera}
+        />
     );
     // Elementos para el header: contador, nodo ejecutivo y checkbox
     const validadoresCounter = (
-        <label
-            className="modal-span-1"
-            style={{ color: "var(--color-jerarquia3)", fontWeight: 600, fontSize: '1.1rem' }}
-        >
+        <span>
             {footerData.contadorValidadores
                 ? `Validadores (${footerData.contadorValidadores.asignados} / ${footerData.contadorValidadores.total})`
                 : 'Validadores (0 / 0)'}
             {footerData.isLoadingValidadores && (
-                <span style={{ marginLeft: "0.5rem", color: "var(--color-jerarquia2)", fontSize: "0.8rem" }}>
+                <span className="ml-2 text-xs text-muted-foreground">
                     (Cargando...)
                 </span>
             )}
-        </label>
+        </span>
     );
     const nodoEjecutivoHeader = footerData.nodoSesion ? (
-        <div className="px-2 font-bold text-black text-sm flex items-center justify-center whitespace-nowrap">
+        <div className="px-2 text-sm font-semibold text-foreground">
             {footerData.nodoSesion.nombreEjecutivo} - {footerData.nodoSesion.usuario}
         </div>
     ) : null;
-    const arrepentimientosCheckbox = (
+    const arrepentimientosCheckbox = permiteArrepentimientos && (
         <div className="flex items-center gap-2" style={{ opacity: !footerData.producto ? 0.5 : 1 }}>
             <input
                 type="checkbox"
@@ -127,30 +113,25 @@ const ValidadoresModal = ({
         <ReusableModal
             isOpen={isOpen}
             onClose={onClose}
-            size="validadores"
-            showHeader={true}
-            title="Validadores - Coorin"
+            size="lg"
+            bodyLayout="fill"
+            title="Validadores"
             icon={IconValidadores}
-            iconClassName="text-jerarquia3"
             headerProps={{
-                titleClassName: "text-jerarquia3",
                 carteraSelector,
                 productoSelector,
                 validadoresCounter,
                 nodoEjecutivoHeader,
                 arrepentimientosCheckbox
             }}
-            showFooter={true}
             enableBounce={enableBounce}
             enableShakeOnBackdropClick={enableShakeOnBackdropClick}
             enableBounceOnBackdropOrEscape={enableBounceOnBackdropOrEscape}
             closeOnBackdropClick={closeOnBackdropClick}
-            contentClassName="modal-scroll-body flex min-h-0 flex-col gap-4 overflow-y-auto"
-            modalClassName="modal-stable-size border-0 shadow-2xl overflow-hidden"
             {...props}
         >
             {/* Contenido principal con filtros */}
-            <div className="flex justify-center w-full flex-1 overflow-hidden">
+            <div className="flex min-w-0 flex-col">
                 <ModalValidadoresContent
                     onFooterDataChange={handleFooterDataChange}
                     producto={footerData.producto}

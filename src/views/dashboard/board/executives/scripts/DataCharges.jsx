@@ -1,27 +1,26 @@
+import ModalEmptyState from "../../../../../components/Modal/ModalEmptyState";
+import { useErrorToast } from "../../../../../hooks/useErrorToast";
 import React, { useState, useEffect } from "react";
-import { PostDataCharge } from "../../../../../services/mark/Orochi/LokiServices";
+import { PostDataCharge } from "../../../../../services/mark/orochi/LokiServices";
 import { useWalletProducts } from "../../../../login/WalletProduct";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
 import { IconError } from "./IconScripts";
 import { IconDrag } from "../../../../../components/Iconos/IconDrag";
+import { useProductoActivo } from "../../../../../hooks/useProductoActivo";
 
-const DataCharges = ({ onDataLoaded }) => {
+const DataCharges = ({ onDataLoaded, idProducto: idProductoElegido }) => {
   // Estados
   const [ejemploCuentas, setEjemploCuentas] = useState(null);
   const [ejemploProducto, setEjemploProducto] = useState(null);
   const [, setScripts] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [error, setError] = useErrorToast();
   const [draggedLabel, setDraggedLabel] = useState("");
   const [lastFetchParams, setLastFetchParams] = useState(null);
   const user = useUserStore((state) => state.user);
   const NombreEjecutivo = user?.nombre;
-  const {
-    walletProducts,
-    isLoading: isLoadingStore,
-  } = useWalletProducts();
-  const idProducto = walletProducts?.[0]?.idProducto;
-  const idCartera = walletProducts?.[0]?.idCartera;
+  const { isLoading: isLoadingStore } = useWalletProducts();
+  const { idProducto, idCartera } = useProductoActivo(idProductoElegido);
   // Fetch data cuando tengamos idCartera e idProducto
   useEffect(() => {
     return () => {
@@ -88,12 +87,12 @@ const DataCharges = ({ onDataLoaded }) => {
           }
         } else {
           setError(
-            response?.mensaje || "No se pudieron cargar los datos del servidor",
+            response?.mensaje || "No se pudieron cargar los datos ",
           );
         }
       } catch (err) {
         console.error(" Error al cargar datos:", err);
-        setError(err.message || "Error al cargar los datos");
+        setError("Error al cargar los datos", err);
       } finally {
         setLoading(false);
       }
@@ -110,6 +109,7 @@ const DataCharges = ({ onDataLoaded }) => {
     onDataLoaded,
     NombreEjecutivo,
     lastFetchParams,
+    setError,
   ]);
   // Handlers para drag and drop
   const handleDragStart = (e, labelText) => {
@@ -172,20 +172,8 @@ const DataCharges = ({ onDataLoaded }) => {
       </div>
     );
   }
-  // Estado de error
-  if (error) {
-    return (
-      <div className="min-h-60 flex flex-col bg-surface border border-destructive/30 shadow-2xs rounded-xl">
-        <div className="flex flex-auto flex-col justify-center items-center p-4 md:p-5">
-          <div className="text-destructive text-center">
-            <IconError className="w-12 h-12 mx-auto mb-4" />
-            <p className="font-semibold">Error</p>
-            <p className="text-sm mt-2">{error}</p>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  if (error) return <ModalEmptyState>No se pudo cargar la información. Intenta de nuevo.</ModalEmptyState>;
+
   const getLabelColors = (color) => {
     switch (color) {
       case "blue":

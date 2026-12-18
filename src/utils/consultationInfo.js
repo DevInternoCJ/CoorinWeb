@@ -1,3 +1,5 @@
+import { useCatalogStore } from "../contextGlobal/catalogStore";
+
 const readField = (value, ...keys) => {
   for (const key of keys) {
     if (value?.[key] !== undefined && value?.[key] !== null) return value[key];
@@ -34,18 +36,21 @@ export const getExecutiveConsultations = (payload) => {
     : [];
 };
 
-export const filterExecutiveConsultations = (
-  payload,
-  { walletId, productId } = {},
-) =>
-  getExecutiveConsultations(payload).filter((item) => {
+// Igual que el legacy (CambiaCartera): consultas de la cartera o de cualquiera de sus productos.
+export const filterExecutiveConsultations = (payload, { walletId } = {}) => {
+  const walletProducts = new Set(
+    useCatalogStore
+      .getState()
+      .productos.filter((product) => String(product.idCartera ?? "") === String(walletId ?? ""))
+      .map((product) => String(product.idProducto)),
+  );
+  return getExecutiveConsultations(payload).filter((item) => {
+    if (walletId == null) return true;
     const itemWallet = readField(item, "idCartera", "IdCartera");
     const itemProduct = readField(item, "idProducto", "IdProducto");
-    return (
-      (walletId == null || String(itemWallet) === String(walletId)) &&
-      (productId == null || String(itemProduct) === String(productId))
-    );
+    return String(itemWallet) === String(walletId) || walletProducts.has(String(itemProduct));
   });
+};
 
 export const getConsultationWalletOptions = (payload) => {
   const wallets = new Map();

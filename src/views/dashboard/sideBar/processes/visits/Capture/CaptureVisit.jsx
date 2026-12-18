@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import GlobalModal from "../../../../../../components/Modal/GlobalModal";
+import ConfirmModal from "../../../../../../components/Modal/ConfirmModal";
 import FloatingSelect from "../../../../../../components/Select/FloatingSelect";
 import {
   getAddressesCapture,
   guardarVisitaCapturada,
   obtenerLatitudLongitud,
-} from "../../../../../../services/mark/Orochi/LokiServices";
+} from "../../../../../../services/mark/orochi/LokiServices";
 import { toast } from "sonner";
+import { ExclamationTriangleIcon, QuestionMarkCircleIcon } from "@heroicons/react/24/outline";
 import ConsorcioLogo from "../../../../../../assets/logo_coorin_7.svg";
 import CapturaVisitsF2 from "../Capture/CapturaVisitsF2";
 import CapturaVisitsF3 from "../Capture/CapturaVisitsF3";
@@ -20,7 +21,6 @@ import { useUserStore } from "../../../../../../contextGlobal/userStore";
 const CaptureVisit = ({
   mostrarTabla,
   setMostrarTabla,
-  tipoInformacion,
   cuentaData,
   setCuentaData,
 }) => {
@@ -200,9 +200,8 @@ const CaptureVisit = ({
       return;
     }
 
-    // TEMPORAL: Aplica para cartera 1 (originalmente solo cartera 7)
-    // TODO: Cambiar a parseInt(cartera) !== 7 cuando se termine de probar
-    if (parseInt(cartera) !== 1 && parseInt(cartera) !== 7) {
+    // Legacy: estas reglas solo aplican a la cartera 7.
+    if (parseInt(cartera) !== 7) {
       setMensajeDomicilio("Capture la información de la visita.");
       setMensajeColor("gray");
       setMostrarBtnCaptura(true);
@@ -218,10 +217,9 @@ const CaptureVisit = ({
       return;
     }
 
-    // TEMPORAL: Aplica para producto 1 (originalmente solo productos 2 o 3)
-    // TODO: Cambiar a idProducto !== 2 && idProducto !== 3 cuando se termine de probar
+    // Legacy: y solo a los productos 2 y 3.
     const idProducto = domicilioData.idProducto;
-    if (idProducto !== 1 && idProducto !== 2 && idProducto !== 3) {
+    if (idProducto !== 2 && idProducto !== 3) {
       setMensajeDomicilio("Capture la información de la visita.");
       setMensajeColor("gray");
       setMostrarBtnCaptura(true);
@@ -500,14 +498,13 @@ const CaptureVisit = ({
         setGruposHabilitados(true);
 
         // Verificar si mostrar F7 (Energía) - productos 52 o 22 (CFE)
-        // TEMPORAL: También producto 1 para pruebas
         const domicilios = res.data.domicilios || [];
         if (domicilios.length > 0) {
           const primerDomicilio = domicilios[0];
           const idProducto =
             primerDomicilio.idProducto || primerDomicilio.IdProducto;
           const mostrarEnergia =
-            idProducto === 52 || idProducto === 22 || idProducto === 1;
+            idProducto === 52 || idProducto === 22;
           setMostrarF7(mostrarEnergia);
         }
 
@@ -635,8 +632,9 @@ const CaptureVisit = ({
 
     // 9. Validar Visitador (máximo 4 caracteres)
     const visitador = dataF4.usuarioVisitador || "";
-    if (visitador.trim().length > 4) {
-      toast.error("El visitador debe tener máximo 4 caracteres.");
+    // Legacy: la clave consta de 4 letras mayúsculas.
+    if (visitador.trim().length !== 4) {
+      toast.error("Escriba la clave de visitador, consta de 4 letras mayúsculas.");
       return false;
     }
 
@@ -746,7 +744,7 @@ const CaptureVisit = ({
       let coordenadasNoEncontradas = false;
 
       const carteraNumero = parseInt(cartera, 10);
-      if (carteraNumero === 14 || carteraNumero === 24 || carteraNumero === 1) {
+      if (carteraNumero === 14 || carteraNumero === 24) {
         // Construir dirección completa para geocodificación
         const direccionCompleta = direccionSeleccionada;
 
@@ -908,23 +906,17 @@ const CaptureVisit = ({
     <div
       className={
         mostrarTabla
-          ? "w-[73.33vw] max-w-[1016px] flex flex-col items-center mx-auto"
-          : "w-[366px] max-w-full flex flex-col items-center mx-auto"
+          ? "w-full max-w-[1120px] flex flex-col items-center mx-auto"
+          : "w-full max-w-lg flex flex-col items-center mx-auto"
       }
       style={{ minHeight: 0, height: "auto" }}
     >
       {/* Layout dinámico según mostrarTabla (modal expandido) */}
       {mostrarTabla ? (
         <>
-          {/* Header con título arriba y logo alineado a la izquierda */}
-          <div className="w-full px-[1vw] pt-[0.5vw] pb-2 flex items-center gap-4">
-            <h2 className="text-lg font-semibold text-jerarquia3 truncate">
-              {tipoInformacion}
-            </h2>
-          </div>
-          <div className="flex flex-col w-full sm:grid sm:grid-cols-12 sm:items-center sm:gap-0 px-[1vw]">
+          <div className="grid w-full grid-cols-1 items-center gap-3 sm:grid-cols-12">
             {/* Logo alineado a la izquierda */}
-            <div className="w-full flex justify-center mb-2 sm:col-span-1 sm:w-auto sm:mb-0 sm:block">
+            <div className="hidden lg:col-span-1 lg:block">
               <img
                 src={ConsorcioLogo}
                 alt="Logo Coorin"
@@ -932,7 +924,7 @@ const CaptureVisit = ({
               />
             </div>
             {/* Cartera: más pequeño, responsive */}
-            <div className="relative w-full min-w-0 flex flex-col items-center mb-2 sm:col-span-3 sm:mb-0">
+            <div className="relative w-full min-w-0 flex flex-col items-center sm:col-span-5 lg:col-span-3">
               <FloatingSelect
                 id="cartera-visita-carga-select"
                 label="Cartera"
@@ -943,7 +935,7 @@ const CaptureVisit = ({
                 options={carterasOptions.map((item) => ({ value: item.value, label: item.label }))}
               />
             </div>
-            <div className="w-full flex flex-col items-center justify-center mb-2 sm:col-span-1 sm:w-[6vw] sm:ml-[1vw] sm:mb-0">
+            <div className="w-full flex flex-col items-center justify-center sm:col-span-2 lg:col-span-1">
               <label
                 htmlFor="porExpediente"
                 className="text-sm font-medium mb-[0.25rem] text-center flex items-center justify-center h-full"
@@ -968,7 +960,7 @@ const CaptureVisit = ({
                 title="cambia a Expediente"
               />
             </div>
-            <div className="relative w-full min-w-0 flex flex-col items-center justify-center mb-2 sm:col-span-3 sm:w-[8vw] sm:ml-[1vw] sm:mr-[-1vw] sm:mb-0">
+            <div className="relative w-full min-w-0 flex flex-col items-center justify-center sm:col-span-5 lg:col-span-3">
               <input
                 ref={cuentaInputRef}
                 id="cuentaInput"
@@ -1006,7 +998,7 @@ const CaptureVisit = ({
               </label>
             </div>
             {/* Dirección - dropdown animado */}
-            <div className="relative w-full max-w-lg flex flex-col items-center justify-center mb-2 sm:col-span-6 sm:w-[28vw] sm:ml-[-1vw] sm:mb-0">
+            <div className="relative flex w-full min-w-0 flex-col items-stretch justify-center sm:col-span-12 lg:col-span-4">
               <FloatingSelect
                 id="direccion-visita-select"
                 label="Dirección"
@@ -1140,8 +1132,8 @@ const CaptureVisit = ({
       ) : (
         <>
           {/* Layout original (modal pequeño) */}
-          <div className="flex flex-row items-center gap-6 w-full px-6 py-4">
-            <div className="flex-shrink-0">
+          <div className="flex flex-row items-center gap-4 w-full pb-4">
+            <div className="hidden shrink-0 sm:block">
               <img
                 src={ConsorcioLogo}
                 alt="Logo Coorin"
@@ -1149,9 +1141,6 @@ const CaptureVisit = ({
               />
             </div>
             <div className="flex flex-col flex-1 justify-center">
-              <h2 className="text-lg font-semibold text-jerarquia3 truncate mb-2">
-                {tipoInformacion}
-              </h2>
               <div className="flex flex-row w-full gap-4">
                 {/* Cartera - dropdown animado modal pequeño */}
                 <div className="relative min-w-0 flex-1">
@@ -1192,7 +1181,7 @@ const CaptureVisit = ({
               </div>
             </div>
           </div>
-          <div className="w-full px-6 pb-4">
+          <div className="w-full pb-4">
             <div className="flex flex-row gap-4 w-full items-center">
               {/* Cuenta/Expediente - input animado modal pequeño */}
               <div className="relative flex-1 justify-center">
@@ -1235,120 +1224,42 @@ const CaptureVisit = ({
         </>
       )}
 
-      {/* Modal de confirmación: Calles vacías */}
-      {modalCallesVacias && (
-        <GlobalModal isOpen={modalCallesVacias} onClose={handleCancelarModal} title="Calles sin capturar" mode="content" showHeader={false} showCloseButton={false} modalClassName="w-[min(92vw,32rem)] max-w-[calc(100vw-1rem)]">
-          <div className="w-full rounded-xl border border-border bg-surface p-4 text-foreground shadow-xl sm:p-6">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-warning/10">
-                <svg
-                  className="size-6 text-warning"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-                  />
-                </svg>
-              </div>
-              <h3 className="text-lg font-semibold text-foreground">
-                Calles sin capturar
-              </h3>
-            </div>
-            <p className="text-muted-foreground mb-2">
-              Las siguientes calles están vacías:
-            </p>
-            <p className="text-foreground font-medium mb-4 pl-4">
-              {callesVaciasTexto}
-            </p>
-            <p className="text-muted-foreground mb-6">
-              ¿Desea continuar de todas formas?
-            </p>
-            <div className="flex justify-end gap-3">
-              <button
-                type="button"
-                className="inline-flex items-center justify-center rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-foreground transition hover:bg-surface-secondary focus:outline-none focus:ring-2 focus:ring-jerarquia2"
-                onClick={handleCancelarModal}
-              >
-                No, regresar
-              </button>
-              <button
-                type="button"
-                className="inline-flex items-center justify-center rounded-lg border border-transparent bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:bg-jerarquia3 focus:outline-none focus:ring-2 focus:ring-jerarquia2"
-                onClick={handleConfirmarCallesVacias}
-              >
-                Sí, continuar
-              </button>
-            </div>
-          </div>
-        </GlobalModal>
-      )}
+      <ConfirmModal
+        isOpen={modalCallesVacias}
+        onClose={handleCancelarModal}
+        onConfirm={handleConfirmarCallesVacias}
+        title="Calles sin capturar"
+        icon={ExclamationTriangleIcon}
+        confirmText="Sí, continuar"
+        cancelText="No, regresar"
+      >
+        <p className="text-muted-foreground">Las siguientes calles están vacías:</p>
+        <p className="font-medium">{callesVaciasTexto}</p>
+        <p className="text-muted-foreground">¿Desea continuar de todas formas?</p>
+      </ConfirmModal>
 
-      {/* Modal de confirmación: Fecha de visita */}
-      {modalConfirmacionFecha && datosValidados && (
-        <GlobalModal isOpen={modalConfirmacionFecha && Boolean(datosValidados)} onClose={handleCancelarModal} title="Confirmar captura" mode="content" showHeader={false} showCloseButton={false} modalClassName="w-[min(92vw,32rem)] max-w-[calc(100vw-1rem)]">
-          <div className="w-full rounded-xl border border-border bg-surface p-4 text-foreground shadow-xl sm:p-6">
-            <div className="flex items-center gap-3 mb-4">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10">
-                <svg
-                  className="size-6 text-primary"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="2"
-                    d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-                  />
-                </svg>
-              </div>
-              <h3 className="text-lg font-semibold text-foreground">
-                Confirmar captura
-              </h3>
-            </div>
-            <p className="text-muted-foreground mb-2">
-              ¿Desea capturar la visita con fecha:
-            </p>
-            <p className="text-foreground font-bold text-lg mb-1 text-center">
-              {datosValidados.dataF4?.fechaVisita
-                ? new Date(
-                    datosValidados.dataF4.fechaVisita + "T00:00:00",
-                  ).toLocaleDateString("es-MX", {
-                    weekday: "long",
-                    year: "numeric",
-                    month: "long",
-                    day: "numeric",
-                  })
-                : ""}
-            </p>
-            <p className="text-muted-foreground text-sm mb-6 text-center">
-              {datosValidados.dataF4?.fechaVisita}
-            </p>
-            <div className="flex justify-end gap-3">
-              <button
-                type="button"
-                className="inline-flex items-center justify-center rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-foreground transition hover:bg-surface-secondary focus:outline-none focus:ring-2 focus:ring-jerarquia2"
-                onClick={handleCancelarModal}
-              >
-                No, cancelar
-              </button>
-              <button
-                type="button"
-                className="inline-flex items-center justify-center rounded-lg border border-transparent bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:bg-jerarquia3 focus:outline-none focus:ring-2 focus:ring-jerarquia2"
-                onClick={handleConfirmarFecha}
-              >
-                Sí, capturar
-              </button>
-            </div>
-          </div>
-        </GlobalModal>
-      )}
+      <ConfirmModal
+        isOpen={Boolean(modalConfirmacionFecha && datosValidados)}
+        onClose={handleCancelarModal}
+        onConfirm={handleConfirmarFecha}
+        title="Confirmar captura"
+        icon={QuestionMarkCircleIcon}
+        confirmText="Sí, capturar"
+        cancelText="No, cancelar"
+      >
+        <p className="text-muted-foreground">¿Desea capturar la visita con esta fecha?</p>
+        <p className="text-base font-semibold">
+          {datosValidados?.dataF4?.fechaVisita
+            ? new Date(`${datosValidados.dataF4.fechaVisita}T00:00:00`).toLocaleDateString("es-MX", {
+                weekday: "long",
+                year: "numeric",
+                month: "long",
+                day: "numeric",
+              })
+            : ""}
+        </p>
+        <p className="text-muted-foreground">{datosValidados?.dataF4?.fechaVisita}</p>
+      </ConfirmModal>
     </div>
   );
 };

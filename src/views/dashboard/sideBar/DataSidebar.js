@@ -174,6 +174,11 @@ const dataSidebar = {
               title: "Auditoría",
               icon: "DocumentArrowDownIcon",
             },
+            {
+              id: "5DD",
+              title: "Registro de errores",
+              icon: "ShieldCheckIcon",
+            },
           ],
         },
       ],

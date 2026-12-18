@@ -23,6 +23,15 @@ const catalogByField = {
   CausaNoPago: { idCatalogo: CONFIRMED_CATALOG_IDS.CAUSAS_NO_PAGO },
 };
 const bitOptions = [{ value: "1", label: "Sí" }, { value: "0", label: "No" }];
+// Operadores de dos caracteres primero para no partir "<=" en "<".
+const OPERATOR_PREFIX = /^(<=|>=|<>|!=|[=≠<>≤≥])\s*/;
+const OPERATOR_WITH_VALUE = /^(<=|>=|<>|!=|[=≠<>≤≥])\s*(.+)$/;
+// Separa "=1012,=1015" solo donde empieza otra expresión, para no partir valores con coma.
+const splitExpressions = (value) => String(value ?? "")
+  .split(/,\s*(?=<=|>=|<>|=|<|>)/)
+  .map((item) => item.trim().replace(/^(<=|>=|<>|=|<|>)\s+/, "$1"))
+  .filter(Boolean);
+const toDisplayOperator = (sign) => ({ "<=": "≤", ">=": "≥", "<>": "≠", "!=": "≠" })[sign] ?? sign;
 
 const ModalConsultaCuentasFiltros = ({
   onGetSituacionOptions,
@@ -32,8 +41,6 @@ const ModalConsultaCuentasFiltros = ({
   onFiltrosCountChange,
   fechaDesde = "",
   onFechaDesdeChange,
-  onExport,
-  canExport = false,
   onFiltrosChange,
   initialFilters,
   queueCriteria,
@@ -104,15 +111,18 @@ const ModalConsultaCuentasFiltros = ({
 
     const isCatalogValue = Boolean(catalogByField[campoSeleccionado]);
     const isBitValue = cuenta === "Cuenta" && campoSeleccionado === "Bloqueo";
+    // Legacy (frmCuentas): en "Producto" con = o ≠ el valor se compara como texto (lista IN),
+    // y solo con <, >, ≤, ≥ se trata como número o fecha.
+    const esRango = !["=", "≠"].includes(operador);
     const inferredType = isCatalogValue
       ? "catalogo"
       : isBitValue
         ? "bit"
         : cuenta === "Conteos"
           ? "numero"
-          : cuenta === "Fechas" || /^\d{4}-\d{2}-\d{2}$/.test(String(niegan))
+          : cuenta === "Fechas" || (esRango && /^\d{4}-\d{2}-\d{2}$/.test(String(niegan)))
             ? "fecha"
-            : cuenta === "Producto" && !Number.isNaN(Number(niegan))
+            : cuenta === "Producto" && esRango && !Number.isNaN(Number(niegan))
               ? "numero"
               : "texto";
     const rawValue = String(niegan).trim();
@@ -126,11 +136,19 @@ const ModalConsultaCuentasFiltros = ({
 
     if (filtroExistente) {
       // Extraer los operadores ya usados en el filtro existente
-      const operadoresUsados = filtroExistente.valores
-        .split(", ")
+      // Se leen de apiValores: los filtros guardados muestran IDs y operadores ASCII (<= >= <>) en `valores`.
+      const expresionesUsadas = splitExpressions(
+        filtroExistente.apiValores
+          || `${filtroExistente.operador}${filtroExistente.idValor ?? filtroExistente.valorTexto ?? ""}`,
+      );
+      if (["=", "≠"].includes(operador) && expresionesUsadas.includes(apiExpression)) {
+        toast.warning("Este valor ya fue agregado al filtro");
+        return;
+      }
+      const operadoresUsados = expresionesUsadas
         .map((v) => {
-          const match = v.match(/^([=≠><]+)\s*/);
-          return match ? match[1] : null;
+          const match = v.match(OPERATOR_PREFIX);
+          return match ? toDisplayOperator(match[1]) : null;
         })
         .filter(Boolean);
 
@@ -281,11 +299,11 @@ const ModalConsultaCuentasFiltros = ({
       // Validación especial: Si el PRIMER operador fue "≠", no permitir agregar operadores de comparación
       if (cuenta !== "Cuenta" && operadoresUsados.length > 0) {
         // Obtener el primer operador usado
-        const primerOperador = filtroExistente.operador.split(",")[0];
+        const primerOperador = toDisplayOperator(String(filtroExistente.operador ?? "").split(",")[0]);
 
         // Si el primer operador fue "≠" y el actual es de comparación, no permitir
         if (primerOperador === "≠") {
-          const operadoresComparacion = ["<", ">", "<=", ">="];
+          const operadoresComparacion = ["<", ">", "≤", "≥"];
           if (operadoresComparacion.includes(operador)) {
             toast.error(
               'No se puede concatenar el operador "' +
@@ -310,12 +328,12 @@ const ModalConsultaCuentasFiltros = ({
 
       // Definir las reglas de operadores complementarios
       const operadoresComplementarios = {
-        "<": [">", ">=", "≠"],
-        ">": ["<", "<=", "≠"],
-        "<=": [">", ">=", "≠"],
-        ">=": ["<", "<=", "≠"],
+        "<": [">", "≥", "≠"],
+        ">": ["<", "≤", "≠"],
+        "≤": [">", "≥", "≠"],
+        "≥": ["<", "≤", "≠"],
         "=": ["≠"],
-        "≠": ["=", "<", ">", "<=", ">="],
+        "≠": ["=", "<", ">", "≤", "≥"],
       };
 
       // Validar compatibilidad de operadores
@@ -334,9 +352,10 @@ const ModalConsultaCuentasFiltros = ({
       // Verificar si el valor ya está en la lista
       const valoresConOperador = filtroExistente.valores.split(", ");
       const valorDuplicado = valoresConOperador.some((v) => {
-        const match = v.match(/^([=≠><]+)\s*(.+)$/);
+        const match = v.match(OPERATOR_WITH_VALUE);
         if (match) {
-          const [, opExistente, valExistente] = match;
+          const [, rawOperator, valExistente] = match;
+          const opExistente = toDisplayOperator(rawOperator);
           // Solo validar duplicados para operadores de igualdad (= y ≠)
           // Para operadores de comparación (<, >, <=, >=) permitir el mismo valor
           if (
@@ -394,28 +413,32 @@ const ModalConsultaCuentasFiltros = ({
     }
   }, [selectedConsultFilter, onGetSituacionOptions]);
 
-  // Limpiar la selección cuando cambie el tipo de filtro
-  React.useEffect(() => {
+  // Al cambiar el concepto, ConsultFilter notifica después el primer campo disponible.
+  const handleConceptoChange = (event) => {
+    const concepto = event.target.value;
+    setCuenta(concepto);
     setSelectedConsultFilter(null);
-    setCampoSeleccionado(cuenta === "Cuenta" ? "Situación" : "");
+    setCampoSeleccionado(concepto === "Cuenta" ? "Situación" : "");
     setNiegan("");
-    if (onGetSituacionOptions) {
-      onGetSituacionOptions([]);
-    }
-    // Actualizar el operador según el tipo de filtro
-    if (cuenta === "Cuenta") {
-      setOperador("=");
-    } else {
-      setOperador(">");
-    }
-  }, [cuenta, onGetSituacionOptions]);
+    setOperador(concepto === "Cuenta" ? "=" : ">");
+    onGetSituacionOptions?.([]);
+  };
 
+  // Sin campos disponibles (p. ej. un producto sin columnas) no debe quedar una selección anterior.
+  const handleAllOptionsLoaded = (options) => {
+    if (!options.length) {
+      setSelectedConsultFilter(null);
+      setCampoSeleccionado("");
+      onGetSituacionOptions?.([]);
+    }
+    onGetAllAvailableOptions?.(options);
+  };
+
+  // El campo elegido se conserva: el selector lo sigue mostrando al cambiar de cartera o producto.
   React.useEffect(() => {
     setFiltros([]);
     setNiegan("");
-    setSelectedConsultFilter(null);
-    onGetSituacionOptions?.([]);
-  }, [idCartera, idProducto, onGetSituacionOptions]);
+  }, [idCartera, idProducto]);
 
   // Cargar opciones de "Niegan acreditado" cuando se seleccione "Cuenta"
   React.useEffect(() => {
@@ -464,8 +487,8 @@ const ModalConsultaCuentasFiltros = ({
 
   return (
     <>
-      <fieldset className={`min-w-0 ${!enabled ? "opacity-60" : ""}`}>
-      <div className="bg-surface rounded-lg p-3 h-auto min-h-[400px] flex flex-col">
+      <fieldset className={`flex min-h-0 min-w-0 flex-1 flex-col ${!enabled ? "opacity-60" : ""}`}>
+      <div className="bg-surface rounded-lg p-3 min-h-[18rem] lg:min-h-0 flex flex-1 flex-col">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 mb-3 flex-shrink-0">
           <IconCircular
             bgColor="bg-iconCircular dark:bg-iconCircularDark"
@@ -502,15 +525,6 @@ const ModalConsultaCuentasFiltros = ({
             <div className="flex flex-row items-center gap-2 w-full sm:w-auto">
               <button
                 type="button"
-                className="btn-success flex-1 sm:flex-none h-[38px] px-3.5 text-xs font-medium rounded-lg flex items-center justify-center"
-                onClick={onExport}
-                disabled={!canExport}
-                title={canExport ? "Exportar resultados" : "Realice una consulta para exportar"}
-              >
-                Exportar
-              </button>
-              <button
-                type="button"
                 className="btn-info flex-1 sm:flex-none h-[38px] px-3.5 text-xs font-medium rounded-lg flex items-center justify-center"
                 onClick={agregarFiltro}
               >
@@ -540,7 +554,7 @@ const ModalConsultaCuentasFiltros = ({
               id="cuenta-select"
               label="Concepto"
               value={cuenta}
-              onChange={(e) => setCuenta(e.target.value)}
+              onChange={handleConceptoChange}
               required
               options={[
                 { value: "Cuenta", label: "Cuenta" },
@@ -562,7 +576,7 @@ const ModalConsultaCuentasFiltros = ({
                 setNiegan("");
               }
             }}
-            onAllOptionsLoaded={onGetAllAvailableOptions}
+            onAllOptionsLoaded={handleAllOptionsLoaded}
             id="situacion-select"
             filterType={cuenta}
             idProducto={idProducto}
@@ -646,7 +660,7 @@ const ModalConsultaCuentasFiltros = ({
         </div>
 
         <div
-          className="flex-1 overflow-y-auto overflow-x-auto scrollbar-gray h-[150px]"
+          className="flex-1 overflow-y-auto overflow-x-auto scrollbar-gray"
           style={{ minHeight: 0 }}
         >
           <table className="modal-table">

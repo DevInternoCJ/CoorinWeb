@@ -4,7 +4,7 @@ import CatalogSelect from "../../../../../components/Select/CatalogSelect";
 import {
   GetInfoEditComments,
   PutEditComments,
-} from "../../../../../services/mark/Orochi/LokiServices";
+} from "../../../../../services/mark/orochi/LokiServices";
 
 const TabEditComment = () => {
   const [cartera, setCartera] = useState("");
@@ -61,19 +61,16 @@ const TabEditComment = () => {
     const gestionSeleccionada = gestiones[selectedRow];
     const currentSelectedIndex = selectedRow;
 
-    // Obtener fecha actual del sistema local en formato YYYY-MM-DD
-    const hoy = new Date();
-    const fechaSistema = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}-${String(hoy.getDate()).padStart(2, "0")}`;
+    // Legacy (EditarComentario): solo cambia el texto; la fecha del comentario se conserva.
+    const fechaOriginal = gestionSeleccionada.Fecha ? gestionSeleccionada.Fecha.split("T")[0] : "";
 
     const params = {
       comentario: comentario,
       idCuenta: cuenta,
       idCartera: parseInt(cartera),
-      fechaOriginal: gestionSeleccionada.Fecha
-        ? gestionSeleccionada.Fecha.split("T")[0]
-        : "",
+      fechaOriginal,
       segundoInsert: gestionSeleccionada.Hora || "",
-      fechaNueva: fechaSistema,
+      fechaNueva: fechaOriginal,
     };
 
     console.log("Parámetros a enviar al endpoint PutEditComments:", params);

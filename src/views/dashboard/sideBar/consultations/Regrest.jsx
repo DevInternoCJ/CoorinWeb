@@ -4,7 +4,7 @@ import FloatingInput from "../../../../components/Select/FloatingInput";
 import CatalogSelect from "../../../../components/Select/CatalogSelect";
 import {
   getRegrest,
-} from "../../../../services/mark/Orochi/LokiServices";
+} from "../../../../services/mark/orochi/LokiServices";
 import { toast } from "sonner";
 
 const RegrestContent = ({ growModal, isExpanded }) => {

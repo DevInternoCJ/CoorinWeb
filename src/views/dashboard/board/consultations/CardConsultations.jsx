@@ -43,9 +43,11 @@ const CardConsultations = ({ onModalOpen, onModalClose }) => {
         if (onModalClose) onModalClose();
     };
 
-    const CardTile = ({ catalog, onClick }) => {
+    // Función y no componente: definido aquí se volvería a montar (y animar) en cada render.
+    const renderCard = (catalog, onClick) => {
         return (
             <div
+                key={catalog.id}
                 className="card card-sm sm:max-w-sm rounded-2xl p-2 xl:max-w-none transition-transform duration-200 ease-out hover:scale-[1.02] motion-reduce:transition-none motion-reduce:hover:scale-100 group relative overflow-visible animated-border cursor-pointer shadow-none h-[156px] min-h-[156px] flex flex-col justify-between"
                 style={{ backgroundColor: `var(--${catalog.color})` }}
                 tabIndex={0}
@@ -118,9 +120,9 @@ const CardConsultations = ({ onModalOpen, onModalClose }) => {
         <>
             {DataDashConsul.map((catalog) =>
                 catalog.title === "Cuentas" ? (
-                    <CardTile key={catalog.id} catalog={catalog} onClick={() => handleOpenModal(setOpen, "Cuentas")} />
+                    renderCard(catalog, () => handleOpenModal(setOpen, "Cuentas"))
                 ) : (
-                    <CardTile key={catalog.id} catalog={catalog} onClick={() => {
+                    renderCard(catalog, () => {
                         if (catalog.title === "Productividad") {
                             handleOpenModal(setOpenProductividad, "Productividad");
                         } else if (catalog.title === "Generales") {
@@ -135,7 +137,7 @@ const CardConsultations = ({ onModalOpen, onModalClose }) => {
                             setActiveModalName(catalog.title);
                             alert(`Click en ${catalog.title}`);
                         }
-                    }} />
+                    })
                 )
             )}
             <ModalBaseCuentas open={open} onClose={() => handleCloseModal(setOpen)}>

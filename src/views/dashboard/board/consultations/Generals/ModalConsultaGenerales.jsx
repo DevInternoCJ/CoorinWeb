@@ -1,27 +1,28 @@
 import React, { useState } from "react";
-import { IconGenerales } from "../IconesConsultations";
-import CatalogSelect from "../../../../../components/Select/CatalogSelect";
+import { useUserStore } from "../../../../../contextGlobal/userStore";
 import QueryBuilder from "../QueryBuilder";
+import ModalConsultaGeneralesHeader from "./ModalConsultaGeneralesHeader";
 
-export default function ModalConsultaGenerales({ onClose }) {
+export default function ModalConsultaGenerales() {
+  const jerarquia = useUserStore((state) => state.user?.Jerarquía ?? state.user?.jerarquia ?? 0);
   const [idCartera, setIdCartera] = useState("");
   const [idProducto, setIdProducto] = useState("");
-  const [result, setResult] = useState(null);
+  const [tipoResultado, setTipoResultado] = useState("1");
+
   return (
-    <div className="modal-xl-container flex h-full min-h-0 max-h-[calc(100dvh-1rem)] w-full flex-col gap-4 overflow-hidden bg-surface-modal p-4 sm:p-5">
-      <header className="flex shrink-0 items-center justify-between border-b border-border pb-3">
-        <h2 className="flex items-center gap-2 text-xl font-semibold text-jerarquia3">
-          <IconGenerales className="size-6" />
-          Consulta generales
-        </h2>
-        <button type="button" onClick={onClose} aria-label="Cerrar" className="inline-flex size-9 items-center justify-center rounded-lg text-2xl text-muted-foreground transition-colors hover:bg-surface-secondary hover:text-destructive focus:outline-none focus:ring-2 focus:ring-jerarquia2">×</button>
-      </header>
-      <section className="grid shrink-0 grid-cols-1 gap-3 rounded-lg border border-border bg-surface p-3 md:grid-cols-2" aria-label="Parámetros de consulta">
-        <CatalogSelect id="generales-cartera" label="Cartera" value={idCartera} onChange={(e) => { setIdCartera(e.target.value); setIdProducto(""); }} required />
-        <CatalogSelect type="producto" id="generales-producto" label="Producto (opcional)" idCartera={idCartera} value={idProducto} onChange={(e) => setIdProducto(e.target.value)} />
-      </section>
-      <div className="min-h-0 flex-1 overflow-hidden"><QueryBuilder idCartera={idCartera} idProducto={idProducto} onResult={setResult} /></div>
-      {result && <div className="sr-only" aria-live="polite">Consulta completada</div>}
+    <div className="flex w-full min-w-0 flex-col gap-3">
+      <div className="shrink-0">
+        <ModalConsultaGeneralesHeader
+          jerarquia={jerarquia}
+          tipoResultado={tipoResultado}
+          onTipoResultadoChange={setTipoResultado}
+          idCartera={idCartera}
+          onCarteraChange={(value) => { setIdCartera(value); setIdProducto(""); }}
+          idProducto={idProducto}
+          onProductoChange={setIdProducto}
+        />
+      </div>
+      <QueryBuilder idCartera={idCartera} idProducto={idProducto} tipoResultado={tipoResultado} />
     </div>
   );
 }

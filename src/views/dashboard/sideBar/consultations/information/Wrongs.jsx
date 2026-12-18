@@ -1,3 +1,4 @@
+import { notificarError } from "../../../../../utils/avisarError";
 import React, { useState, useEffect } from "react";
 import FloatingSelect from "../../../../../components/Select/FloatingSelect";
 import FloatingInput from "../../../../../components/Select/FloatingInput";
@@ -5,9 +6,10 @@ import { toast } from "sonner";
 import {
   getCatalogoValueCard,
   getWrongsInformation,
-} from "../../../../../services/mark/Orochi/LokiServices";
+} from "../../../../../services/mark/orochi/LokiServices";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
 import { minimumInformationDate } from "../../../../../utils/consultationInfo";
+import { exportFromAPIResponse } from "../../../../../utils/ExcelExporter";
 
 const WrongsContent = ({ mostrarTabla, setMostrarTabla }) => {
   // estado 'buscado' no usado -- eliminado para evitar warnings
@@ -29,6 +31,7 @@ const WrongsContent = ({ mostrarTabla, setMostrarTabla }) => {
   // Memorizar los parámetros actuales
   const [cartera] = useState(() => {
     const saved = localStorage.getItem("selectedCartera");
+    if (idCartera) return idCartera;
     return saved ? parseInt(saved, 10) : idCartera;
   });
   const minDate = minimumInformationDate(cartera);
@@ -100,7 +103,6 @@ const WrongsContent = ({ mostrarTabla, setMostrarTabla }) => {
       setParamsGuardados(searchParams);
       localStorage.setItem("wrongsParams", JSON.stringify(searchParams));
       setMostrarTabla(true);
-      return;
     }
     setLoadingTabla(true);
     setErrorTabla(null);
@@ -129,7 +131,7 @@ const WrongsContent = ({ mostrarTabla, setMostrarTabla }) => {
       try {
         json = JSON.parse(text);
       } catch (e) {
-        setErrorTabla("Error al procesar la respuesta del servidor.", e);
+        notificarError("No se pudo procesar la respuesta del servidor.", e);
         setLoadingTabla(false);
         return;
       }
@@ -144,8 +146,7 @@ const WrongsContent = ({ mostrarTabla, setMostrarTabla }) => {
         return;
       }
       if (
-        err?.response?.status === 404 &&
-        err?.response?.statusText === "Not Found"
+        err?.response?.status === 404
       ) {
         setErrorTabla("No se encontraron resultados.");
         toast.warning(
@@ -158,6 +159,22 @@ const WrongsContent = ({ mostrarTabla, setMostrarTabla }) => {
     } finally {
       setLoadingTabla(false);
       setAbortController(null);
+    }
+  };
+
+  // Legacy: btnExportar manda a Excel lo que muestra el grid.
+  const handleExportar = async () => {
+    if (!tablaData.length) return;
+    const toastId = toast.loading("Exportando datos erróneos...");
+    try {
+      await exportFromAPIResponse(tablaData, `datos_erroneos_${desde}_a_${hasta}`, {
+        consultaName: "Datos Erróneos",
+        showToast: false,
+      });
+      toast.success("Archivo exportado correctamente.", { id: toastId });
+    } catch (error) {
+      toast.dismiss(toastId);
+      notificarError("No se pudo exportar el archivo.", error);
     }
   };
 
@@ -298,6 +315,14 @@ const WrongsContent = ({ mostrarTabla, setMostrarTabla }) => {
                   disabled={loadingTabla}
                 >
                   {loadingTabla ? "Buscando..." : "Buscar"}
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary ms-2 inline-flex w-auto items-center justify-center gap-x-2 rounded-lg px-3 py-2 text-sm font-medium shadow-sm"
+                  onClick={handleExportar}
+                  disabled={loadingTabla || !tablaData.length}
+                >
+                  Exportar
                 </button>
               </div>
             </div>

@@ -1,8 +1,9 @@
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import ReusableModal from "../../../../../components/Modal/GlobalModal";
+import FloatingSelect from "../../../../../components/Select/FloatingSelect";
 import ModalEncargadosContent from "../Encargados/ModalEncargadosContent";
 import { IconEncargados } from "../IconesEjecutives";
-import { obetenerDropdownsEncargados } from "../../../../../services/mark/Orochi/LokiServices";
+import { obetenerDropdownsEncargados } from "../../../../../services/mark/orochi/LokiServices";
 import CatalogService from "../../../../../services/catalogs/CatalogService";
 import { toast } from "sonner";
 
@@ -24,8 +25,7 @@ const EncargadosModal = ({
   const [encargadosFiltrados, setEncargadosFiltrados] = useState([]);
   const [selectedEncargado, setSelectedEncargado] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [error] = useState(null);
-  const [isChangingAssignment, setIsChangingAssignment] = useState(false);
+  const [isChangingAssignment] = useState(false);
 
   // Ref para controlar si ya se mostró el toast
   const toastShownRef = useRef(false);
@@ -140,142 +140,45 @@ const EncargadosModal = ({
     }
   }, [cartera, producto, filtrarEncargados, encargadosOriginales]);
 
-  // Lógica real para cambiar encargado
-  const handleCambiarAsignacion = async () => {
-    try {
-      // Validar que hay encargados seleccionados (simulación, aquí podrías usar tu lógica real)
-      if (
-        !selectedEncargado ||
-        selectedEncargado === "VACIO" ||
-        selectedEncargado === "Null"
-      ) {
-        toast.warning("Selecciona un encargado válido.");
-        return;
-      }
-      setIsChangingAssignment(true);
-      // Aquí iría la lógica real de asignación, por ejemplo:
-      // await AsignaEncargados(...);
-      // Simulación de éxito:
-      setTimeout(() => {
-        setContadorEncargados((prev) => ({
-          ...prev,
-          asignados: prev.asignados + 1,
-        }));
-        toast.success("Encargado asignado correctamente.");
-        setIsChangingAssignment(false);
-      }, 1000);
-    } catch {
-      toast.error("Error al cambiar el encargado.");
-      setIsChangingAssignment(false);
-    }
-  };
 
   // Dropdowns como componentes JSX
   const carteraSelector = (
-    <div className="relative mb-0 w-full md:w-auto">
-      <select
-        className="peer p-4 pe-9 block w-full bg-surface-secondary border-transparent rounded-lg text-base focus:outline-none focus:ring-2 focus:ring-jerarquia1 focus:border-jerarquia1 disabled:opacity-50 disabled:pointer-events-none"
-        style={{ minHeight: "3.2rem" }}
-        value={cartera}
-        onChange={(e) => {
-          setCartera(e.target.value);
-        }}
-        id="cartera-select-header"
-      >
-        {carteras.length === 0 && <option value="" disabled hidden></option>}
-        {carteras.map((c) => (
-          <option key={c} value={c}>
-            {c}
-          </option>
-        ))}
-      </select>
-      <label
-        htmlFor="cartera-select-header"
-        className="absolute top-0 start-0 p-2 h-full truncate pointer-events-none transition ease-in-out duration-100 border border-transparent peer-disabled:opacity-50 peer-disabled:pointer-events-none peer-focus:text-xs peer-focus:-translate-y-1.5 peer-focus:text-muted-foreground peer-not-placeholder-shown:text-xs peer-not-placeholder-shown:-translate-y-1.5 peer-not-placeholder-shown:text-muted-foreground"
-      >
-        Cartera
-      </label>
-    </div>
+    <FloatingSelect
+      id="cartera-select-header"
+      label="Cartera"
+      value={cartera}
+      onChange={(e) => setCartera(e.target.value)}
+      options={carteras}
+    />
   );
 
   const productoSelector = (
-    <div className="relative mb-0 w-full md:w-auto">
-      <select
-        className="peer p-4 pe-9 block w-full bg-surface-secondary border-transparent rounded-lg text-base focus:outline-none focus:ring-2 focus:ring-jerarquia1 focus:border-jerarquia1 disabled:opacity-50 disabled:pointer-events-none"
-        style={{ minHeight: "3.2rem" }}
-        value={producto}
-        onChange={(e) => {
-          setProducto(e.target.value);
-        }}
-        id="producto-select-header"
-      >
-        {productos.length === 0 && <option value="" disabled hidden></option>}
-        {productos.map((p) => (
-          <option key={p} value={p}>
-            {p}
-          </option>
-        ))}
-      </select>
-      <label
-        htmlFor="producto-select-header"
-        className="absolute top-0 start-0 p-2 h-full truncate pointer-events-none transition ease-in-out duration-100 border border-transparent peer-disabled:opacity-50 peer-disabled:pointer-events-none peer-focus:text-xs peer-focus:-translate-y-1.5 peer-focus:text-muted-foreground peer-not-placeholder-shown:text-xs peer-not-placeholder-shown:-translate-y-1.5 peer-not-placeholder-shown:text-muted-foreground"
-      >
-        Producto
-      </label>
-    </div>
+    <FloatingSelect
+      id="producto-select-header"
+      label="Producto"
+      value={producto}
+      onChange={(e) => setProducto(e.target.value)}
+      options={productos}
+    />
   );
 
+  const encargadoOptions = (encargadosFiltrados ?? [])
+    .slice()
+    .sort((a, b) => (a.nombreEjecutivo || "").localeCompare(b.nombreEjecutivo || ""))
+    .map((item) => ({ value: item.idEjecutivo, label: item.nombreEjecutivo }));
+
   const encargadoSelector = (
-    <div className="relative mb-0 w-full md:w-auto">
-      {loading ? (
-        <div className="p-4 text-muted-foreground">Cargando encargados...</div>
-      ) : error ? (
-        <div className="p-4 text-red-500">{error}</div>
-      ) : (
-        <>
-          <select
-            className="peer p-4 pe-9 block w-full bg-surface-secondary border-transparent rounded-lg text-base focus:outline-none focus:ring-2 focus:ring-jerarquia1 focus:border-jerarquia1 disabled:opacity-50 disabled:pointer-events-none"
-            style={{ minHeight: "3.2rem" }}
-            value={
-              selectedEncargado ||
-              (encargadosFiltrados && encargadosFiltrados.length > 0
-                ? ""
-                : "VACIO")
-            }
-            onChange={(e) => setSelectedEncargado(e.target.value)}
-            id="encargado-select-header"
-          >
-            {encargadosFiltrados && encargadosFiltrados.length > 0 ? (
-              <>
-                {selectedEncargado ? null : (
-                  <option value="">Seleccionar...</option>
-                )}
-                {encargadosFiltrados
-                  .slice()
-                  .sort((a, b) =>
-                    (a.nombreEjecutivo || "").localeCompare(
-                      b.nombreEjecutivo || "",
-                    ),
-                  )
-                  .map((item) => (
-                    <option key={item.idEjecutivo} value={item.idEjecutivo}>
-                      {item.nombreEjecutivo}
-                    </option>
-                  ))}
-              </>
-            ) : (
-              <option value="Null"></option>
-            )}
-          </select>
-          <label
-            htmlFor="encargado-select-header"
-            className="absolute top-0 start-0 p-2 h-full truncate pointer-events-none transition ease-in-out duration-100 border border-transparent peer-disabled:opacity-50 peer-disabled:pointer-events-none peer-focus:text-xs peer-focus:-translate-y-1.5 peer-focus:text-muted-foreground peer-not-placeholder-shown:text-xs peer-not-placeholder-shown:-translate-y-1.5 peer-not-placeholder-shown:text-muted-foreground"
-          >
-            Encargado
-          </label>
-        </>
-      )}
-    </div>
+    <>
+      <FloatingSelect
+        id="encargado-select-header"
+        label="Encargado"
+        value={selectedEncargado || ""}
+        onChange={(e) => setSelectedEncargado(e.target.value)}
+        options={encargadoOptions}
+        disabled={loading}
+        placeholder={loading ? "Cargando encargados…" : encargadoOptions.length ? "Seleccionar…" : "Sin encargados"}
+      />
+    </>
   );
 
   // Estado para el contador filtrado y el nodo raíz desde el content
@@ -308,8 +211,8 @@ const EncargadosModal = ({
       className={`btn-success w-full sm:w-auto sm:min-w-[120px] px-4 py-2 text-base font-medium rounded-lg shadow-sm flex justify-center${
         isChangingAssignment || loading ? " opacity-70 cursor-not-allowed" : ""
       }`}
-      onClick={handleCambiarAsignacionContent || handleCambiarAsignacion}
-      disabled={isChangingAssignment || loading}
+      onClick={() => handleCambiarAsignacionContent?.()}
+      disabled={isChangingAssignment || loading || !handleCambiarAsignacionContent}
     >
       {isChangingAssignment ? "Procesando..." : "Cambiar"}
     </button>
@@ -334,13 +237,11 @@ const EncargadosModal = ({
     <ReusableModal
       isOpen={isOpen}
       onClose={onClose}
-      size="encargados"
-      showHeader={true}
-      title="Encargado - Coorin"
+      size="lg"
+      bodyLayout="fill"
+      title="Encargado"
       icon={IconEncargados}
-      iconClassName="text-jerarquia3"
       headerProps={{
-        titleClassName: "text-jerarquia3",
         carteraSelector,
         productoSelector,
         encargadoSelector,
@@ -348,19 +249,20 @@ const EncargadosModal = ({
         nodoEjecutivoHeader,
         cambiarButton,
       }}
-      showFooter={true}
       enableBounce={enableBounce}
       enableShakeOnBackdropClick={enableShakeOnBackdropClick}
       enableBounceOnBackdropOrEscape={enableBounceOnBackdropOrEscape}
       closeOnBackdropClick={closeOnBackdropClick}
-      contentClassName="modal-scroll-body flex min-h-0 flex-col gap-4 overflow-y-auto"
-      modalClassName="modal-stable-size border-0 shadow-2xl overflow-hidden"
       {...props}
     >
       <ModalEncargadosContent
         onContadorChange={handleContadorChange}
         onNodoEjecutivoHeaderChange={handleNodoEjecutivoHeaderChange}
         onCambiarAsignacionCallback={handleCambiarAsignacionCallback}
+        cartera={cartera}
+        producto={producto}
+        selectedEncargado={selectedEncargado}
+        encargados={encargadosFiltrados}
       />
     </ReusableModal>
   );

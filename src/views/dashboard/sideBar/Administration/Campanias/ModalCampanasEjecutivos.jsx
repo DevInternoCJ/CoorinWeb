@@ -3,7 +3,7 @@ import {
   obetenerJerarquiaEncargados,
   asignaEjecutivoCampanas,
   UsuarioRestante,
-} from "../../../../../services/mark/Orochi/LokiServices";
+} from "../../../../../services/mark/orochi/LokiServices";
 import { toast } from "sonner";
 
 const updateExecutiveAssignment = (executives, idEjecutivo, asignado) =>
@@ -38,13 +38,25 @@ const ModalConsultaCuentasColumnas = ({ idCampaña, nombreCampaña }) => {
         if (!idEjecutivo) return;
         const data = await obetenerJerarquiaEncargados(idEjecutivo);
         // Mapeo: estructura completa según el endpoint
+        // Legacy (frmCampañas): lista plana con todos los descendientes, para que el estado
+        // Asignado/Restantes de UsuarioRestante llegue a cualquier nivel.
+        const aplanar = (lista) => (Array.isArray(lista) ? lista : []).flatMap((e) => [
+          e,
+          ...aplanar(e.subordinados ?? e.Subordinados),
+        ]);
+        const vistos = new Set();
         const mapped = Array.isArray(data)
-          ? data.map((e) => ({
+          ? aplanar(data).filter((e) => {
+              const id = e.idEjecutivo || e.idejecutivo || e.id;
+              if (!id || vistos.has(id)) return false;
+              vistos.add(id);
+              return true;
+            }).map((e) => ({
               usuario: e.usuario || e.Usuario || "",
               nombreEjecutivo: e.nombreEjecutivo || "",
               asignado: e.asignado ?? false,
               restantes: e.restantes ?? 0,
-              subordinados: Array.isArray(e.subordinados) ? e.subordinados : [],
+              subordinados: [],
               idEjecutivo: e.idEjecutivo || e.idejecutivo || e.id || "",
               idEncargado: e.idEncargado || null,
               sesionAbierta: e.sesionAbierta ?? false,

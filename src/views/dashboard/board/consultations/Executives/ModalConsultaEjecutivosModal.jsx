@@ -1,6 +1,11 @@
-import React, { useState, useEffect } from "react";
+import { useErrorToast } from "../../../../../hooks/useErrorToast";
+import React, { useState, useEffect, useMemo } from "react";
 import ReusableModal from "../../../../../components/Modal/GlobalModal";
-import DefaultModalHeader from "../../../../../components/Modal/DefaultModalHeader";
+import ModalEmptyState from "../../../../../components/Modal/ModalEmptyState";
+import TablaResultados from "../Counts/TablaResultados";
+import { crearExcelConTabla } from "../../../../../utils/excelConTabla";
+import { minimumInformationDate } from "../../../../../utils/consultationInfo";
+import FloatingSelect from "../../../../../components/Select/FloatingSelect";
 import CatalogSelect from "../../../../../components/Select/CatalogSelect";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
 import { IconEjecutivos } from "../../../board/consultations/IconesConsultations";
@@ -9,7 +14,7 @@ import {
   ReportEjecutives,
   obetenerJerarquiaEncargados,
   obetenerDropdownsEncargados,
-} from "../../../../../services/mark/Orochi/LokiServices";
+} from "../../../../../services/mark/orochi/LokiServices";
 
 // Puedes importar íconos si lo deseas, por ejemplo:
 // import { UserGroupIcon } from '@heroicons/react/24/outline';
@@ -44,14 +49,24 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
   const [desde, setDesde] = useState(firstDayISO);
   const [hasta, setHasta] = useState(yesterdayISO);
   const [indicador, setIndicador] = useState("Todos");
+  const [porcentajes, setPorcentajes] = useState(false);
   const [resultados, setResultados] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useErrorToast();
   const [visibleColumns, setVisibleColumns] = useState(null); // null = todas
   const [encargadosOptions, setEncargadosOptions] = useState([]);
   const [rawJerarquia, setRawJerarquia] = useState([]);
   const [dropdownsEncargados, setDropdownsEncargados] = useState([]);
-  const [selectedRowKey, setSelectedRowKey] = useState(null);
+  // Criterios de la última búsqueda: distingue "aún no se consulta" de "consulta sin registros".
+  const [lastSearch, setLastSearch] = useState(null);
+  const minDesde = minimumInformationDate(cartera);
+
+  // Igual que los handlers de cambio del legacy: un filtro distinto invalida el resultado mostrado.
+  const resetResults = () => {
+    setResultados([]);
+    setLastSearch(null);
+    setError(null);
+  };
 
   useEffect(() => {
     if (!isOpen) return;
@@ -77,6 +92,11 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
       }
       if (hasta > yesterdayISO) {
         setError("La fecha final no puede ser hoy ni en el futuro");
+        setLoading(false);
+        return;
+      }
+      if (desde < minDesde) {
+        setError(`Esta cartera tiene información a partir del ${minDesde.split("-").reverse().join("/")}`);
         setLoading(false);
         return;
       }
@@ -119,19 +139,7 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
         fechaInicial: desde,
         fechaFinal: hasta,
       };
-      // Log JSON stringified payload so we can see exactly what is sent over the wire
-      try {
-        console.log(
-          "ModalConsultaEjecutivos - Enviando ReportEjecutives payload (JSON):",
-          JSON.stringify(body, (k, v) => (v === undefined ? null : v), 2),
-        );
-      } catch (jsonErr) {
-        console.warn(
-          "No se pudo serializar el body a JSON para logging:",
-          jsonErr,
-        );
-      }
-
+      setLastSearch({ desde, hasta, encargado: encargadoToSend });
       const resp = await ReportEjecutives(body);
       const data = resp?.data ?? [];
       if (Array.isArray(data)) setResultados(data);
@@ -219,23 +227,6 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
         const finalOptions = candidatesWithNorm
           .filter((c) => c.nombre && reportNames.has(c.nombreNorm))
           .map((c) => ({ NombreEjecutivo: c.nombre, Usuario: c.usuario }));
-
-        console.log(
-          "Diagnostic counts: ddByEjecutivo keys=",
-          Object.keys(ddByEjecutivo).length,
-          "candidates=",
-          candidates.length,
-          "reportRows=",
-          (data || []).length,
-          "reportNames=",
-          reportNames.size,
-          "finalOptions=",
-          finalOptions.length,
-        );
-        console.log(
-          "Encargados finalOptions from ReportEjecutives cross-check:",
-          finalOptions.slice(0, 20),
-        );
 
         // Construir entrada del ejecutivo de sesión (mostrar NombreEjecutivo pero cuando se envíe, se usará Usuario)
         const sessionNombre =
@@ -332,85 +323,33 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
         );
       }
     } catch (err) {
-      setError(err?.response?.data?.error ?? err?.response?.data?.message ?? err?.message ?? "Ocurrió un error al consultar el reporte");
       setResultados([]);
+      const apiMessage = err?.response?.data?.error ?? err?.response?.data?.message ?? err?.response?.data?.mensaje;
+      // Sin filas el backend responde 404 ("No se encontraron registros…"): es un resultado vacío, no un error.
+      const sinRegistros = err?.response?.status === 404 || /no se encontraron registros/i.test(String(apiMessage ?? ""));
+      if (!sinRegistros) setError("No se pudo consultar el reporte de ejecutivos.", err);
     } finally {
       setLoading(false);
     }
   };
 
   const handleExportar = () => {
-    // Exportar los resultados visibles como CSV respetando el filtro de columnas (`indicador`)
-    if (!resultados || resultados.length === 0) return;
-    // Si visibleColumns es null exportamos todas las columnas, si no usamos su orden/selección
-    const headers =
-      visibleColumns &&
-      Array.isArray(visibleColumns) &&
-      visibleColumns.length > 0
-        ? visibleColumns
-        : Object.keys(resultados[0]);
-    // Normalizar y escapar preservando caracteres en español (ñ, acentos, etc.)
-    // 1) Normalizamos a NFC para composiciones (acentos compuestos) cuando esté disponible.
-    // 2) Escapamos dobles comillas según RFC4180.
-    // 3) Añadimos BOM UTF-8 al inicio para mejorar compatibilidad con Excel en Windows.
-    const normalizeCell = (v) => {
-      if (v === null || v === undefined) return "";
-      const s = String(v);
-      try {
-        // Normalizar a NFC para preservar acentos y caracteres compuestos
-        return s.normalize("NFC");
-      } catch {
-        return s;
-      }
-    };
-
-    const escapeCell = (v) => {
-      const cell = normalizeCell(v);
-      // Reemplazar " por "" y encerrar en comillas
-      return '"' + cell.replace(/"/g, '""') + '"';
-    };
-
-    // Campos que deben llevar el símbolo $ (comparación case-insensitive)
-    const moneyFields = new Set([
-      "montonegociado",
-      "saldoasoluconar", // possible misspelling fallback (will also include correct variant below)
-      "saldoasolucionar",
-      "montoscumplidos",
-      "montospagados",
-      "saldosolucionado",
-      "metamontocumplido",
-      "metasaldosolucionado",
-    ]);
-
-    // Normalize header name and decide whether to prefix $ to value
-    const formatAndEscapeByHeader = (h, v) => {
-      const headerNorm = String(h || "").toLowerCase();
-      let cell = normalizeCell(v);
-      if (cell !== "" && moneyFields.has(headerNorm)) {
-        // Si ya tiene un símbolo $ al inicio, no duplicar
-        if (!cell.trim().startsWith("$")) cell = "$" + cell;
-      }
-      return '"' + cell.replace(/"/g, '""') + '"';
-    };
-
-    const csvRows = [headers.map((h) => escapeCell(h)).join(",")];
-    for (const row of resultados) {
-      const values = headers.map((h) => formatAndEscapeByHeader(h, row[h]));
-      csvRows.push(values.join(","));
-    }
-    const csvContent = csvRows.join("\n");
-    const bom = "\uFEFF"; // Byte Order Mark para que Excel detecte UTF-8
-    const blob = new Blob([bom + csvContent], {
-      type: "text/csv;charset=utf-8;",
+    if (!displayRows.length) return;
+    // Excel con tabla y filtros. En la fila "Promedio" el backend suma los números y promedia los tiempos:
+    // Excel recalcula las sumas al filtrar (SUBTOTAL) y conserva los tiempos tal como llegan.
+    const blob = crearExcelConTabla(displayRows, {
+      sheetName: "Ejecutivos",
+      hasTotals: hasPromedio,
+      totalLabel: "Promedio",
     });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    // Añadir timestamp al archivo para evitar sobreescrituras y facilitar rastreo
-    const stamp = new Date().toISOString().slice(0, 19).replace(/:/g, "-");
-    a.download = `reporte_ejecutivos_${stamp}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `reporte_ejecutivos_${desde}_a_${hasta}.xlsx`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   // Calcula qué columnas mostrar según el valor de `indicador`.
@@ -419,15 +358,17 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
     // Normalizamos nombres comunes usados en el backend (si existen)
     const cols = allColumns.slice();
 
-    const byNames = (names) => names.filter((n) => cols.includes(n));
+    // NORI serializa en camelCase: se compara sin distinguir mayúsculas y se devuelve el nombre real.
+    const byNames = (names) =>
+      names.flatMap((n) => cols.find((c) => c.toLowerCase() === n.toLowerCase()) ?? []);
 
     switch (indicadorValue) {
       case "Todos":
         return null; // todas
 
       case "Gestiones":
-        // C# usaba indices 4..15 inclusive; como fallback usamos slice por índice
-        if (cols.length >= 16) return cols.slice(4, 16);
+        // Legacy: desde la columna 4 oculta las mayores a 15; las 0-3 (datos del ejecutivo) siguen visibles.
+        if (cols.length >= 16) return cols.slice(0, 16);
         return null;
 
       case "Negociaciones":
@@ -514,6 +455,39 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
     }
   }, [indicador, resultados]);
 
+  // El backend agrega al final una fila sintética "Promedio" (contrato ReporteEjecutivos): se muestra como resumen.
+  const hasPromedio = resultados.length > 1
+    && Object.values(resultados.at(-1) ?? {}).some((value) => String(value).trim().toLowerCase() === "promedio");
+
+  // Filas que se ven y se exportan: solo las columnas del Indicador (no vuelve a consultar).
+  // "%Cuentas" llega como fracción; se muestra como "Cuentas %" en escala 0-100, igual que el legacy.
+  const displayRows = useMemo(() => {
+    if (!resultados.length) return [];
+    const allColumns = Object.keys(resultados[0]);
+    const columns = visibleColumns ?? allColumns;
+    // Legacy (chkPorcentajes): columnas 6-10 como % de GestionesTelefónicas y 13-15 como % de GestionesChat.
+    const conPorcentajes = indicador === "Gestiones" && porcentajes;
+    const buscar = (nombre) => allColumns.find((c) => c.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase() === nombre);
+    const colTelefonicas = buscar("gestionestelefonicas");
+    const colChat = buscar("gestioneschat");
+    const porcentaje = (row, column) => {
+      const indice = allColumns.indexOf(column);
+      const base = indice > 5 && indice < 11 ? colTelefonicas : indice > 12 && indice < 16 ? colChat : null;
+      const valor = Number(row[column]);
+      const total = Number(row[base]);
+      if (!base || !valor || !total) return row[column];
+      return `${Math.round((valor / total) * 100)}%`;
+    };
+    return resultados.map((row) => Object.fromEntries(columns.map((column) => {
+      const value = conPorcentajes ? porcentaje(row, column) : row[column];
+      // Los tiempos promediados llegan como "00:04:31.2222222": se muestran al segundo.
+      if (typeof value === "string" && /^\d{2}:\d{2}:\d{2}\.\d+$/.test(value)) return [column, value.slice(0, 8)];
+      if (!column.startsWith("%")) return [column, value];
+      const numeric = typeof value === "number" ? value : Number(value);
+      return [`${column.slice(1)} %`, value === null || value === "" || Number.isNaN(numeric) ? value : Math.round(numeric * 10000) / 100];
+    })));
+  }, [resultados, visibleColumns, indicador, porcentajes]);
+
   // Cargar lista de encargados según jerarquía y dropdowns (combinado)
   useEffect(() => {
     if (!isOpen) return;
@@ -523,14 +497,12 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
         if (!idEj) return;
         // Obtener jerarquía
         const resp = await obetenerJerarquiaEncargados(idEj);
-        console.log("obetenerJerarquiaEncargados response:", resp);
         const lista = Array.isArray(resp) ? resp : (resp?.data ?? []);
 
         // Obtener dropdowns (productos por ejecutivo)
         let dd = [];
         try {
           const respDd = await obetenerDropdownsEncargados();
-          console.log("obetenerDropdownsEncargados response:", respDd);
           dd = Array.isArray(respDd) ? respDd : (respDd?.data ?? []);
         } catch (e) {
           console.warn(
@@ -540,26 +512,11 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
           dd = [];
         }
 
-        // Log de diagnóstico (muestras)
-        console.log(
-          "rawJerarquia length:",
-          lista.length,
-          "dropdownsEncargados length:",
-          (dd || []).length,
-        );
-        if (lista && lista.length > 0)
-          console.log("rawJerarquia sample keys:", Object.keys(lista[0]));
-        if (dd && dd.length > 0)
-          console.log("dropdownsEncargados sample keys:", Object.keys(dd[0]));
-
         setRawJerarquia(lista);
         setDropdownsEncargados(dd);
 
-        // Prefill encargado select with session Usuario when possible (most robust for sending). Si no existe, usar NombreEjecutivo para mostrar.
-        const sessionUsuario = user?.usuario
-          ? String(user.usuario).toUpperCase()
-          : null;
-        setEncargado(sessionUsuario ? String(sessionUsuario) : "");
+        // El encargado inicia en "Todos los encargados": prefijar al usuario de sesión ocultaba a los demás equipos.
+        setEncargado("");
       } catch (err) {
         console.error(
           "Error cargando jerarquía de encargados o dropdowns:",
@@ -641,76 +598,6 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
       return true;
     });
 
-    console.log(
-      "Computed filtered encargados:",
-      filtered.length,
-      "from rawJerarquia:",
-      rawJerarquia.length,
-      "with dropdowns:",
-      dropdownsEncargados.length,
-    );
-    // Si el filtrado devuelve vacío, hacer un diagnóstico adicional para mostrar qué ejecutivos no coincidieron y por qué
-    if (filtered.length === 0) {
-      try {
-        const diag = (rawJerarquia || []).slice(0, 20).map((item) => {
-          const idEjeRaw = getVal(
-            item,
-            "idEjecutivo",
-            "idejecutivo",
-            "idEj",
-            "id",
-          );
-          const idEjeVal = Number(idEjeRaw ?? 0) || 0;
-          const idAreaRawLocal = getVal(item, "idÁrea", "idArea", "idarea");
-          const matches = (dropdownsEncargados || []).filter((d) => {
-            const did = getVal(
-              d,
-              "idEjecutivo",
-              "idEj",
-              "idEje",
-              "id_ejecutivo",
-            );
-            return (
-              did !== undefined &&
-              (String(did).trim() === String(idEjeVal).trim() ||
-                Number(did) === idEjeVal)
-            );
-          });
-          const prods = Array.from(
-            new Set(
-              matches.map((m) =>
-                getVal(m, "idProducto", "idProd", "id_producto"),
-              ),
-            ),
-          ).slice(0, 10);
-          return {
-            idEjecutivo: idEjeVal,
-            NombreEjecutivo: getVal(
-              item,
-              "NombreEjecutivo",
-              "nombreEjecutivo",
-              "nombre",
-            ),
-            matchesInDropdowns: matches.length,
-            sampleProducts: prods,
-            idAreaRaw: idAreaRawLocal,
-          };
-        });
-        try {
-          console.log(
-            "Diagnóstico filtrado encargados (primeras 20 filas):",
-            JSON.stringify(diag, null, 2),
-          );
-        } catch {
-          console.log(
-            "Diagnóstico filtrado encargados (primeras 20 filas):",
-            diag,
-          );
-        }
-      } catch (dErr) {
-        console.warn("Error al construir diagnóstico:", dErr);
-      }
-    }
     // Normalizar claves para que el select siempre encuentre 'Usuario' y 'NombreEjecutivo'
     let normalized = (filtered || []).map((it) => ({
       ...it,
@@ -748,165 +635,44 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
       normalized.unshift(sessionOption);
     }
 
-    console.log(
-      "encargadosOptions -> normalized sample:",
-      normalized.slice(0, 20).map((x) => ({
-        Usuario: x.Usuario,
-        NombreEjecutivo: x.NombreEjecutivo,
-        idEjecutivo: x.idEjecutivo,
-      })),
-    );
     setEncargadosOptions(normalized);
   }, [rawJerarquia, dropdownsEncargados, producto, isOpen, user]);
-
-  // Helper para formatear celdas en la tabla (moneda, porcentajes, números preservando decimales)
-  const formatCellByKey = (h, v) => {
-    const normalizeHeaderKey = (s) =>
-      String(s || "")
-        .toLowerCase()
-        .replace(/[^a-z0-9]/g, "");
-    const headerKey = normalizeHeaderKey(h);
-
-    if (v === null || v === undefined || v === "") return "";
-
-    // Detect numeric values (number type or numeric string)
-    const isNumberType = typeof v === "number";
-    const raw = String(v).trim();
-    const numericStringRE = /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i;
-    const isNumericString = numericStringRE.test(raw);
-
-    const moneyKeys = new Set([
-      "montonegociado",
-      "saldoasolucionar",
-      "montoscumplidos",
-      "montospagados",
-      "saldosolucionado",
-      "metamontocumplido",
-      "metasaldosolucionado",
-    ]);
-
-    // Porcentajes: columnas que contienen '%' o nombres claros
-    const isPercentKey =
-      headerKey.includes("porcentaje") ||
-      headerKey.includes("%") ||
-      headerKey.startsWith("pct") ||
-      (headerKey.includes("meta") && headerKey.includes("%"));
-
-    // Formateadores locales
-    const nfCurrency = new Intl.NumberFormat("es-ES", {
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 2,
-      useGrouping: true,
-    });
-    const nfNumber = new Intl.NumberFormat("es-ES", {
-      maximumFractionDigits: 6,
-      useGrouping: true,
-    });
-
-    // Si es campo monetario
-    if (
-      moneyKeys.has(headerKey) ||
-      headerKey.includes("monto") ||
-      headerKey.includes("saldo")
-    ) {
-      // Mantener precisión para números pequeños
-      if (isNumberType) {
-        // Para números < 1, mostrar hasta 6 decimales
-        const abs = Math.abs(v);
-        if (abs > 0 && abs < 1) return "$" + nfNumber.format(Number(v));
-        return "$" + nfCurrency.format(Number(v));
-      }
-      if (isNumericString) {
-        const num = Number(raw);
-        if (!isFinite(num)) return raw;
-        if (Math.abs(num) > 0 && Math.abs(num) < 1)
-          return "$" + nfNumber.format(num);
-        return "$" + nfCurrency.format(num);
-      }
-      // Si no es numérico, devolver tal cual (normalizado)
-      return "$" + String(v);
-    }
-
-    // Porcentajes: mostrar como entero con %
-    if (isPercentKey) {
-      if (isNumberType) return (Number(v) * 100).toFixed(0) + "%";
-      if (isNumericString) return (Number(raw) * 100).toFixed(0) + "%";
-    }
-
-    // Si es numérico (pero no monetario), preservar decimales hasta 6 lugares
-    if (isNumberType) {
-      return nfNumber.format(v);
-    }
-    if (isNumericString) {
-      // Dejar la representación numérica, pero con formato local
-      const num = Number(raw);
-      if (!isFinite(num)) return raw;
-      return nfNumber.format(num);
-    }
-
-    // Fallback: texto normalizado (preservar acentos)
-    try {
-      return String(v).normalize("NFC");
-    } catch {
-      return String(v);
-    }
-  };
 
   return (
     <ReusableModal
       isOpen={isOpen}
       onClose={onClose}
-      size="ejecutivos"
-      showHeader
-      headerComponent={DefaultModalHeader}
-      headerProps={{
-        title: (
-          <span className="font-bold text-jerarquia3">
-            Reporte Ejecutivos - Coorin
-          </span>
-        ),
-        icon: IconEjecutivos,
-        iconClassName: "text-jerarquia3",
-        onClose,
-        closeButtonClassName:
-          "transition-colors duration-200 rounded-full p-1 sm:p-1.5 hover:bg-surface-secondary focus:bg-surface-secondary focus:outline-none focus:ring-2 focus:ring-jerarquia2",
-        // El color base y hover se controlan por eventos inline para igualar el comportamiento de Metas
-        closeButtonStyle: {
-          color: "#147f5e",
-          fontSize: "1.25rem",
-          lineHeight: 1,
-        },
-        closeButtonEvents: {
-          onMouseEnter: (e) => (e.target.style.color = "#dc2626"),
-          onMouseLeave: (e) => (e.target.style.color = "#147f5e"),
-        },
-      }}
-      contentClassName="modal-scroll-body max-h-[calc(100dvh-6rem)] overflow-y-auto"
-      modalClassName="modal-stable-size modal-stable-tall max-h-[calc(100dvh-2rem)]"
+      size="xl"
+      height="tall"
+      title="Reporte Ejecutivos"
+      icon={IconEjecutivos}
       enableBounce={false}
       enableBounceOnBackdropOrEscape={true}
       closeOnBackdropClick={false}
       closeOnEscape={false}
     >
       <div
-        className="coorin-modal-xl-container"
-        style={{ maxWidth: "98vw", overflowX: "auto" }}
+        className="min-w-0"
       >
         {/* Header y formulario */}
-        <div className="flex items-center gap-6 mb-4 mt-4 px-4">
+        <div className="mb-4 flex items-center gap-6">
           {/* Logo */}
-          <div className="w-32 h-32 flex flex-col items-center justify-center bg-surface-secondary border border-border rounded-full overflow-hidden">
+          <div className="hidden size-32 shrink-0 lg:flex flex-col items-center justify-center bg-surface-secondary border border-border rounded-full overflow-hidden">
             <img
               src={ConsorcioLogo}
               alt="Consorcio Jurídico"
               style={{ height: "90px", width: "90px", objectFit: "cover" }}
             />
           </div>
-          {/* Formulario reorganizado */}
-          <form className="flex-1 space-y-3">
-            {/* Row 1: 3 columnas, Cartera, Producto, Encargado */}
+          {/* Enter en cualquier campo ejecuta la búsqueda */}
+          <form
+            className="min-w-0 flex-1 space-y-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!loading) handleBuscar();
+            }}
+          >
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2 w-full min-w-0 justify-center">
-              {/* Cartera */}
               <CatalogSelect
                 id="ejecutivos-cartera-select"
                 label="Cartera"
@@ -914,11 +680,10 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
                 onChange={(event) => {
                   setCartera(event.target.value);
                   setProducto("");
-                  setResultados([]);
+                  resetResults();
                 }}
                 required
               />
-              {/* Producto */}
               <CatalogSelect
                 id="ejecutivos-producto-select"
                 label="Producto (opcional)"
@@ -927,341 +692,142 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
                 value={producto}
                 onChange={(event) => {
                   setProducto(event.target.value);
-                  setResultados([]);
+                  resetResults();
                 }}
                 disabled={!cartera}
               />
-
-              {/* Encargado moved here (after Indicador) */}
-              <div className="relative w-full">
-                <select
-                  className="peer block w-full rounded-lg border border-border bg-surface-secondary px-3 pt-4 pb-2 pe-9 text-sm text-foreground transition-colors focus:border-jerarquia2 focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50"
-                  value={encargado}
-                  onChange={(e) => setEncargado(e.target.value)}
-                  id="encargado-select-row2"
-                >
-                  <option value="">Todos los encargados</option>
-                  {encargadosOptions && encargadosOptions.length > 0 ? (
-                    encargadosOptions.map((item, idx) => (
-                      <option
-                        key={item.NombreEjecutivo ?? item.nombre ?? idx}
-                        value={String(
-                          item.Usuario ??
-                            item.NombreEjecutivo ??
-                            item.nombre ??
-                            item.idEjecutivo ??
-                            "",
-                        )}
-                      >
-                        {item.NombreEjecutivo ??
-                          item.nombreEjecutivo ??
-                          item.nombre}
-                      </option>
-                    ))
-                  ) : (
-                    <></>
-                  )}
-                </select>
-                <label
-                  htmlFor="encargado-select-row2"
-                  className="absolute top-0 start-0 h-full truncate border border-transparent px-3 pt-2.5 pb-2 pointer-events-none transition ease-in-out duration-150 peer-disabled:pointer-events-none peer-disabled:opacity-50 peer-focus:-translate-y-1.5 peer-focus:text-xs peer-focus:text-muted-foreground peer-not-placeholder-shown:-translate-y-1.5 peer-not-placeholder-shown:text-xs peer-not-placeholder-shown:text-muted-foreground"
-                >
-                  Encargado
+              <FloatingSelect
+                id="encargado-select-row2"
+                label="Encargado"
+                value={encargado}
+                onChange={(e) => {
+                  setEncargado(e.target.value);
+                  resetResults();
+                }}
+                placeholder="Todos los encargados"
+                options={[
+                  { value: "", label: "Todos los encargados" },
+                  ...(encargadosOptions ?? []).map((item) => ({
+                    value: String(item.Usuario ?? item.NombreEjecutivo ?? item.nombre ?? item.idEjecutivo ?? ""),
+                    label: item.NombreEjecutivo ?? item.nombreEjecutivo ?? item.nombre,
+                  })),
+                ]}
+              />
+              {/* Indicador solo cambia las columnas visibles: no vuelve a consultar */}
+              <FloatingSelect
+                id="indicador-select-row1"
+                label="Indicador (columnas)"
+                value={indicador}
+                onChange={(e) => setIndicador(e.target.value)}
+                options={["Todos", "Gestiones", "Negociaciones", "Búsquedas", "Metas", "Tiempos"]}
+              />
+              {indicador === "Gestiones" && (
+                <label className="flex items-center gap-2 text-sm text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={porcentajes}
+                    onChange={(e) => setPorcentajes(e.target.checked)}
+                    className="size-4 accent-[var(--color-jerarquia1)]"
+                  />
+                  Porcentajes
                 </label>
-              </div>
-              {/* Indicador moved to row1 col4 (replaces placeholder) */}
-              <div className="relative w-full">
-                <select
-                  className="peer block w-full rounded-lg border border-border bg-surface-secondary px-3 pt-4 pb-2 pe-9 text-sm text-foreground transition-colors focus:border-jerarquia2 focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50"
-                  value={indicador}
-                  onChange={(e) => setIndicador(e.target.value)}
-                  id="indicador-select-row1"
-                >
-                  <option value="" disabled hidden></option>
-                  <option value="Todos">Todos</option>
-                  <option value="Gestiones">Gestiones</option>
-                  <option value="Negociaciones">Negociaciones</option>
-                  <option value="Búsquedas">Búsquedas</option>
-                  <option value="Metas">Metas</option>
-                  <option value="Tiempos">Tiempos</option>
-                </select>
-                <label
-                  htmlFor="indicador-select-row1"
-                  className="absolute top-0 start-0 h-full truncate border border-transparent px-3 pt-2.5 pb-2 pointer-events-none transition ease-in-out duration-150 peer-disabled:pointer-events-none peer-disabled:opacity-50 peer-focus:-translate-y-1.5 peer-focus:text-xs peer-focus:text-muted-foreground peer-not-placeholder-shown:-translate-y-1.5 peer-not-placeholder-shown:text-xs peer-not-placeholder-shown:text-muted-foreground"
-                >
-                  Indicador
-                </label>
-              </div>
+              )}
             </div>
-            {/* Row 2: 4 columnas centradas: Desde | Hasta | Buscar | Exportar */}
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2 w-full min-w-0 mt-2 justify-center items-end">
-              {/* Desde - col 1 */}
               <div className="flex justify-center">
                 <div className="hs-input-group w-full max-w-full sm:max-w-[260px] md:max-w-[180px]">
-                  <span className="hs-input-group-text min-w-[70px]">
+                  <label htmlFor="ejecutivos-desde" className="hs-input-group-text min-w-[70px]">
                     Desde
-                  </span>
+                  </label>
                   <input
+                    id="ejecutivos-desde"
                     type="date"
-                    max={yesterdayISO}
+                    min={minDesde}
+                    max={hasta || yesterdayISO}
                     className="bg-surface-secondary text-foreground py-2 px-3 block w-full border border-border rounded-lg text-sm focus:border-jerarquia2 focus:ring-jerarquia2 disabled:opacity-50 disabled:pointer-events-none"
                     value={desde}
-                    onChange={(e) => setDesde(e.target.value)}
+                    onChange={(e) => {
+                      setDesde(e.target.value);
+                      resetResults();
+                    }}
                   />
                 </div>
               </div>
-
-              {/* Hasta - col 2 */}
               <div className="flex justify-center">
                 <div className="hs-input-group w-full max-w-full sm:max-w-[260px] md:max-w-[180px]">
-                  <span className="hs-input-group-text min-w-[70px]">
+                  <label htmlFor="ejecutivos-hasta" className="hs-input-group-text min-w-[70px]">
                     Hasta
-                  </span>
+                  </label>
                   <input
+                    id="ejecutivos-hasta"
                     type="date"
+                    min={desde || minDesde}
                     max={yesterdayISO}
                     className="bg-surface-secondary text-foreground py-2 px-3 block w-full border border-border rounded-lg text-sm focus:border-jerarquia2 focus:ring-jerarquia2 disabled:opacity-50 disabled:pointer-events-none"
                     value={hasta}
-                    onChange={(e) => setHasta(e.target.value)}
+                    onChange={(e) => {
+                      setHasta(e.target.value);
+                      resetResults();
+                    }}
                   />
                 </div>
               </div>
-
-              {/* Buscar - col 3 */}
               <div className="flex justify-center">
                 <button
-                  type="button"
+                  type="submit"
+                  disabled={loading || !cartera}
+                  aria-busy={loading}
                   className="btn-success inline-flex w-full sm:w-auto items-center justify-center gap-x-2 rounded-lg border border-transparent px-3 py-2 text-sm font-medium shadow-sm transition focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50"
-                  onClick={handleBuscar}
                 >
-                  Buscar
+                  {loading ? "Buscando…" : "Buscar"}
                 </button>
               </div>
-
-              {/* Exportar - col 4 */}
               <div className="flex justify-center">
+                {/* Legacy: Jerarquía 1 no exporta. */}
+                {String(user?.Jerarquía ?? user?.jerarquia) !== "1" && (
                 <button
-                  className="btn-info inline-flex w-full sm:w-auto items-center justify-center gap-x-2 rounded-lg border border-transparent px-3 py-2 text-sm font-medium shadow-sm transition focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50"
                   type="button"
+                  disabled={loading || !displayRows.length}
+                  title={displayRows.length ? "Descargar Excel con las columnas visibles" : "Realice una búsqueda para exportar"}
+                  className="btn-info inline-flex w-full sm:w-auto items-center justify-center gap-x-2 rounded-lg border border-transparent px-3 py-2 text-sm font-medium shadow-sm transition focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50"
                   onClick={handleExportar}
                 >
-                  Exportar
+                  Exportar Excel
                 </button>
+                )}
               </div>
             </div>
           </form>
         </div>
 
-        {/* Fila de acciones eliminada: ahora todo está en el row de arriba */}
-
-        {/* Tabla de resultados */}
-        <div
-          className="overflow-x-auto overflow-y-scroll relative"
-          style={{ maxHeight: "min(600px, 60dvh)", overflowY: "auto", overflowX: "auto" }}
-        >
-          {/* Spinner overlay centered */}
+        <div className="relative flex h-[min(60dvh,560px)] min-h-72 flex-col" aria-busy={loading}>
           {loading && (
-            <div
-              className="absolute inset-0 flex items-center justify-center"
-              style={{ background: "rgba(255,255,255,0.6)", zIndex: 90 }}
-            >
-              <div className="flex flex-col items-center">
-                <div
-                  className="animate-spin rounded-full h-16 w-16 border-t-4 border-jerarquia1"
-                  style={{ borderRightColor: "transparent" }}
-                ></div>
-                <div className="mt-2 text-sm text-foreground">
-                  Cargando resultados...
-                </div>
+            <div className="absolute inset-0 z-20 flex items-center justify-center rounded-lg bg-surface/70" role="status">
+              <div className="flex flex-col items-center gap-2">
+                <div className="size-12 animate-spin rounded-full border-4 border-jerarquia1 border-r-transparent" aria-hidden="true" />
+                <span className="text-sm text-foreground">Consultando reporte…</span>
               </div>
             </div>
           )}
-
-          <table className="modal-table min-w-[900px] min-h-[280px] sm:min-h-[320px]">
-            <thead>
-              <tr>
-                {resultados && resultados.length > 0 ? (
-                  (visibleColumns || Object.keys(resultados[0])).map((h) => {
-                    const keyNorm = String(h || "").toLowerCase();
-                    const isStickyNombre = keyNorm === "nombreejecutivo";
-                    const isStickyEjecutivo = keyNorm === "ejecutivo";
-                    // widths in px for sticky columns
-                    const firstWidth = 240; // NombreEjecutivo
-                    const secondWidth = 40; // Ejecutivo (reducido)
-                    const thStyle = {};
-                    let thClass = "whitespace-nowrap";
-                    if (isStickyNombre) {
-                      thStyle.position = "sticky";
-                      thStyle.top = 0;
-                      thStyle.left = 0;
-                      thStyle.zIndex = 80;
-                      thStyle.background = "var(--color-background-secondary)";
-                      thStyle.color = "#fff";
-                      thStyle.fontWeight = 600;
-                      thStyle.minWidth = firstWidth + "px";
-                      thClass += " border-r";
-                    } else if (isStickyEjecutivo) {
-                      thStyle.position = "sticky";
-                      thStyle.top = 0;
-                      thStyle.left = firstWidth;
-                      thStyle.zIndex = 70;
-                      thStyle.background = "var(--color-background-secondary)";
-                      thStyle.color = "#fff";
-                      thStyle.fontWeight = 600;
-                      thStyle.minWidth = secondWidth + "px";
-                      thClass += " border-r";
-                    }
-                    return (
-                      <th key={h} className={thClass} style={thStyle}>
-                        {h}
-                      </th>
-                    );
-                  })
-                ) : (
-                  <>
-                    <th
-                      className="whitespace-nowrap"
-                      style={{
-                        position: "sticky",
-                        top: 0,
-                        left: 0,
-                        zIndex: 70,
-                        background: "var(--color-background-secondary)",
-                        color: "#fff",
-                        fontWeight: 600,
-                        minWidth: "240px",
-                      }}
-                    >
-                      NombreEjecutivo
-                    </th>
-                    <th
-                      className="whitespace-nowrap"
-                      style={{
-                        position: "sticky",
-                        top: 0,
-                        left: 240,
-                        zIndex: 60,
-                        background: "var(--color-background-secondary)",
-                        color: "#fff",
-                        fontWeight: 600,
-                        minWidth: "40px",
-                      }}
-                    >
-                      Ejecutivo
-                    </th>
-                    <th className="whitespace-nowrap">NombreEncargado</th>
-                    <th className="whitespace-nowrap">Encargado</th>
-                    <th className="whitespace-nowrap">CuentasGestionadas</th>
-                    <th className="whitespace-nowrap">GestionesT</th>
-                  </>
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {loading && (
-                <tr>
-                  <td
-                    colSpan={
-                      resultados && resultados.length > 0
-                        ? visibleColumns
-                          ? visibleColumns.length
-                          : Object.keys(resultados[0]).length
-                        : 6
-                    }
-                    className="text-center py-4"
-                  >
-                    Cargando resultados...
-                  </td>
-                </tr>
-              )}
-              {error && (
-                <tr>
-                  <td
-                    colSpan={
-                      resultados && resultados.length > 0
-                        ? visibleColumns
-                          ? visibleColumns.length
-                          : Object.keys(resultados[0]).length
-                        : 6
-                    }
-                    className="text-center text-red-600 py-4"
-                  >
-                    {error}
-                  </td>
-                </tr>
-              )}
-              {!loading && !error && resultados && resultados.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="text-center py-4">
-                    No hay resultados
-                  </td>
-                </tr>
-              )}
-
-              {!loading &&
-                resultados &&
-                resultados.length > 0 &&
-                resultados.map((row, idx) => (
-                  <tr
-                    key={idx}
-                    onClick={() => setSelectedRowKey(idx)}
-                    style={{ cursor: "pointer" }}
-                  >
-                    {(visibleColumns || Object.keys(row)).map((k) => {
-                      const keyNorm = String(k || "").toLowerCase();
-                      const isStickyNombre = keyNorm === "nombreejecutivo";
-                      const isStickyEjecutivo = keyNorm === "ejecutivo";
-                      const firstWidth = 240;
-                      const secondWidth = 40;
-                      const tdStyle = {};
-                      let tdClass = "whitespace-nowrap";
-                      if (isStickyNombre) {
-                        tdStyle.position = "sticky";
-                        tdStyle.left = 0;
-                        tdStyle.zIndex = 79;
-                        // If this row is selected, show jerarquia3 background, otherwise keep white for sticky cells
-                        tdStyle.background =
-                          selectedRowKey === idx
-                            ? "var(--color-jerarquia3)"
-                            : "#fff";
-                        if (selectedRowKey === idx) tdStyle.color = "#fff";
-                        tdStyle.minWidth = firstWidth + "px";
-                        tdStyle.borderRight =
-                          "1px solid var(--color-jerarquia3)";
-                        tdClass += " border-r";
-                      } else if (isStickyEjecutivo) {
-                        tdStyle.position = "sticky";
-                        tdStyle.left = firstWidth;
-                        tdStyle.zIndex = 69;
-                        tdStyle.background =
-                          selectedRowKey === idx
-                            ? "var(--color-jerarquia3)"
-                            : "#fff";
-                        if (selectedRowKey === idx) tdStyle.color = "#fff";
-                        tdStyle.minWidth = secondWidth + "px";
-                        tdStyle.borderRight =
-                          "1px solid var(--color-jerarquia3)";
-                        tdClass += " border-r";
-                      }
-                      // Apply selected row background for non-sticky cells as well
-                      if (
-                        !isStickyNombre &&
-                        !isStickyEjecutivo &&
-                        selectedRowKey === idx
-                      ) {
-                        tdStyle.background = "var(--color-jerarquia3)";
-                        tdStyle.color = "#fff";
-                      }
-                      return (
-                        <td key={k + idx} className={tdClass} style={tdStyle}>
-                          {formatCellByKey(k, row[k])}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-            </tbody>
-          </table>
+          {error ? (
+            <ModalEmptyState>No hay información para mostrar. Revisa los filtros y presiona Buscar.</ModalEmptyState>
+          ) : displayRows.length ? (
+            <TablaResultados
+              key={Object.keys(displayRows[0]).join("|")}
+              rows={displayRows}
+              hasTotals={hasPromedio}
+              totalLabel="Promedio"
+            />
+          ) : lastSearch && !loading ? (
+            <ModalEmptyState>
+              No hay registros del {lastSearch.desde.split("-").reverse().join("/")} al {lastSearch.hasta.split("-").reverse().join("/")}
+              {lastSearch.encargado ? " para el encargado seleccionado. Prueba con «Todos los encargados» u otro periodo." : ". Prueba con otro periodo o producto."}
+            </ModalEmptyState>
+          ) : (
+            <ModalEmptyState>
+              Selecciona cartera y periodo, y presiona Buscar. El Indicador solo cambia las columnas que se muestran.
+            </ModalEmptyState>
+          )}
         </div>
       </div>
     </ReusableModal>

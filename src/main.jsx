@@ -6,6 +6,12 @@ import "./index.css";
 import App from "./App.jsx";
 import "preline";
 import { useThemeStore } from "./contextGlobal/themeStore.js";
+import ErrorBoundary from "./components/LogError/ErrorBoundary.jsx";
+import { iniciarCapturaGlobal } from "./services/logs/LogErrorService.js";
+import { iniciarEnvioErrores } from "./services/logs/LogErrorSync.js";
+
+iniciarCapturaGlobal();
+iniciarEnvioErrores();
 
 // Inicializar tema ANTES del render para evitar parpadeo (flash of wrong theme)
 useThemeStore.getState().initTheme();
@@ -34,7 +40,9 @@ window.addEventListener("storage", (e) => {
 ReactDOM.createRoot(document.getElementById("root")).render(
   <StrictMode>
     <BrowserRouter>
-      <App />
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
     </BrowserRouter>
   </StrictMode>,
 );

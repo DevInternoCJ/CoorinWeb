@@ -352,7 +352,7 @@ const ModalCicle = ({
   };
 
   return (
-    <div className="flex flex-col h-full w-full bg-surface">
+    <div className="flex w-full min-w-0 flex-col rounded-lg bg-surface">
       {/* Contenido del tab activo */}
       <div className="flex-1 overflow-auto">
         <Suspense fallback={<div className="text-center p-5 text-sm text-[var(--color-text-muted)]">Cargando información...</div>}>

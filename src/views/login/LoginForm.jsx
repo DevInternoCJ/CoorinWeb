@@ -1,7 +1,8 @@
+import { obtenerMensajeError } from "../../utils/mensajeError";
 import React, { useState, useCallback } from "react";
 import { toast } from "sonner";
 import { useNavigate } from "react-router-dom";
-//import { ValidatePassword } from "../../services/mark/Orochi/LokiServices";
+//import { ValidatePassword } from "../../services/mark/orochi/LokiServices";
 import { loginUser } from "../../services/mark/login/AuthServices";
 import ButtonLogin from "./ButtonLogin";
 import { LoginUser, LoginKey } from "./LoginIcons";
@@ -154,7 +155,6 @@ const LoginForm = ({ onLoginSuccess, onPasswordExpired }) => {
   });
   const [passwordError, setPasswordError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [apiError, setApiError] = useState("");
   const { errors, validate, clearError } = useZodValidation(loginSchema);
   const navigate = useNavigate();
 
@@ -193,7 +193,6 @@ const LoginForm = ({ onLoginSuccess, onPasswordExpired }) => {
       return;
     }
     setLoading(true);
-    setApiError("");
     const userData = {
       usuario: parsedForm.username,
       contrasenia: parsedForm.password,
@@ -202,7 +201,6 @@ const LoginForm = ({ onLoginSuccess, onPasswordExpired }) => {
 
     try {
       const response = await loginUser(userData);
-      console.log("Respuesta de inicio de sesión:", response);
       localStorage.setItem("username", formData.username);
 
       // ====================================================
@@ -290,7 +288,6 @@ const LoginForm = ({ onLoginSuccess, onPasswordExpired }) => {
         localStorage.setItem("userData", JSON.stringify(storageData));
       }
 
-      console.log("Datos guardados en store:", userStoreData);
 
       // Determinar flujo según días restantes
       const diasRestantes = userInfo.Días;
@@ -333,7 +330,6 @@ const LoginForm = ({ onLoginSuccess, onPasswordExpired }) => {
           "El servicio no está disponible en este momento. Intenta más tarde.";
         toast.error("Servidor no disponible: " + detail);
         console.error("Detalle del error 503:", detail);
-        setApiError(detail);
         setLoading(false);
         return;
       }
@@ -344,7 +340,6 @@ const LoginForm = ({ onLoginSuccess, onPasswordExpired }) => {
           "No se pudo conectar con el servidor. Verifica tu red o VPN.",
         );
         console.error("Error de red:", error.message);
-        setApiError("No se pudo establecer conexión con el servidor.");
         setLoading(false);
         return;
       }
@@ -356,7 +351,6 @@ const LoginForm = ({ onLoginSuccess, onPasswordExpired }) => {
           "Error interno del servidor o base de datos no accesible.";
         toast.error("Error en el servidor: " + sqlError);
         console.error("🧩 Detalle SQL:", sqlError);
-        setApiError(sqlError);
         setLoading(false);
         return;
       }
@@ -414,7 +408,6 @@ const LoginForm = ({ onLoginSuccess, onPasswordExpired }) => {
           error.response?.data?.message ||
           ERROR_MESSAGES.LOGIN_ERROR;
         toast.error(errorMessage);
-        setApiError(errorMessage);
         setLoading(false);
         return;
       }
@@ -423,18 +416,14 @@ const LoginForm = ({ onLoginSuccess, onPasswordExpired }) => {
       if (status === 500) {
         toast.error("Error interno del servidor. Inténtalo más tarde.");
         console.error("❌ Error 500:", error.response?.data);
-        setApiError("Error interno del servidor.");
         setLoading(false);
         return;
       }
 
       // Manejo genérico
       const fallbackMessage =
-        error.response?.data?.message ||
-        error.message ||
-        ERROR_MESSAGES.LOGIN_ERROR;
+        obtenerMensajeError(error, ERROR_MESSAGES.LOGIN_ERROR);
       toast.error(fallbackMessage);
-      setApiError(fallbackMessage);
       setLoading(false);
     } finally {
       setLoading(false);
@@ -480,9 +469,9 @@ const LoginForm = ({ onLoginSuccess, onPasswordExpired }) => {
         autoComplete
         error={errors.password}
       />
-      {(errors.password || passwordError || apiError) && (
+      {(errors.password || passwordError) && (
         <p id="password-floating-error" role="alert" className="text-red-300 text-xs mt-1 mb-2">
-          {errors.password || passwordError || apiError}
+          {errors.password || passwordError}
         </p>
       )}
       <ButtonLogin

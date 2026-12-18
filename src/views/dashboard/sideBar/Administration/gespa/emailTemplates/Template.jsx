@@ -1,20 +1,24 @@
+import { notificarError } from "../../../../../../utils/avisarError";
 import React, { useState, useEffect } from "react";
 import SelectWallet from "../../../../board/screenFields/SelectWallet";
 import ButtonSave from "../ButtonSave";
 import {
   SaveCreateTemplate,
   UpdateTemplate,
-} from "../../../../../../services/mark/Orochi/LokiServices";
-import { DeleteTemplate } from "../../../../../../services/mark/Orochi/LokiServices";
+} from "../../../../../../services/mark/orochi/LokiServices";
+import { DeleteTemplate } from "../../../../../../services/mark/orochi/LokiServices";
 import { useUserStore } from "../../../../../../contextGlobal/userStore";
-import { useWalletProducts } from "../../../../../login/WalletProduct";
 import { toast } from "sonner";
+import { useProductoActivo } from "../../../../../../hooks/useProductoActivo";
+
+const NUEVA_PLANTILLA = "__nueva__";
 
 const Template = ({
   plantillas = [],
   onActualizarPlantillas,
   datosDeudor,
   datosProductoCompleto = {},
+  idProducto: idProductoElegido,
 }) => {
   const [idCorreoScript, setIdCorreoScript] = useState(
     plantillas[0]?.idCorreoScript ?? null
@@ -29,11 +33,15 @@ const Template = ({
   );
   // Estados para el drag and drop
   const [isDraggingOver, setIsDraggingOver] = useState(false);
-  const { walletProducts } = useWalletProducts();
-  const idProducto = walletProducts?.[0]?.idProducto;
+  const { idProducto } = useProductoActivo(idProductoElegido);
+  // Al (re)cargar la lista se muestra la primera plantilla con sus datos, o "-- Nuevo --" si no hay.
   useEffect(() => {
-    setSelectedPlantilla(plantillas[0]?.nombre ?? "");
-    setIdCorreoScript(plantillas[0]?.idCorreoScript ?? null);
+    const primera = plantillas[0];
+    setSelectedPlantilla(primera?.nombre ?? NUEVA_PLANTILLA);
+    setIdCorreoScript(primera?.idCorreoScript ?? null);
+    setNombre(primera?.nombre ?? "");
+    setAsunto(primera?.asunto ?? "");
+    setMensaje(primera?.mensaje ?? "");
   }, [plantillas]);
 
   // ========== FUNCIONES DE DRAG AND DROP ==========
@@ -151,6 +159,14 @@ const Template = ({
   // Esta función te permite obtener el idCorreoScript de la plantilla seleccionada
   const handleSelectChange = (nombreSeleccionado) => {
     setSelectedPlantilla(nombreSeleccionado);
+    // Legacy (frmPlantillasCorreos): "-- Nuevo --" limpia los campos y el guardado crea una plantilla.
+    if (nombreSeleccionado === NUEVA_PLANTILLA) {
+      setNombre("");
+      setAsunto("");
+      setMensaje("");
+      setIdCorreoScript(null);
+      return;
+    }
     const plantillaObj = plantillas.find(
       (p) => p.nombre === nombreSeleccionado
     );
@@ -192,6 +208,9 @@ const Template = ({
   console.log("idEjecutivo del usuario:", idEjecutivo);
 
   const handleSave = async () => {
+    if (!nombre.trim()) return toast.warning("Escriba el nombre de la plantilla.");
+    if (asunto.trim().length < 6) return toast.warning("Asunto demasiado corto.");
+    if (!mensaje.trim()) return toast.warning("Escriba el mensaje de la plantilla.");
     setLoading(true);
     try {
       // Si existe idCorreoScript, actualiza la plantilla existente
@@ -240,8 +259,8 @@ const Template = ({
       if (onActualizarPlantillas) {
         await onActualizarPlantillas();
       }
-    } catch {
-      // Manejo de error (puedes mostrar un toast)
+    } catch (error) {
+      notificarError("No se pudo guardar la plantilla.", error);
     } finally {
       setLoading(false);
     }
@@ -268,11 +287,14 @@ const Template = ({
             Plantilla
           </label>
           <SelectWallet
-            options={plantillas.map((p) => ({
-              label: p.nombre,
-              value: p.nombre,
-              idCorreoScript: p.idCorreoScript,
-            }))}
+            options={[
+              { label: "-- Nuevo --", value: NUEVA_PLANTILLA, idCorreoScript: null },
+              ...plantillas.map((p) => ({
+                label: p.nombre,
+                value: p.nombre,
+                idCorreoScript: p.idCorreoScript,
+              })),
+            ]}
             value={selectedPlantilla}
             onChange={handleSelectChange}
             className=" bg-surface-secondary"
@@ -304,8 +326,9 @@ const Template = ({
             onDragLeave={handleDragLeave}
             onDrop={handleDrop}
           >
-            <input
-              type="text"
+            <textarea
+              rows={6}
+              maxLength={8000}
               value={vistaPrevia ? generarVistaPrevia(mensaje) : mensaje}
               onChange={(e) => {
                 // BLOQUEAR edición directa en vista previa

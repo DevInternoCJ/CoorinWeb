@@ -7,22 +7,16 @@ const ModalConsultaCuentasColumnas = ({
   onColumnasCountChange,
   onColumnasChange,
   initialColumns,
-  initialTipoConsulta,
-  onTipoChange,
   enabled = false,
+  showConcept = false,
 }) => {
   const [columnas, setColumnas] = React.useState([]);
-  const [tipoConsulta, setTipoConsulta] = React.useState("contar");
 
   const [filtroTab, setFiltroTab] = React.useState("");
 
   React.useEffect(() => {
     setColumnas(Array.isArray(initialColumns) ? initialColumns : []);
   }, [initialColumns]);
-
-  React.useEffect(() => {
-    if (initialTipoConsulta) setTipoConsulta(initialTipoConsulta);
-  }, [initialTipoConsulta]);
 
   const eliminarColumna = (id) => {
     setColumnas(columnas.filter((columna) => columna.id !== id));
@@ -113,8 +107,8 @@ const ModalConsultaCuentasColumnas = ({
   }, [columnas.length, onColumnasCountChange, onColumnasChange, columnas]);
 
   return (
-    <fieldset disabled={!enabled} className={`min-w-0 ${!enabled ? "opacity-60" : ""}`}>
-    <div className="bg-surface rounded-lg p-3 flex flex-col h-[400px]">
+    <fieldset disabled={!enabled} className={`flex min-h-0 min-w-0 flex-1 flex-col ${!enabled ? "opacity-60" : ""}`}>
+    <div className="bg-surface rounded-lg p-3 flex h-[18rem] flex-col lg:h-auto lg:min-h-0 lg:flex-1">
       <div className="flex flex-col sm:flex-row sm:items-center gap-2 mb-3 flex-shrink-0">
         <div className="flex items-center justify-center gap-0">
           <IconCircular
@@ -182,47 +176,6 @@ const ModalConsultaCuentasColumnas = ({
               />
             </svg>
           </IconCircular>
-        </div>
-        <div className="flex justify-center items-center gap-1 flex-1 sm:flex-none">
-          <label className="flex items-center gap-1.5 px-1.5 py-0.5 rounded cursor-pointer bg-surface hover:bg-jerarquia1/20 transition-colors">
-            <input
-              type="radio"
-              name="tipo"
-              value="contar"
-              checked={tipoConsulta === "contar"}
-              onChange={(e) => {
-                setTipoConsulta(e.target.value);
-                onTipoChange(e.target.value);
-              }}
-              className="modal-radio"
-            />
-            <span className="whitespace-nowrap text-xs font-semibold text-jerarquia4">
-              Contar
-            </span>
-          </label>
-          <label className="flex items-center gap-1.5 px-1.5 py-0.5 rounded cursor-pointer bg-surface hover:bg-jerarquia1/20 transition-colors">
-            <input
-              type="radio"
-              name="tipo"
-              value="detalle"
-              checked={tipoConsulta === "detalle"}
-              onChange={(e) => {
-                setTipoConsulta(e.target.value);
-                onTipoChange(e.target.value);
-              }}
-              className="modal-radio"
-            />
-            <span className="whitespace-nowrap text-xs font-semibold text-jerarquia4">
-              Detalle
-            </span>
-          </label>
-
-          <label className="hidden items-center gap-1.5 px-1.5 py-0.5 rounded cursor-pointer bg-surface hover:bg-jerarquia1/20 transition-colors">
-            <input type="radio" name="tipo" className="modal-radio" />
-            <span className="whitespace-nowrap text-xs font-semibold text-jerarquia4">
-              Cuentas
-            </span>
-          </label>
         </div>
         <div className="flex items-center sm:ml-auto">
           <button
@@ -316,6 +269,7 @@ const ModalConsultaCuentasColumnas = ({
                   className="hover:bg-surface-secondary/50 transition-colors"
                 >
                   <td className="py-1 px-3 text-xs font-semibold text-foreground max-w-[200px] truncate">
+                    {showConcept && <span className="font-normal text-muted-foreground">{columna.concepto} · </span>}
                     {columna.nombre}
                   </td>
                   <td className="py-1 px-3 text-right">
