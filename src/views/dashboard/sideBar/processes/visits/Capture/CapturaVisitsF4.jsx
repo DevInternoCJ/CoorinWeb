@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, forwardRef, useImperativeHandle } from "react";
 import FloatingSelect from "../../../../../../components/Select/FloatingSelect";
-import { getCatalogoValueCard } from "../../../../../../services/mark/albaz/LokiServices";
+import { getCatalogoValueCard } from "../../../../../../services/mark/orochi/LokiServices";
 
 // IDs de catálogos del C# LlenaComboBox()
 const ID_CATALOGO_SUCURSALES = 1;

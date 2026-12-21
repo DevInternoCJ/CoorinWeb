@@ -87,6 +87,11 @@ const PaymentsContent = ({
         setConsultasOptions(filtered);
       })
       .catch((cause) => {
+        // NORI responde 404 cuando el ejecutivo no tiene consultas guardadas: no es un error.
+        if (cause?.response?.status === 404) {
+          setConsultasOptions([]);
+          return;
+        }
         setErrorConsultas("No se pudieron cargar las consultas.", cause);
         setConsultasOptions([]);
         console.error("Error en infoEjecutivo:", cause);
@@ -203,13 +208,12 @@ const PaymentsContent = ({
                 setCartera(e.target.value);
                 setConsulta("");
               }}
-              disabled={Boolean(idCartera)}
+              disabled={Boolean(idCartera) || loadingConsultas}
                 options={
                   carterasOptions.length === 0
                     ? [{ value: String(cartera), label: `Cartera ${cartera}` }]
                     : carterasOptions.map((item) => ({ value: String(item.value), label: item.label }))
                 }
-                disabled={loadingConsultas}
               />
             </div>
             <div className="w-full">
@@ -271,13 +275,12 @@ const PaymentsContent = ({
                 setCartera(e.target.value);
                 setConsulta("");
               }}
-              disabled={Boolean(idCartera)}
+              disabled={Boolean(idCartera) || loadingConsultas}
                   options={
                     carterasOptions.length === 0
                       ? [{ value: String(cartera), label: `Cartera ${cartera}` }]
                       : carterasOptions.map((item) => ({ value: String(item.value), label: item.label }))
                   }
-                  disabled={loadingConsultas}
                 />
               </div>
               <div className="w-full">
@@ -341,13 +344,12 @@ const PaymentsContent = ({
                 setCartera(e.target.value);
                 setConsulta("");
               }}
-              disabled={Boolean(idCartera)}
+              disabled={Boolean(idCartera) || loadingConsultas}
                 options={
                   carterasOptions.length === 0
                     ? [{ value: String(cartera), label: `Cartera ${cartera}` }]
                     : carterasOptions.map((item) => ({ value: String(item.value), label: item.label }))
                 }
-                disabled={loadingConsultas}
               />
             </div>
             <div className="w-full">

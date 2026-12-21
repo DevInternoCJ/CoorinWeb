@@ -10,13 +10,14 @@ import {
 import { useUserStore } from "../../../../../contextGlobal/userStore";
 import { minimumInformationDate } from "../../../../../utils/consultationInfo";
 import { exportFromAPIResponse } from "../../../../../utils/ExcelExporter";
+import { hoyLocalIso } from "../../../../../utils/fechaLocal";
 
 const WrongsContent = ({ mostrarTabla, setMostrarTabla }) => {
   // estado 'buscado' no usado -- eliminado para evitar warnings
   const [catalogoOptions, setCatalogoOptions] = useState([]);
   const [datoErroneo, setDatoErroneo] = useState("");
-  const [desde, setDesde] = useState(new Date().toISOString().slice(0, 10));
-  const [hasta, setHasta] = useState(new Date().toISOString().slice(0, 10));
+  const [desde, setDesde] = useState(hoyLocalIso());
+  const [hasta, setHasta] = useState(hoyLocalIso());
   const [loadingTabla, setLoadingTabla] = useState(false);
   const [errorTabla, setErrorTabla] = useState(null);
   const [tablaData, setTablaData] = useState([]);
@@ -213,7 +214,7 @@ const WrongsContent = ({ mostrarTabla, setMostrarTabla }) => {
                   max={(() => {
                     const d = new Date();
                     d.setDate(d.getDate() - 1);
-                    return d.toISOString().slice(0, 10);
+                    return hoyLocalIso(d);
                   })()}
                 />
               </div>

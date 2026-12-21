@@ -57,7 +57,9 @@ const ModalSeleccionCampania = ({ open, onClose, onCargar, criterios = {} }) => 
         if (active) {
           setCampaigns([]);
           setSelectedCampaign("");
-          toast.error(error?.response?.data?.error ?? "No se pudieron cargar las campañas disponibles");
+          // campañas-encargado responde 404 sin cuerpo cuando el encargado no tiene campañas.
+          if (error?.response?.status === 404) toast.info("No tienes campañas para esta cartera y producto");
+          else toast.error(error?.response?.data?.error ?? "No se pudieron cargar las campañas disponibles");
         }
       })
       .finally(() => { if (active) setLoading(false); });
@@ -71,19 +73,21 @@ const ModalSeleccionCampania = ({ open, onClose, onCargar, criterios = {} }) => 
     try {
       const esGenerales = [...(criterios.parametrosExtra ?? []), ...(criterios.agruparExtra ?? [])]
         .some((item) => CONCEPTOS_GENERALES.has(item.concepto));
+      // NORI distingue mayúsculas (PropertyNameCaseInsensitive=false + camelCase): con claves en
+      // PascalCase el backend las ignora y responde "IdCampania e IdCartera deben ser positivos".
       const payload = {
-        IdCampania: Number(selectedCampaign),
-        // Cuentas: siempre null, sus filtros ya viajan en Parametros/Agrupar.
+        idCampania: Number(selectedCampaign),
+        // Cuentas: siempre null, sus filtros ya viajan en parametros/agrupar.
         // Generales: la consulta de cuentas base (-1 = todas) limita las filas igual que en pantalla.
-        IdConsulta: esGenerales ? criterios.idConsulta ?? null : null,
-        IdCartera: Number(criterios.idCartera ?? criterios.IdCartera),
-        IdProducto: Number(criterios.idProducto ?? criterios.IdProducto ?? 0),
-        DesdeFecha: criterios.desdeFecha ?? criterios.DesdeFecha ?? null,
-        IncluirCuenta: includeAccount,
-        IncluirUsuario: includeUser,
-        IncluirTelefono: includePhone,
-        Parametros: criterios.parametros ?? criterios.parametrosExtra ?? criterios.Parametros ?? [],
-        Agrupar: criterios.agrupar ?? criterios.agruparExtra ?? criterios.Agrupar ?? [],
+        idConsulta: esGenerales ? criterios.idConsulta ?? null : null,
+        idCartera: Number(criterios.idCartera ?? criterios.IdCartera),
+        idProducto: Number(criterios.idProducto ?? criterios.IdProducto ?? 0),
+        desdeFecha: criterios.desdeFecha ?? criterios.DesdeFecha ?? null,
+        incluirCuenta: includeAccount,
+        incluirUsuario: includeUser,
+        incluirTelefono: includePhone,
+        parametros: criterios.parametros ?? criterios.parametrosExtra ?? criterios.Parametros ?? [],
+        agrupar: criterios.agrupar ?? criterios.agruparExtra ?? criterios.Agrupar ?? [],
       };
       const response = await ConsultationService.cargarFilasTrabajo(payload);
       toast.success(typeof response === "string" ? response : response?.mensaje ?? response?.Mensaje ?? "Las filas se agregaron a la campaña");

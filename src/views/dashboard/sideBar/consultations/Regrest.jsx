@@ -58,9 +58,17 @@ const RegrestContent = ({ growModal, isExpanded }) => {
         console.log("Petición cancelada");
         return;
       }
-      console.error("Error al buscar arrepentimientos:", error);
-      toast.warning("Verifica que la cuenta sea correcta");
-      setError("Verifica que la cuenta sea correcta.");
+      // NORI responde 404 cuando la cuenta no tiene arrepentimientos: es un resultado vacío.
+      if (error?.response?.status === 404) {
+        setResultados([]);
+        setError(null);
+        return;
+      }
+      console.error("Error al buscar arrepentimientos:", error?.message);
+      // 400 (cuenta muy corta) y 403 (jerarquía insuficiente) traen el motivo en "error".
+      const mensaje = error?.response?.data?.error ?? error?.response?.data?.mensaje ?? "Verifica que la cuenta sea correcta.";
+      toast.warning(mensaje);
+      setError(mensaje);
     } finally {
       setLoading(false);
       if (abortControllerRef.current === controller) {

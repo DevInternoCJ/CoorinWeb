@@ -1,5 +1,5 @@
 import { useErrorToast } from "../../../../../hooks/useErrorToast";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import FloatingSelect from "../../../../../components/Select/FloatingSelect";
 import { toast } from "sonner";
 import {
@@ -8,6 +8,7 @@ import {
 } from "../../../../../services/mark/orochi/LokiServices";
 import { exportFromAPIResponse } from "../../../../../utils/ExcelExporter";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
+import { selectCarteraOptions, useCatalogStore } from "../../../../../contextGlobal/catalogStore";
 import { filterExecutiveConsultations, getConsultationWalletOptions } from "../../../../../utils/consultationInfo";
 
 const AddressesContent = ({ mostrarTabla }) => {
@@ -27,6 +28,12 @@ const AddressesContent = ({ mostrarTabla }) => {
   });
   // Opciones de cartera dinámicas
   const [carterasOptions, setCarterasOptions] = useState([]);
+  // Sin consultas guardadas (404) se ofrecen las carteras del catálogo de sesión.
+  // Se selecciona el arreglo estable del store: un selector que crea opciones nuevas en cada render
+  // hace que Zustand 5 entre en un ciclo infinito ("getSnapshot should be cached").
+  const carterasCatalogo = useCatalogStore((state) => state.carteras);
+  const catalogCarteras = useMemo(() => selectCarteraOptions({ carteras: carterasCatalogo }), [carterasCatalogo]);
+  const carterasDelCatalogo = () => catalogCarteras.map((option) => ({ id: Number(option.value), nombre: option.label }));
   const [consulta, setConsulta] = useState("");
   const [consultasOptions, setConsultasOptions] = useState([]);
   const [loadingConsultas, setLoadingConsultas] = useState(false);
@@ -56,6 +63,12 @@ const AddressesContent = ({ mostrarTabla }) => {
         setConsultasOptions(filtered);
       })
       .catch((cause) => {
+        // NORI responde 404 cuando el ejecutivo no tiene consultas guardadas: no es un error.
+        if (cause?.response?.status === 404) {
+          setConsultasOptions([]);
+          setCarterasOptions(carterasDelCatalogo());
+          return;
+        }
         setErrorConsultas("No se pudieron cargar las consultas.", cause);
         setConsultasOptions([]);
         setCarterasOptions([]);
@@ -162,13 +175,12 @@ const AddressesContent = ({ mostrarTabla }) => {
                 setCartera(e.target.value);
                 setConsulta("");
               }}
-              disabled={Boolean(idCartera)}
+              disabled={Boolean(idCartera) || loadingConsultas}
               options={
                 carterasOptions.length === 0
                   ? [{ value: String(cartera), label: `Cartera ${cartera}` }]
                   : carterasOptions.map((item) => ({ value: String(item.id), label: item.nombre }))
               }
-              disabled={loadingConsultas}
             />
           </div>
           {/* Dropdown consulta */}

@@ -23,6 +23,7 @@ export const clearSession = () => {
         try {
             storage.removeItem(TOKEN_KEY);
             storage.removeItem(USER_DATA_KEY);
+            storage.removeItem("coorin-user");
         } catch {
             // Almacenamiento no disponible: no hay nada que limpiar.
         }

@@ -1,7 +1,7 @@
 import ModalEmptyState from "../../../../components/Modal/ModalEmptyState";
 import { useErrorToast } from "../../../../hooks/useErrorToast";
 import React, { useState, useEffect } from "react";
-import { GetGridFields } from "../../../../services/mark/albaz/LokiServices";
+import { GetGridFields } from "../../../../services/mark/orochi/LokiServices";
 import useSelectedRowStore from "./selectedRowStore";
 import { useWalletProducts } from "../../../login/WalletProduct";
 import { IconDrag } from "../../../../components/Iconos/IconDrag";

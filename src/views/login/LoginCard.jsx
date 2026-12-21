@@ -31,7 +31,6 @@ const LoginCard = ({ logo = null, formComponent = null, children }) => {
   // Función mejorada con más debug y manejo de estado
   //  Recibir datos de contraseña expirada
   const handlePasswordExpired = (data) => {
-    console.log(" Contraseña expirada con datos:", data);
     setPasswordExpiredData(data);
     setDiasRestantes(data.diasRestantes);
     setShowPasswordContent(false);
@@ -39,36 +38,23 @@ const LoginCard = ({ logo = null, formComponent = null, children }) => {
   };
 
   const handleLoginSuccess = (data) => {
-    console.log(" handleLoginSuccess EJECUTADO con:", data);
 
     if (!data) {
       console.error(" ERROR: data es null/undefined");
       return;
     }
 
-    console.log("Actualizando estado...");
     setPasswordExpiredData(data);
     setDiasRestantes(data.diasRestantes);
     setShowPasswordContent(true);
 
     // Verificar que el estado se actualizó
     setTimeout(() => {
-      console.log("Estado después de handleLoginSuccess:", {
-        showPasswordContent,
-        showChangePassword,
-        diasRestantes,
-        passwordExpiredData,
-      });
     }, 100);
   };
 
   // Función para manejar el click en "Sí" en PasswordChangeContent
   const handleAcceptPasswordChange = () => {
-    console.log("Usuario aceptó cambiar contraseña. Datos disponibles:", {
-      passwordExpiredData,
-      tieneContraActual: passwordExpiredData?.contraActual ? " SÍ" : " NO",
-      usuario: passwordExpiredData?.username,
-    });
 
     if (!passwordExpiredData) {
       console.error(
@@ -96,21 +82,6 @@ const LoginCard = ({ logo = null, formComponent = null, children }) => {
 
   // NUEVO: useEffect para debug del estado
   useEffect(() => {
-    console.log(" LoginCard - Estado actualizado:", {
-      showPasswordContent,
-      showChangePassword,
-      passwordExpiredData: passwordExpiredData
-        ? {
-            username: passwordExpiredData.username,
-            contraActual: passwordExpiredData.contraActual
-              ? "PRESENTE"
-              : " AUSENTE",
-            diasRestantes: passwordExpiredData.diasRestantes,
-            mensaje: passwordExpiredData.mensaje,
-          }
-        : "NULL",
-      diasRestantes,
-    });
   }, [
     showPasswordContent,
     showChangePassword,

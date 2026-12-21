@@ -11,6 +11,7 @@ import { exportFromAPIResponse } from "../../../../../utils/ExcelExporter";
 import useCatalogOptions from "../../../../../hooks/useCatalogOptions";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
 import { filterExecutiveConsultations, minimumInformationDate } from "../../../../../utils/consultationInfo";
+import { hoyLocalIso } from "../../../../../utils/fechaLocal";
 
 const SearchesContent = ({ headerControlsActive = false }) => {
   const userData = useUserStore((state) => state.user);
@@ -28,8 +29,8 @@ const SearchesContent = ({ headerControlsActive = false }) => {
   });
   const { carteraOptions: carterasOptions } = useCatalogOptions();
   const [consulta, setConsulta] = useState("");
-  const [desde, setDesde] = useState(new Date().toISOString().slice(0, 10));
-  const [hasta, setHasta] = useState(new Date().toISOString().slice(0, 10));
+  const [desde, setDesde] = useState(hoyLocalIso());
+  const [hasta, setHasta] = useState(hoyLocalIso());
   const [consultasOptions, setConsultasOptions] = useState([]);
   const [loadingConsultas, setLoadingConsultas] = useState(false);
   const [errorConsultas, setErrorConsultas] = useErrorToast();
@@ -39,7 +40,7 @@ const SearchesContent = ({ headerControlsActive = false }) => {
   const [abortController, setAbortController] = useState(null);
 
   const minDate = minimumInformationDate(cartera);
-  const maxDate = new Date().toISOString().slice(0, 10);
+  const maxDate = hoyLocalIso();
 
   useEffect(() => {
     localStorage.setItem("selectedCartera", cartera);
@@ -61,6 +62,11 @@ const SearchesContent = ({ headerControlsActive = false }) => {
         setConsultasOptions(filtered);
       })
       .catch((cause) => {
+        // NORI responde 404 cuando el ejecutivo no tiene consultas guardadas: no es un error.
+        if (cause?.response?.status === 404) {
+          setConsultasOptions([]);
+          return;
+        }
         setErrorConsultas("No se pudieron cargar las consultas.", cause);
         setConsultasOptions([]);
         console.error("Error en infoEjecutivo:", cause);

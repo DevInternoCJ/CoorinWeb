@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { createJSONStorage, persist } from 'zustand/middleware';
 import { getWalletProduct } from '../services/mark/orochi/LokiServices';
 import { useCatalogStore } from './catalogStore';
 import { useConsultationStore } from './consultationStore';
@@ -7,13 +7,30 @@ import { useQualityReportStore } from './qualityReportStore';
 import { useAuditReportStore } from './auditReportStore';
 import { useGoalsUploadStore } from './goalsUploadStore';
 
+// Nunca se guardan la contraseña ni el JWT con el usuario: el token vive solo en sessionStorage "token".
+const sinSecretos = (user) => {
+  if (!user || typeof user !== 'object') return user;
+  // eslint-disable-next-line no-unused-vars
+  const { contraActual, token, Token, ...rest } = user;
+  return rest;
+};
+
+// Zustand 5 ignoraba `getStorage` y guardaba el usuario (con contraseña y token) en localStorage
+// "coorin-user", donde sobrevivía al cerrar la pestaña. Se elimina esa copia en cuanto carga la app.
+try {
+  localStorage.removeItem('coorin-user');
+} catch {
+  // Almacenamiento no disponible.
+}
+
 export const useUserStore = create(
   persist(
     (set) => ({
       // Inicializar desde sessionStorage si existe
-      user: JSON.parse(sessionStorage.getItem('userData') || 'null'),
+      user: sinSecretos(JSON.parse(sessionStorage.getItem('userData') || 'null')),
       isAuthenticated: !!JSON.parse(sessionStorage.getItem('userData') || 'null'),
-      setUser: (user) => {
+      setUser: (rawUser) => {
+        const user = sinSecretos(rawUser);
         try {
           sessionStorage.setItem('userData', JSON.stringify(user));
         } catch (e) {
@@ -53,8 +70,9 @@ export const useUserStore = create(
       }
     }),
     {
-      name: 'coorin-user', // clave en sessionStorage
-      getStorage: () => sessionStorage,
+      name: 'coorin-user', // clave en sessionStorage (se borra al cerrar la pestaña)
+      storage: createJSONStorage(() => sessionStorage),
+      partialize: (state) => ({ user: sinSecretos(state.user), isAuthenticated: state.isAuthenticated }),
     },
   ),
 );

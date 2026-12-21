@@ -129,7 +129,13 @@ export default function InformeContent() {
       setResults(asRows(response));
       setHasQueried(true);
     } catch (requestError) {
-      setError("No fue posible generar el informe de accionamientos.", requestError);
+      // NORI responde 404 cuando el periodo no tiene accionamientos: se muestra como "sin resultados".
+      if (requestError?.response?.status === 404) {
+        setResults([]);
+        setHasQueried(true);
+        return;
+      }
+      setError(requestError?.response?.data?.error ?? "No fue posible generar el informe de accionamientos.", requestError);
     } finally {
       setLoading(false);
     }

@@ -70,13 +70,14 @@ export default function ModalReporteAuditoria({ isOpen, onClose, size = "xl" }) 
     setFormError("");
     setPageNumber(requestedPage);
     try {
+      // AuditoriaFilterDto se lee en camelCase exacto: con PascalCase NORI dejaba cartera 0 y fechas vacías.
       await loadPage({
-        IdCartera: Number(cartera),
-        IdProducto: Number(producto),
-        Desde: `${desde}T00:00:00`,
-        Hasta: `${hasta}T23:59:59`,
-        PageNumber: requestedPage,
-        PageSize: pageSize,
+        idCartera: Number(cartera),
+        idProducto: Number(producto),
+        desde: `${desde}T00:00:00`,
+        hasta: `${hasta}T23:59:59`,
+        pageNumber: requestedPage,
+        pageSize: pageSize,
       });
     } catch (cause) {
       setFormError("No fue posible consultar la auditoría.", cause);
@@ -90,7 +91,7 @@ export default function ModalReporteAuditoria({ isOpen, onClose, size = "xl" }) 
     try {
       const todas = [];
       for (let pagina = 1; ; pagina += 1) {
-        const response = await getAuditReport({ ...filters, PageNumber: pagina, PageSize: PAGINA_EXPORTACION });
+        const response = await getAuditReport({ ...filters, pageNumber: pagina, pageSize: PAGINA_EXPORTACION });
         const lote = response?.Registros ?? response?.registros ?? response?.Records ?? response?.records ?? [];
         todas.push(...lote);
         if (lote.length < PAGINA_EXPORTACION || todas.length >= total) break;
@@ -148,7 +149,7 @@ export default function ModalReporteAuditoria({ isOpen, onClose, size = "xl" }) 
             {status === "empty" && <p className="p-6 text-center text-sm text-muted-foreground">No se encontraron registros para estos filtros.</p>}
             {status === "ready" && <table className="min-w-full divide-y divide-border text-left text-xs"><thead className="sticky top-0 bg-surface text-muted-foreground"><tr>{columns.map((column) => <th key={column} className="whitespace-nowrap px-3 py-2 font-semibold">{column.replaceAll("_", " ")}</th>)}</tr></thead><tbody className="divide-y divide-border">{rows.map((row, index) => <tr key={`${field(row, "Cuenta") ?? "registro"}-${index}`} className="hover:bg-muted/40">{columns.map((column) => <td key={column} className="max-w-72 whitespace-nowrap px-3 py-2 text-foreground">{displayValue(row[column])}</td>)}</tr>)}</tbody></table>}
           </div>
-          {filters && <div className="shrink-0 border-t border-border px-4 py-2 text-xs text-muted-foreground">Cartera {filters.IdCartera} · Producto {filters.IdProducto} · {desde} a {hasta}</div>}
+          {filters && <div className="shrink-0 border-t border-border px-4 py-2 text-xs text-muted-foreground">Cartera {filters.idCartera} · Producto {filters.idProducto} · {desde} a {hasta}</div>}
         </section>
       </div>
     </ReusableModal>

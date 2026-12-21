@@ -72,7 +72,8 @@ const DeleteVisits = () => {
       setConfirmed(false);
       if (inputRef.current) inputRef.current.value = "";
     } catch (error) {
-      toast.error(error.response?.data?.message || "No se pudieron eliminar las visitas.");
+      // EliminarVisitas responde { error } (no { message }).
+      toast.error(error.response?.data?.error || error.response?.data?.message || "No se pudieron eliminar las visitas.");
     } finally {
       setProcessing(false);
     }

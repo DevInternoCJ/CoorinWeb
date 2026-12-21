@@ -225,9 +225,9 @@ const LoginForm = ({ onLoginSuccess, onPasswordExpired }) => {
         toast.warning(mensaje, { duration: 6000 });
 
         // Guardar temporalmente para que ChangePassword tenga acceso
+        // La contraseña actual solo viaja en memoria a ChangePassword (onPasswordExpired), nunca al storage.
         const tempUserData = {
           usuario: formData.username,
-          contraActual: formData.password,
           dias: diasRestantes,
           esExpirada: true,
           mensaje,
@@ -237,7 +237,7 @@ const LoginForm = ({ onLoginSuccess, onPasswordExpired }) => {
         } catch {
           localStorage.setItem("userData", JSON.stringify(tempUserData));
         }
-        setUser({ usuario: formData.username, contraActual: formData.password, dias: diasRestantes, esExpirada: true });
+        setUser({ usuario: formData.username, dias: diasRestantes, esExpirada: true });
 
         onPasswordExpired?.({
           diasRestantes,
@@ -260,7 +260,6 @@ const LoginForm = ({ onLoginSuccess, onPasswordExpired }) => {
         nombre: userInfo.NombreEjecutivo,
         dias: userInfo.Días,
         Jerarquía: userInfo.Jerarquía,
-        token: userInfo.Token,
         idCartera: userInfo.idCartera,
         idSucursal: userInfo.idSucursal,
         idArea: userInfo.idÁrea,
@@ -270,7 +269,6 @@ const LoginForm = ({ onLoginSuccess, onPasswordExpired }) => {
         idLogIngreso: userInfo.idLogIngreso,
         idProducto: userInfo.idProducto,
         Segmento: userInfo.Segmento,
-        contraActual: formData.password,
       };
 
       setUser(userStoreData);
@@ -280,7 +278,8 @@ const LoginForm = ({ onLoginSuccess, onPasswordExpired }) => {
       });
 
       // GUARDAR EN sessionStorage
-      const storageData = { ...userStoreData, contraActual: formData.password };
+      // El token vive solo en sessionStorage "token" (setToken); la contraseña no se guarda.
+      const storageData = { ...userStoreData };
       try {
         sessionStorage.setItem("userData", JSON.stringify(storageData));
       } catch (e) {
@@ -370,7 +369,6 @@ const LoginForm = ({ onLoginSuccess, onPasswordExpired }) => {
         const tempUserData = {
           dias: diasRestantes,
           usuario: formData.username,
-          contraActual: formData.password,
           mensaje,
           esExpirada: true,
         };
@@ -382,7 +380,6 @@ const LoginForm = ({ onLoginSuccess, onPasswordExpired }) => {
 
         setUser({
           usuario: formData.username,
-          contraActual: formData.password,
           dias: diasRestantes,
           esExpirada: true,
         });

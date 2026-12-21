@@ -1098,12 +1098,12 @@ const ModalMetasContent = () => {
             ? inputValues.horaEntrada.length === 5
               ? inputValues.horaEntrada + ":00"
               : inputValues.horaEntrada
-            : "",
+            : null, // TimeSpan? en NORI: "" no se puede leer y responde 400
           horaSalida: inputValues.horaSalida
             ? inputValues.horaSalida.length === 5
               ? inputValues.horaSalida + ":00"
               : inputValues.horaSalida
-            : "",
+            : null,
           nuevo: nuevoValor,
         };
         await actualizarMetas(payload);

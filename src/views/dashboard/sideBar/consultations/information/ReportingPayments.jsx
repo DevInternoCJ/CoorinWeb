@@ -10,6 +10,7 @@ import {
 import { exportFromAPIResponse } from "../../../../../utils/ExcelExporter";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
 import { filterExecutiveConsultations } from "../../../../../utils/consultationInfo";
+import { hoyLocalIso } from "../../../../../utils/fechaLocal";
 
 const ReportingPaymentsContent = ({
   mostrarTabla,
@@ -35,8 +36,8 @@ const ReportingPaymentsContent = ({
     return saved ? parseInt(saved, 10) : idCartera;
   });
   const [consulta, setConsulta] = useState("0");
-  const [desde, setDesde] = useState(new Date().toISOString().slice(0, 10));
-  const [hasta, setHasta] = useState(new Date().toISOString().slice(0, 10));
+  const [desde, setDesde] = useState(hoyLocalIso());
+  const [hasta, setHasta] = useState(hoyLocalIso());
   const [idProducto, setIdProducto] = useState(idProductoDefault);
   const [jerarquia, setJerarquia] = useState(jerarquiaDefault);
   const [consultasOptions, setConsultasOptions] = useState([]);
@@ -55,8 +56,8 @@ const ReportingPaymentsContent = ({
   useEffect(() => {
     // Reinicia solo si el tab cambia
     setMostrarTabla(false);
-    setDesde(new Date().toISOString().slice(0, 10));
-    setHasta(new Date().toISOString().slice(0, 10));
+    setDesde(hoyLocalIso());
+    setHasta(hoyLocalIso());
     setConsulta("0");
     setTablaData([]);
     setErrorTabla(null);
@@ -91,6 +92,11 @@ const ReportingPaymentsContent = ({
         setConsultasOptions(filtered);
       })
       .catch((cause) => {
+        // NORI responde 404 cuando el ejecutivo no tiene consultas guardadas: no es un error.
+        if (cause?.response?.status === 404) {
+          setConsultasOptions([]);
+          return;
+        }
         setErrorConsultas("No se pudieron cargar las consultas.", cause);
         setConsultasOptions([]);
       })
@@ -101,8 +107,8 @@ const ReportingPaymentsContent = ({
   useEffect(() => {
     // Reinicia solo si el tab cambia
     setMostrarTabla(false);
-    setDesde(new Date().toISOString().slice(0, 10));
-    setHasta(new Date().toISOString().slice(0, 10));
+    setDesde(hoyLocalIso());
+    setHasta(hoyLocalIso());
     setConsulta("0");
     setTablaData([]);
     setErrorTabla(null);
@@ -278,7 +284,7 @@ const ReportingPaymentsContent = ({
                     label="Desde"
                     value={desde}
                     min="2016-01-01"
-                    max={new Date().toISOString().slice(0, 10)}
+                    max={hoyLocalIso()}
                     onChange={(e) => setDesde(e.target.value)}
                   />
                 </div>
@@ -290,7 +296,7 @@ const ReportingPaymentsContent = ({
                     label="Hasta"
                     value={hasta}
                     min="2016-01-01"
-                    max={new Date().toISOString().slice(0, 10)}
+                    max={hoyLocalIso()}
                     onChange={(e) => setHasta(e.target.value)}
                   />
                 </div>
@@ -347,7 +353,7 @@ const ReportingPaymentsContent = ({
                     label="Desde"
                     value={desde}
                     min="2016-01-01"
-                    max={new Date().toISOString().slice(0, 10)}
+                    max={hoyLocalIso()}
                     onChange={(e) => setDesde(e.target.value)}
                   />
                 </div>
@@ -359,7 +365,7 @@ const ReportingPaymentsContent = ({
                     label="Hasta"
                     value={hasta}
                     min="2016-01-01"
-                    max={new Date().toISOString().slice(0, 10)}
+                    max={hoyLocalIso()}
                     onChange={(e) => setHasta(e.target.value)}
                   />
                 </div>

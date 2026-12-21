@@ -73,11 +73,6 @@ const ChangePassword = ({
       toast.error(
         "No se encontró la contraseña actual. Por favor, inicia sesión nuevamente.",
       );
-      console.error("Error: contraActual no disponible en props:", {
-        contraActual: currentContraActual,
-        username: currentUsername,
-        passwordData,
-      });
       return;
     }
 
@@ -102,14 +97,13 @@ const ChangePassword = ({
     try {
 
       // Llamar al endpoint UpdatePassword
-      const response = await UpdatePassword({
+      await UpdatePassword({
         usuario: currentUsername,
         servidor: ACTIVE_SERVER,
         nuevaContra: newPassword, // La nueva contraseña
         contra: currentContraActual, // La contraseña con la que intentó hacer login (de los props)
       });
 
-      console.log("Respuesta de actualización exitosa:", response);
       toast.success("Contraseña actualizada exitosamente");
 
       // Limpiar los campos
@@ -135,7 +129,6 @@ const ChangePassword = ({
         console.error("Error limpiando localStorage:", error);
       }
 
-      console.log("Cambio de contraseña completado, cerrando modal...");
       onClose();
     } catch (error) {
       console.error("Error al cambiar la contraseña:", error);
@@ -174,25 +167,9 @@ const ChangePassword = ({
           <p className="text-yellow-800 font-bold">Advertencia</p>
           <p className="text-yellow-700 text-sm">
             No se recibió la contraseña actual. Esto puede causar errores al
-            actualizar.
+            actualizar. Inicia sesión nuevamente.
           </p>
-          <details className="mt-2">
-            <summary className="text-yellow-700 text-sm cursor-pointer">
-              Ver detalles técnicos
-            </summary>
-            <pre className="text-xs mt-2 bg-yellow-50 p-2 rounded">
-              {JSON.stringify(
-                {
-                  contraActual: currentContraActual,
-                  username: currentUsername,
-                  propsReceived: { contraActual, username, passwordData },
-                  userFromStore: user,
-                },
-                null,
-                2,
-              )}
-            </pre>
-          </details>
+          {/* Sin "detalles técnicos": mostraba en pantalla la contraseña nueva que se está escribiendo. */}
         </div>
       )}
 

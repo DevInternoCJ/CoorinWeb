@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { getCatalogoValueCard, UpdateComments } from "../../../../../services/mark/orochi/LokiServices";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
+import { ACTIVE_SERVER } from "../../../../../config/backend";
 import { VisitService } from "../../../../../services/visits/VisitService";
 
 // Igual que validaComentario del legacy: un tramo con 10 o más dígitos se guarda como " XXXX-<últimos 4> ".
@@ -181,10 +182,11 @@ export const useSaveComment = ({
       idCuenta: String(form.searchValue || "").trim() || null,
       comentario: ocultarTelefonos(form.commentText) || null,
       idEjecutivo: idEjecutivo || null,
+      // /Comentarios/modificar rechaza con 400 si falta "servidor" antes de tomarlo del JWT;
+      // el backend lo reemplaza por el claim, así que no se puede suplantar.
+      servidor: ACTIVE_SERVER,
     };
-    
-    console.log("Payload completo para guardar:", payload);
-    
+
     try {
       let resp;
       if (String(form.selectedWallet).toLowerCase() === "expediente") {

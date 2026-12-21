@@ -435,9 +435,12 @@ const CaptureVisit = ({
     }
     currentToastId.current = toast.loading("Buscando cuenta...");
     try {
-      const cuentaOrExpedienteStr = String(
-        porExpediente ? idCuenta : parseInt(idCuenta, 10),
-      );
+      // NORI recibe la cuenta como texto. parseInt perdía precisión en cuentas largas (>15 dígitos)
+      // y convertía las alfanuméricas en NaN; solo se quitan los ceros a la izquierda de las numéricas.
+      const cuentaTexto = String(idCuenta ?? "").trim();
+      const cuentaOrExpedienteStr = porExpediente || !/^\d+$/.test(cuentaTexto)
+        ? cuentaTexto
+        : cuentaTexto.replace(/^0+(?=\d)/, "");
       let res;
       try {
         res = await getAddressesCapture(
@@ -863,8 +866,9 @@ const CaptureVisit = ({
         toast.error(errorMsg);
       }
     } catch (error) {
-      console.error("Error al capturar visita:", error);
-      toast.error("Ocurrió un error al guardar la visita. Intente nuevamente.");
+      console.error("Error al capturar visita:", error?.message);
+      // CapturaVisitasController devuelve las reglas de negocio del SP en { error }.
+      toast.error(error?.response?.data?.error ?? "Ocurrió un error al guardar la visita. Intente nuevamente.");
     } finally {
       setGuardando(false);
     }

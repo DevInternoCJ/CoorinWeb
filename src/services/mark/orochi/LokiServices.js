@@ -69,8 +69,6 @@ export const UpdatePassword = async (passwordData) => {
     // Verificar que el token existe antes de proceder
     const token = getToken();
 
-    console.log('  Enviando a /Auth/restablecer-contrasenia:', passwordData);
-    console.log('  Token disponible:', token);
     //   DEJA QUE EL INTERCEPTOR AÑADA EL TOKEN AUTOMÁTICAMENTE
     // NO añadas headers manualmente - el interceptor ya lo hace
     const response = await api.post('/Auth/restablecer-contrasenia', passwordData);
@@ -217,7 +215,6 @@ export const SaveScreenFields = async (data) => {
       throw new Error('No hay token de autenticación disponible. Por favor, inicie sesión nuevamente.');
     }
     console.log('  Enviando a /CamposPantalla/guardar:', data);
-    console.log('  Token disponible:', token);
     //   DEJA QUE EL INTERCEPTOR AÑADA EL TOKEN AUTOMÁTICAMENTE
     // NO añadas headers manualmente - el interceptor ya lo hace
     const response = await api.post(`/CamposPantalla/guardar`,data);
@@ -560,7 +557,6 @@ export const PostLoadData = async (data) => {
       throw new Error('No hay token de autenticación disponible. Por favor, inicie sesión nuevamente.');
     }
     console.log('  Enviando a /PlantillasCorreo/carga-datos:', data);
-    console.log('  Token disponible:', token);
     const response = await api.post(`/PlantillasCorreo/carga-datos`, data);
     console.log('  Respuesta de /PlantillasCorreo/carga-datos', response.data);
     return response.data;
@@ -1504,7 +1500,6 @@ export const SaveCreateTemplate = async (payload) => {
       throw new Error('No hay token de autenticación disponible. Por favor, inicie sesión nuevamente.');
     }
     console.log('  Enviando a /PlantillasCorreo/crear-plantilla:', payload);
-    console.log('  Token disponible:', token);
     const response = await api.post(
       '/PlantillasCorreo/crear-plantilla',
       payload,
@@ -1888,7 +1883,6 @@ export const postSavePhrases = async (data) => {
       throw new Error('No hay token de autenticación disponible. Por favor, inicie sesión nuevamente.');
     }
     console.log('  Enviando a /Frases/guardar:', data);
-    console.log('  Token disponible:', token);
     const response = await api.post(
       '/Frases/guardar',
       data,

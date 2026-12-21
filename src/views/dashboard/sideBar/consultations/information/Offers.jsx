@@ -11,6 +11,7 @@ import { exportFromAPIResponse } from "../../../../../utils/ExcelExporter";
 import useCatalogOptions from "../../../../../hooks/useCatalogOptions";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
 import { filterExecutiveConsultations, minimumInformationDate } from "../../../../../utils/consultationInfo";
+import { hoyLocalIso } from "../../../../../utils/fechaLocal";
 
 const OffersContent = () => {
   const userData = useUserStore((state) => state.user);
@@ -28,8 +29,8 @@ const OffersContent = () => {
   });
   const { carteraOptions: carterasOptions } = useCatalogOptions();
   const [consulta, setConsulta] = useState("");
-  const [desde, setDesde] = useState(new Date().toISOString().slice(0, 10));
-  const [hasta, setHasta] = useState(new Date().toISOString().slice(0, 10));
+  const [desde, setDesde] = useState(hoyLocalIso());
+  const [hasta, setHasta] = useState(hoyLocalIso());
   const [consultasOptions, setConsultasOptions] = useState([]);
   const [loadingConsultas, setLoadingConsultas] = useState(false);
   const [errorConsultas, setErrorConsultas] = useErrorToast();
@@ -40,7 +41,7 @@ const OffersContent = () => {
   // Eliminado: processAPIResponse ya no es necesario
 
   const minDate = minimumInformationDate(cartera);
-  const maxDate = new Date().toISOString().slice(0, 10);
+  const maxDate = hoyLocalIso();
 
   // Persistir la cartera seleccionada
   useEffect(() => {
@@ -63,6 +64,11 @@ const OffersContent = () => {
         setConsultasOptions(filtered);
       })
       .catch((cause) => {
+        // NORI responde 404 cuando el ejecutivo no tiene consultas guardadas: no es un error.
+        if (cause?.response?.status === 404) {
+          setConsultasOptions([]);
+          return;
+        }
         setErrorConsultas("No se pudieron cargar las consultas.", cause);
         setConsultasOptions([]);
         console.error("Error en infoEjecutivo:", cause);
@@ -165,13 +171,12 @@ const OffersContent = () => {
                 setCartera(e.target.value);
                 setConsulta("");
               }}
-              disabled={Boolean(idCartera)}
+              disabled={Boolean(idCartera) || loadingConsultas}
             options={
               carterasOptions.length === 0
                 ? [{ value: String(cartera), label: `Cartera ${cartera}` }]
                 : carterasOptions.map((item) => ({ value: String(item.value), label: item.label }))
             }
-            disabled={loadingConsultas}
           />
         </div>
         <div className="w-full">
