@@ -26,7 +26,7 @@ namespace Loki.Mark.Auditoria.DAOs
                         FROM (
                             SELECT *,
                                    ROW_NUMBER() OVER (ORDER BY idCuenta) AS RowNum
-                            FROM dbHistory..fn_Auditoría_Detalle(@iCartera, @iProducto, @Desde, @Hasta)
+                            FROM dbHistory..fn_Auditoría_Detalle(@IdCartera, @IdProducto, @Desde, @Hasta)
                         ) AS Paged
                         WHERE RowNum > @Skip AND RowNum <= (@Skip + @Take)";
 
@@ -49,7 +49,7 @@ namespace Loki.Mark.Auditoria.DAOs
         {
             const string tipoBase = "Collection";
             using var sqlConnection = _dbContFactory.GetSqlConnection(servidor, tipoBase);
-            var sql = @"SELECT COUNT(*) FROM dbHistory..fn_Auditoría_Detalle(@iCartera, @iProducto, @Desde, @Hasta)";
+            var sql = @"SELECT COUNT(*) FROM dbHistory..fn_Auditoría_Detalle(@IdCartera, @IdProducto, @Desde, @Hasta)";
 
 
 
