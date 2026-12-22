@@ -52,7 +52,6 @@ namespace Loki.Mark.Consulta.Informacion.Pagos.Services
 
 			parametros.Add("Desde", desdeStr, DbType.String);
 			parametros.Add("Hasta", hastaStr, DbType.String);
-			parametros.Add("IdCartera", request.IdCartera, DbType.Int32);
 
 			// 3. Unir la subconsulta si existe.
 			if (!string.IsNullOrEmpty(subQueryResult.Sql))
@@ -61,6 +60,8 @@ namespace Loki.Mark.Consulta.Informacion.Pagos.Services
 				// Los parámetros de la subconsulta son los únicos que se añaden
 				parametros.AddDynamicParams(subQueryResult.Parameters);
 			}
+			// Va después: la consulta guardada ya trae IdCartera y AddDynamicParams falla si está repetido; Add lo reemplaza.
+			parametros.Add("IdCartera", request.IdCartera, DbType.Int32);
 			// 4. Llamar al DAO para la ejecución final.
 			return await _pagosDAO.ObtenerDatosAsync<dynamic>(servidor, sqlPrincipal, parametros);
 		}

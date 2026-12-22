@@ -1,4 +1,5 @@
 ﻿using CoorinWeb.Loki.Global;
+using Dapper;
 using Loki.DTOs.SesionesDTOs;
 using Loki.Global;
 using Loki.Mark.Administracion.Gespa.Catalogos.Interfaces;
@@ -56,6 +57,20 @@ namespace Loki.Mark.Administracion.Gespa.Catalogos.Services
 			// Ejecutar la consulta mediente filtros para
 			return await GetFullEntityTable(contextCollection, "ValoresCatálogo", campos);
 
+		}
+
+		// Legacy: Catálogo.ValoresDelCatálogo(idCatálogo1, idValor2Relación).
+		public async Task<List<object>> GetValoresRelacionados(string servidor, int idCatalogo, int idValorRelacion)
+		{
+			using var connection = _dbContFactory.GetSqlConnection(servidor, "Collection");
+			var valores = await connection.QueryAsync(@"
+				SELECT V.idValor, V.idCatálogo, V.Valor AS valor, V.Detalle AS detalle
+				FROM dbCollection.dbo.ValoresCatálogo V
+				WHERE V.idCatálogo = @idCatalogo
+					AND EXISTS (SELECT 1 FROM dbCollection.dbo.RelacionesCatálogos R
+						WHERE R.idValor1 = V.idValor AND R.idValor2 = @idValorRelacion)
+				ORDER BY V.idValor", new { idCatalogo, idValorRelacion });
+			return valores.Cast<object>().ToList();
 		}
 
 

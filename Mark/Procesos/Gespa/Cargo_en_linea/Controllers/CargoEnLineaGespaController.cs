@@ -10,6 +10,7 @@ namespace Loki.Mark.Procesos.Gespa.Cargo_en_linea.Controllers
     [Route("api/[controller]")]
     [Tags("Procesos - CargoEnLineaGespa")]
     [ApiController]
+    [Authorize]
     [SwaggerTag("Controladores de la pestaña Gespa/CargoEnLinea.")]
     public class CargoEnLineaGespaController : ControllerBase
     {
@@ -21,17 +22,17 @@ namespace Loki.Mark.Procesos.Gespa.Cargo_en_linea.Controllers
         }
 
         [HttpPost("BusquedaAutorizar")]
-        [AllowAnonymous]
         [SwaggerOperation(
             Summary = "CargoEnLineaGespaBusquedaAutorizar - Padrino",
             Description = "Ejecuta distintos stored dependiendo la opcion seleccionada."
         )]
         public async Task<dynamic?> ValidateCargoEnLineaAutorizarBuscar([FromBody]CargoEnLineaGespaAutorizarBuscar request)
         {
-            // Validación básica: el campo "Servidor" es obligatorio para la autenticación.
+            // El servidor sale de la sesión; el que venga en el body se ignora.
+            request.servidor = User.FindFirst("Servidor")?.Value;
             if (string.IsNullOrWhiteSpace(request.servidor))
             {
-                return BadRequest(new { error = "Servidor es obligatorio." });
+                return Unauthorized(new { error = "El token no contiene el claim Servidor requerido." });
             }
 
             var resultadoCargoEnLineaAutorizar = await _cargoEnLineaGespaInterfaces.ValidateCargoEnLineaAutorizarBuscar(request);
@@ -47,18 +48,24 @@ namespace Loki.Mark.Procesos.Gespa.Cargo_en_linea.Controllers
         }
 
         [HttpPost("EjecutaAutorizar")]
-        [AllowAnonymous]
         [SwaggerOperation(
             Summary = "CargoEnLineaGespaAutorizar/NoAutorizar - Padrino",
             Description = "Ejecuta distintos stored dependiendo la cartera."
         )]
         public async Task<dynamic?> ValidateCargoEnLineaAutorizar([FromBody] CargoEnLineaAutorizar request)
         {
-            // Validación básica: el campo "Servidor" es obligatorio para la autenticación.
+            // El servidor sale de la sesión; el que venga en el body se ignora.
+            request.servidor = User.FindFirst("Servidor")?.Value;
             if (string.IsNullOrWhiteSpace(request.servidor))
             {
-                return BadRequest(new { error = "Servidor es obligatorio." });
+                return Unauthorized(new { error = "El token no contiene el claim Servidor requerido." });
             }
+            // Quien ejecuta la acción es siempre el titular de la sesión.
+            if (!int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivo) || idEjecutivo <= 0)
+            {
+                return Unauthorized(new { error = "El token no contiene un claim idEjecutivo válido." });
+            }
+            request.idEjecutivo = idEjecutivo.ToString();
             try
             {
                 var resultadoCargoEnLineaAutorizar = await _cargoEnLineaGespaInterfaces.ValidateCargoEnLineaAutorizar(request);
@@ -76,17 +83,17 @@ namespace Loki.Mark.Procesos.Gespa.Cargo_en_linea.Controllers
         }
 
         [HttpPost("BusquedaCorregir")]
-        [AllowAnonymous]
         [SwaggerOperation(
             Summary = "CargoEnLineaGespaBusquedaCorregir - Padrino",
             Description = "Ejecuta distintos stored dependiendo la opcion seleccionada."
         )]
         public async Task<dynamic?> ValidateCargoEnLineaCorregirBuscar([FromBody] CargoEnLineaCorregirBuscar request)
         {
-            // Validación básica: el campo "Servidor" es obligatorio para la autenticación.
+            // El servidor sale de la sesión; el que venga en el body se ignora.
+            request.servidor = User.FindFirst("Servidor")?.Value;
             if (string.IsNullOrWhiteSpace(request.servidor))
             {
-                return BadRequest(new { error = "Servidor es obligatorio." });
+                return Unauthorized(new { error = "El token no contiene el claim Servidor requerido." });
             }
 
             var resultadoCargoEnLineaAutorizar = await _cargoEnLineaGespaInterfaces.ValidateCargoEnLineaCorregirBuscar(request);
@@ -102,17 +109,17 @@ namespace Loki.Mark.Procesos.Gespa.Cargo_en_linea.Controllers
         }
 
         [HttpPost("EjecutaCorregir")]
-        [AllowAnonymous]
         [SwaggerOperation(
             Summary = "CargoEnLineaGespaCorregir - Padrino",
             Description = "Realiza un update a la tabña cargos ATM"
         )]
         public async Task<dynamic?> ValidateCargoEnLineaCorregir(CargoEnLineaCorregir request)
         {
-            // Validación básica: el campo "Servidor" es obligatorio para la autenticación.
+            // El servidor sale de la sesión; el que venga en el body se ignora.
+            request.servidor = User.FindFirst("Servidor")?.Value;
             if (string.IsNullOrWhiteSpace(request.servidor))
             {
-                return BadRequest(new { error = "Servidor es obligatorio." });
+                return Unauthorized(new { error = "El token no contiene el claim Servidor requerido." });
             }
             try
             {

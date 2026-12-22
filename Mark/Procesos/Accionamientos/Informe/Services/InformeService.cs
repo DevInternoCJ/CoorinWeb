@@ -176,7 +176,7 @@ namespace Loki.Mark.Procesos.Accionamientos.Informe.Services
 
             sb.AppendLine($"SELECT X.Fecha, {(incluirHora ? "X.Hora, " : string.Empty)}E.NombreEjecutivo AS [Cargó], ");
             sb.AppendLine($"Carteras.Abreviación + CONVERT(VARCHAR(20), CA.Expediente) + @ServerLetter AS Expediente, ");
-            sb.AppendLine($"Acercamiento.Valor AS Acercamiento, X.Nombre, X.Mensaje, X.Destino, {columnaTipoMensajeSalida}X.Resultados ");
+            sb.AppendLine($"Acercamiento.Valor AS Acercamiento, X.Nombre, X.Mensaje, X.Destino, {columnaTipoMensajeSalida}Resultados.Valor AS Resultados ");
             sb.AppendLine(columnasCCSelect);
 
             sb.AppendLine("FROM ( ");
@@ -189,11 +189,12 @@ namespace Loki.Mark.Procesos.Accionamientos.Informe.Services
             if (request.UsarComplemento)
             {
                 sb.AppendLine("   UNION ALL ");
-                AppendDetalleAccionamientos(sb, "dbComplemento..", columnaHoraAccionamiento, columnaTipoMensajeAccionamiento);
-                sb.AppendLine("   UNION ALL ");
-                // CorreosEnviados es tabla compartida; el Legacy la une una vez,
-                // asociando el paquete de dbComplemento en esta segunda rama.
-                AppendDetalleCorreos(sb, "dbComplemento..", columnaHoraCorreo, columnaTipoMensajeCorreo);
+                // dbComplemento..Accionamientos no tiene IdTipoMensaje ni Resultados.
+                // CorreosEnviados es una tabla compartida que ya incluye la rama principal:
+                // unirla otra vez duplicaría cada correo.
+                AppendDetalleAccionamientos(sb, "dbComplemento..", columnaHoraAccionamiento,
+                    incluirTipoMensaje ? ", CAST(NULL AS INT) AS IdTipoMensaje" : string.Empty,
+                    "CAST(NULL AS INT) AS Resultados");
             }
             sb.AppendLine(") X ");
 
@@ -202,6 +203,7 @@ namespace Loki.Mark.Procesos.Accionamientos.Informe.Services
             sb.AppendLine("INNER JOIN dbCollection..Carteras WITH (NOLOCK) ON X.idCartera = Carteras.idCartera ");
             sb.AppendLine("LEFT JOIN dbCollection..Ejecutivos E ON X.Ejecutivo = E.idEjecutivo ");
             sb.AppendLine("LEFT JOIN dbCollection..ValoresCatálogo Acercamiento ON X.idAcercamiento = Acercamiento.idValor ");
+            sb.AppendLine("LEFT JOIN dbCollection..ValoresCatálogo Resultados ON X.Resultados = Resultados.idValor ");
             if (incluirTipoMensaje)
                 sb.AppendLine("LEFT JOIN dbCollection..ValoresCatálogo TipoMensaje ON X.IdTipoMensaje = TipoMensaje.idValor ");
 
@@ -217,11 +219,11 @@ namespace Loki.Mark.Procesos.Accionamientos.Informe.Services
         }
 
         private static void AppendDetalleAccionamientos(
-            StringBuilder sb, string dbPrefix, string columnaHora, string columnaTipoMensaje)
+            StringBuilder sb, string dbPrefix, string columnaHora, string columnaTipoMensaje, string columnaResultados = "A.Resultados")
         {
             sb.AppendLine($"   SELECT A.idCartera, A.Fecha_Insert AS Fecha, {columnaHora}");
-            sb.AppendLine("          P.idEjecutivo_Insert AS Ejecutivo, A.idAcercamiento, A.idCuenta COLLATE DATABASE_DEFAULT AS idCuenta, P.Nombre,");
-            sb.AppendLine($"          P.Descripción{columnaTipoMensaje}, A.Mensaje, CONVERT(VARCHAR(20), A.NúmeroTelefónico) AS Destino, A.Resultados");
+            sb.AppendLine("          P.idEjecutivo_Insert AS Ejecutivo, A.idAcercamiento, A.idCuenta COLLATE DATABASE_DEFAULT AS idCuenta, P.Nombre COLLATE DATABASE_DEFAULT AS Nombre,");
+            sb.AppendLine($"          P.Descripción COLLATE DATABASE_DEFAULT AS Descripción{columnaTipoMensaje}, A.Mensaje COLLATE DATABASE_DEFAULT AS Mensaje, CONVERT(VARCHAR(20), A.NúmeroTelefónico) COLLATE DATABASE_DEFAULT AS Destino, {columnaResultados}");
             sb.AppendLine($"   FROM {dbPrefix}Accionamientos A");
             sb.AppendLine($"   LEFT JOIN {dbPrefix}Paquetes P ON A.idCartera = P.idCartera AND A.Fecha_Insert = P.Fecha_insert AND A.Segundo_Paquete = P.Segundo_insert");
         }

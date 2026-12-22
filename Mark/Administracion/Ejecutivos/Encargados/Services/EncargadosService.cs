@@ -100,13 +100,17 @@ namespace Loki.Mark.Administracion.Ejecutivos.Encargados.Services
 				{
 					var result = await _encargadosDao.CambiaEncargadoEjecutivo(servidor, cambio);
 
-					bool exito = result != null;
+					// Legacy (frmCambioEncargado): si el SP devuelve cualquier valor, es el motivo del rechazo.
+					string? rechazo = null;
+					if (result is IEnumerable<dynamic> filas && filas.FirstOrDefault() is IDictionary<string, object> fila)
+						rechazo = fila.Values.FirstOrDefault()?.ToString() ?? "";
+					bool exito = rechazo == null;
 
 					resultados.Add(new ResultadoAsignacionDto
 					{
 						IdEjecutivo = cambio.IdEjecutivo,
 						Exito = exito,
-						Mensaje = exito ? "Asignación exitosa." : "La operación no devolvió un resultado."
+						Mensaje = exito ? "Asignación exitosa." : string.IsNullOrWhiteSpace(rechazo) ? "No se pudo cambiar al ejecutivo." : rechazo
 					});
 				}
 				catch (Exception ex)

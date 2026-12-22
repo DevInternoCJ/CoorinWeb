@@ -10,6 +10,7 @@ namespace Loki.Mark.Procesos.Gespa.Definicion.Controllers
     [Route("api/[controller]")]
     [Tags("Procesos - DefinicionGespaBusca")]
     [ApiController]
+    [Authorize]
     [SwaggerTag("Controladores de la pestaña Gespa/Definicion.")]
     public class DefinicionGespaBuscaController : ControllerBase
     {
@@ -21,17 +22,17 @@ namespace Loki.Mark.Procesos.Gespa.Definicion.Controllers
         }
 
         [HttpPost("Buscar")]
-        [AllowAnonymous]
         [SwaggerOperation(
             Summary = "DefinicionBusqueda - Padrino",
             Description = "Hace una busqueda de la cuenta."
         )]
         public async Task<IActionResult> DefinicionGespaBusca([FromBody] DefinicionBusqueda request)
         {
-            // Validación básica: el campo "Servidor" es obligatorio para la autenticación.
+            // El servidor sale de la sesión; el que venga en el body se ignora.
+            request.Servidor = User.FindFirst("Servidor")?.Value;
             if (string.IsNullOrWhiteSpace(request.Servidor))
             {
-                return BadRequest(new { error = "Servidor es obligatorio." });
+                return Unauthorized(new { error = "El token no contiene el claim Servidor requerido." });
             }
 
             var resultadoDefinicionBusqueda = await _definicionGespaInterfaces.ValidateDefinicionBusqueda(request);
@@ -52,18 +53,24 @@ namespace Loki.Mark.Procesos.Gespa.Definicion.Controllers
 
 
         [HttpPost("Define")]
-        [AllowAnonymous]
         [SwaggerOperation(
             Summary = "DefinicionGespa - Padrino",
             Description = "Define la cuenta la cuenta."
         )]
         public async Task<IActionResult> DefinicionGespa([FromBody] Define request)
         {
-            // Validación básica: el campo "Servidor" es obligatorio para la autenticación.
+            // El servidor sale de la sesión; el que venga en el body se ignora.
+            request.Servidor = User.FindFirst("Servidor")?.Value;
             if (string.IsNullOrWhiteSpace(request.Servidor))
             {
-                return BadRequest(new { error = "Servidor es obligatorio." });
+                return Unauthorized(new { error = "El token no contiene el claim Servidor requerido." });
             }
+            // Quien ejecuta la acción es siempre el titular de la sesión.
+            if (!int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivo) || idEjecutivo <= 0)
+            {
+                return Unauthorized(new { error = "El token no contiene un claim idEjecutivo válido." });
+            }
+            request.idEjecutivo = idEjecutivo.ToString();
 
             var resultadoDefinicion = await _definicionGespaInterfaces.ValidateDefinicion(request);
 

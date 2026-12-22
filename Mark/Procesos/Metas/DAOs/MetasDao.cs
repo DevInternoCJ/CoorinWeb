@@ -197,6 +197,19 @@ namespace Loki.Mark.Procesos.Metas.DAOs
         #endregion
 
         #region Auxiliares
+        // Excel entrega 95 % como 0.95; si la celda es texto ("95%") ya viene en escala 0-100.
+        private static string FraccionAPorcentaje(string valor)
+        {
+            string texto = valor.Trim();
+            bool esTextoPorcentaje = texto.EndsWith('%');
+            string numero = texto.TrimEnd('%').Trim();
+            if (!decimal.TryParse(numero, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var fraccion) &&
+                !decimal.TryParse(numero, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.CurrentCulture, out fraccion))
+                return valor;
+
+            return (esTextoPorcentaje ? fraccion : fraccion * 100)
+                .ToString("0.######", System.Globalization.CultureInfo.InvariantCulture);
+        }
         private DataTable ConvertListToDataTable(List<MetaDetalleDto> list)
         {
             var dt = new DataTable();
@@ -208,7 +221,13 @@ namespace Loki.Mark.Procesos.Metas.DAOs
             {
                 var row = dt.NewRow();
                 foreach (var prop in typeof(MetaDetalleDto).GetProperties())
-                    row[prop.Name] = prop.GetValue(item) ?? "";
+                {
+                    var valor = prop.GetValue(item)?.ToString() ?? "";
+                    // Legacy (frmMetas) guarda @Calidad * 100 y @Cumplimiento * 100.
+                    row[prop.Name] = prop.Name is nameof(MetaDetalleDto.Calidad) or nameof(MetaDetalleDto.Cumplimiento)
+                        ? FraccionAPorcentaje(valor)
+                        : valor;
+                }
                 dt.Rows.Add(row);
             }
 

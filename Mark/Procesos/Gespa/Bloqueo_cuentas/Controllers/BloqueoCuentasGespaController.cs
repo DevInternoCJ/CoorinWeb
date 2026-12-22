@@ -9,6 +9,7 @@ namespace Loki.Mark.Procesos.Gespa.Bloqueo_cuentas.Controllers
     [Route("api/[controller]")]
     [Tags("Procesos - BloqueoCuentasGespa")]
     [ApiController]
+    [Authorize]
     [SwaggerTag("Controladores de la pestaña Gespa/Bloqueo_Cuentas.")]
     public class BloqueoCuentasGespaController : ControllerBase
     {
@@ -19,18 +20,24 @@ namespace Loki.Mark.Procesos.Gespa.Bloqueo_cuentas.Controllers
         }
 
         [HttpPost("Buscar")]
-        [AllowAnonymous]
         [SwaggerOperation(
             Summary = "Bloqueo Cuentas Gespa Búsqueda - Padrino",
             Description = "Hace una búsqueda de la cuenta."
         )]
         public async Task<IActionResult> ValidateBloqueoCuentasBusqueda([FromBody] BloqueoCuentasBusqueda request)
         {
-            // Validación básica: el campo "Servidor" es obligatorio para la autenticación.
+            // El servidor sale de la sesión; el que venga en el body se ignora.
+            request.servidor = User.FindFirst("Servidor")?.Value;
             if (string.IsNullOrWhiteSpace(request.servidor))
             {
-                return BadRequest(new { error = "Servidor es obligatorio." });
+                return Unauthorized(new { error = "El token no contiene el claim Servidor requerido." });
             }
+            // Quien ejecuta la acción es siempre el titular de la sesión.
+            if (!int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivo) || idEjecutivo <= 0)
+            {
+                return Unauthorized(new { error = "El token no contiene un claim idEjecutivo válido." });
+            }
+            request.idEjecutivo = idEjecutivo.ToString();
 
             var resultadoBloqueoCuentasBusqueda = await _bloqueoCuentasGespaInterfaces.ValidateBloqueoCuentasBusqueda(request);
             
@@ -49,18 +56,24 @@ namespace Loki.Mark.Procesos.Gespa.Bloqueo_cuentas.Controllers
 
 
         [HttpPost("Bloqueo")]
-        [AllowAnonymous]
         [SwaggerOperation(
             Summary = "BloqueoCuentasGespa - Padrino",
             Description = "realiza un bloqueo de la cuenta."
         )]
         public async Task<IActionResult> ValidateBloqueoCuentas([FromBody] BloqueoCuentasBusqueda request)
         {
-            // Validación básica: el campo "Servidor" es obligatorio para la autenticación.
+            // El servidor sale de la sesión; el que venga en el body se ignora.
+            request.servidor = User.FindFirst("Servidor")?.Value;
             if (string.IsNullOrWhiteSpace(request.servidor))
             {
-                return BadRequest(new { error = "Servidor es obligatorio." });
+                return Unauthorized(new { error = "El token no contiene el claim Servidor requerido." });
             }
+            // Quien ejecuta la acción es siempre el titular de la sesión.
+            if (!int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivo) || idEjecutivo <= 0)
+            {
+                return Unauthorized(new { error = "El token no contiene un claim idEjecutivo válido." });
+            }
+            request.idEjecutivo = idEjecutivo.ToString();
 
             var resultadoBloqueoCuentas = await _bloqueoCuentasGespaInterfaces.ValidateBloqueoCuentas(request);
 

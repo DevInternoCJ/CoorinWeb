@@ -29,7 +29,7 @@ namespace Loki.Mark.Consulta.Informacion.DatosErroneos.Services
                     D.idCuenta AS Cuenta,
                     Cu.NombreDeudor,
                     Cu.RFC,
-                    Cu.NúmeroCliente,
+                    Cu.NúmeroCliente AS NumeroCliente,
                     Cu.Saldo,
                     E.NombreEjecutivo AS Reporto,
                     V.Valor AS DatoErroneo
@@ -38,7 +38,7 @@ namespace Loki.Mark.Consulta.Informacion.DatosErroneos.Services
                 INNER JOIN dbo.ValoresCatálogo V ON V.idValor = D.idDatoErróneo
                 INNER JOIN dbo.Cuentas Cu ON Cu.idCuenta = D.idCuenta AND Cu.idCartera = D.idCartera
                 INNER JOIN dbo.Productos P ON P.idProducto = Cu.idProducto
-                WHERE D.FechaHora_Insert BETWEEN @Desde AND @Hasta AND D.idCartera = @IdCartera");
+                WHERE D.FechaHora_Insert >= @Desde AND D.FechaHora_Insert < DATEADD(DAY, 1, CAST(@Hasta AS date)) AND D.idCartera = @IdCartera");
 
 			var parametros = new DynamicParameters();
 			parametros.Add("IdCartera", request.IdCartera);

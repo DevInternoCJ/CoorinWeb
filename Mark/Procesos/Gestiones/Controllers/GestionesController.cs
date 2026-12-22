@@ -1,6 +1,7 @@
 ﻿using CoorinWeb.Loki.Global;
 using Loki.DTOs.GestionesDTOs;
 using Loki.DTOs.MetasDTOs;
+using Loki.Mark.Consulta.Informacion.Authorization;
 using Loki.Mark.Procesos.Gestiones.Interfaces;
 using Loki.Mark.Procesos.Procesos.Interfaces;
 using Loki.Mark.Procesos.Procesos.Services;
@@ -91,6 +92,8 @@ namespace Loki.Mark.Procesos.Gestiones.Controllers
 
         [HttpPost("carga-llamadas")]
         [Authorize]
+        // Legacy (frmCargaGestionesTel): cargar gestiones requiere jerarquía 3 o superior.
+        [TypeFilter(typeof(MinimumExecutiveHierarchyFilter), Arguments = new object[] { 3 })]
         [SwaggerOperation(
             Summary = "carga de llamadas - Irene",
             Description = "Recibe archivo Excel/CSV de llamadas, crea tabla temporal y ejecuta SP de inserción."
@@ -109,11 +112,14 @@ namespace Loki.Mark.Procesos.Gestiones.Controllers
             if (dt.Rows.Count == 0)
                 return BadRequest(new { success = false, message = "El archivo está vacío." });
 
+            // El filtro de jerarquía ya validó este claim; el IdEjecutivo del formulario se ignora.
+            var idEjecutivo = int.Parse(User.FindFirst("idEjecutivo")!.Value);
+
             // 2. Llamar al DAO
             var result = await _gestionesDao.CargarLlamadasAsync(
                 dt,
                 request.IdCartera,
-                request.IdEjecutivo,
+                idEjecutivo,
                 servidorClaim
             );
 

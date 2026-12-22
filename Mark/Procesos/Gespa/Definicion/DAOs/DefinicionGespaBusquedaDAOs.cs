@@ -28,7 +28,7 @@ namespace Loki.Mark.Procesos.Gespa.Definicion.DAOs
             var sqlConnection = _dbContFactory.GetSqlConnection(servidor, tipoBase);
 
 
-            var queryBusqueda = @"SELECT" +
+            var queryBusqueda = @"SELECT " +
                     "CA.Cartera, P.Producto, C.idCuenta Cuenta, CONCAT(CA.Abreviación,C.Expediente) Expediente," +
                     "V.Valor Situación , C.NombreDeudor, C.RFC, C.NúmeroCliente, C.Saldo, S.Valor Sucursal " +
                     "FROM dbo.Cuentas C " +

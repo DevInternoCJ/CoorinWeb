@@ -45,27 +45,27 @@ namespace Loki.DTOs.Reportes.EjecutivosDTOs
 		// Metas
 		public int MetaCuentas { get; set; }
 		[JsonPropertyName("%Cuentas")]
-		public double PorcentajeCuentas { get; set; }
+		public double? PorcentajeCuentas { get; set; }
 
 		public int MetaTitulares { get; set; }
 		[JsonPropertyName("%Titulares")]
-		public double PorcentajeTitulares { get; set; }
+		public double? PorcentajeTitulares { get; set; }
 
 		public int MetaNegociaciones { get; set; }
 		[JsonPropertyName("%Negociaciones")]
-		public double PorcentajeNegociaciones { get; set; }
+		public double? PorcentajeNegociaciones { get; set; }
 
 		public int MetaCumplimientos { get; set; }
 		[JsonPropertyName("%Cumplimientos")]
-		public double PorcentajeCumplimientos { get; set; }
+		public double? PorcentajeCumplimientos { get; set; }
 
 		public decimal MetaMontoCumplido { get; set; }
 		[JsonPropertyName("%MontoCumplido")]
-		public double PorcentajeMontoCumplido { get; set; }
+		public double? PorcentajeMontoCumplido { get; set; }
 
 		public decimal MetaSaldoSolucionado { get; set; }
 		[JsonPropertyName("%SaldoSolucionado")]
-		public double PorcentajeSaldoSolucionado { get; set; }
+		public double? PorcentajeSaldoSolucionado { get; set; }
 
 		// Tiempos
 		public TimeSpan? TiempoConTitulares { get; set; }

@@ -46,12 +46,11 @@ namespace Loki.Mark.Procesos.Gestiones.DAOs
 
                 string comentarioLimpio = Loki.Global.Funciones.QuitaTeléfonos(request.Comentario.Replace("'", "").Trim());
 
-                // Query para la base de datos principal - SEGUNDO_INSERT siempre es GETDATE()
+                // Query para la base de datos principal. Legacy (EditarComentario) conserva Segundo_Insert.
                 string queryPrincipal = @"
                     UPDATE dbo.Comentarios 
                     SET Comentario = @Comentario, 
-                        Fecha_Insert = @FechaNueva,
-                        Segundo_Insert = GETDATE()
+                        Fecha_Insert = @FechaNueva
                     WHERE idCuenta = @idCuenta 
                     AND idCartera = @idCartera 
                     AND Fecha_Insert = @FechaOriginal 
@@ -74,8 +73,7 @@ namespace Loki.Mark.Procesos.Gestiones.DAOs
                 string queryHistory = @"
                     UPDATE dbHistory.dbo.Comentarios 
                     SET Comentario = @Comentario, 
-                        Fecha_Insert = @FechaNueva,
-                        Segundo_Insert = GETDATE()
+                        Fecha_Insert = @FechaNueva
                     WHERE idCuenta = @idCuenta 
                     AND idCartera = @idCartera 
                     AND Fecha_Insert = @FechaOriginal 
@@ -245,6 +243,30 @@ namespace Loki.Mark.Procesos.Gestiones.DAOs
                 };
             }
         }
+        private static bool EsColumnaFecha(string columna) => columna.Contains("Fecha") || columna.Contains("Hora");
+
+        // Una fecha u hora real de Excel se escribe en formato fijo para no depender del idioma del servidor.
+        private static string TextoCelda(string columna, ClosedXML.Excel.IXLCell celda)
+        {
+            bool esFecha = EsColumnaFecha(columna);
+            if (celda.DataType == ClosedXML.Excel.XLDataType.DateTime)
+                return celda.GetDateTime().ToString(esFecha ? "yyyy-MM-ddTHH:mm:ss" : "HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+            if (celda.DataType == ClosedXML.Excel.XLDataType.TimeSpan)
+                return celda.GetTimeSpan().ToString(@"hh\:mm\:ss", System.Globalization.CultureInfo.InvariantCulture);
+            return celda.GetString();
+        }
+
+        // Las celdas vacías van como NULL (igual que en legacy); "" no se puede convertir a DATETIME.
+        private static object ValorCarga(string columna, string? texto)
+        {
+            string valor = texto?.Trim() ?? "";
+            if (valor.Length == 0) return DBNull.Value;
+            if (EsColumnaFecha(columna) && DateTime.TryParseExact(valor, new[] { "dd/MM/yyyy", "d/M/yyyy" },
+                    System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var fecha))
+                return fecha.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            return valor;
+        }
+
         public DataTable LeerArchivo(IFormFile archivo)
         {
             var extension = Path.GetExtension(archivo.FileName).ToLower();
@@ -277,7 +299,10 @@ namespace Loki.Mark.Procesos.Gestiones.DAOs
                         continue;
                     }
 
-                    tabla.Rows.Add(cols);
+                    var fila = tabla.NewRow();
+                    for (int c = 0; c < tabla.Columns.Count; c++)
+                        fila[c] = ValorCarga(tabla.Columns[c].ColumnName, c < cols.Length ? cols[c] : null);
+                    tabla.Rows.Add(fila);
                 }
 
                 return tabla;
@@ -309,7 +334,7 @@ namespace Loki.Mark.Procesos.Gestiones.DAOs
                 {
                     var newRow = tabla.NewRow();
                     for (int c = 1; c <= totalCols; c++)
-                        newRow[c - 1] = row.Cell(c).GetString()?.Trim();
+                        newRow[c - 1] = ValorCarga(tabla.Columns[c - 1].ColumnName, TextoCelda(tabla.Columns[c - 1].ColumnName, row.Cell(c)));
 
                     tabla.Rows.Add(newRow);
                 }

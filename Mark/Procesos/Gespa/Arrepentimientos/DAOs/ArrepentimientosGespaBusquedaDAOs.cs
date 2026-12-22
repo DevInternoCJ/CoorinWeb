@@ -13,6 +13,22 @@ namespace Loki.Mark.Procesos.Gespa.Arrepentimientos.DAOs
         private readonly CustomDbContextFactory _dbContFactory;
         private readonly DaoBase _daoBase;
 
+        // Las columnas de SQL llevan acentos (NúmeroTelefónico, SaldoNegociación…) y varios DTO no.
+        static ArrepentimientosGespaBusquedaDAOs()
+        {
+            Loki.Global.MapeoColumnas.Registrar<ResultadoArrepentimientoCuenta>();
+            Loki.Global.MapeoColumnas.Registrar<ResultadoArrepentimientoNegociacion>();
+            Loki.Global.MapeoColumnas.Registrar<ResultadoArrepentimientoDomicilio>();
+            Loki.Global.MapeoColumnas.Registrar<ResultadoArrepentimientoCorreo>();
+            Loki.Global.MapeoColumnas.Registrar<ResultadoArrepentimientoDatosErroneos>();
+            Loki.Global.MapeoColumnas.Registrar<ResultadoArrepentimientoCargoEnLinea>();
+            Loki.Global.MapeoColumnas.Registrar<ResultadoArrepentimientoReporteDePago>();
+            Loki.Global.MapeoColumnas.Registrar<ResultadoArrepentimientoTitular>();
+            Loki.Global.MapeoColumnas.Registrar<ResultadoArrepentimientoCorreoWLP>();
+            Loki.Global.MapeoColumnas.Registrar<ResultadoArrepentimientoDictaminadas>();
+            Loki.Global.MapeoColumnas.Registrar<ResultadoArrepentimientosTelefonos>();
+        }
+
         public ArrepentimientosGespaBusquedaDAOs(IServiceProvider serviceProvider)
         {
             _dbContFactory = new CustomDbContextFactory(serviceProvider);
@@ -87,7 +103,7 @@ namespace Loki.Mark.Procesos.Gespa.Arrepentimientos.DAOs
             {
                 var estatusNegociacion = @"SELECT N.idCuenta Cuenta, " +
                        "N.Fecha_Insert FechaCreacion, " +
-                       "N.Segundo_Insert HoraCreacion, " +
+                       "CONVERT(VARCHAR(8), N.Segundo_Insert, 108) HoraCreacion, " +
                        "H.Nombre Herramienta, " +
                        "E.NombreEjecutivo , " +
                        "N.idEjecutivo ," +
@@ -218,7 +234,7 @@ namespace Loki.Mark.Procesos.Gespa.Arrepentimientos.DAOs
                 var estatusCargoEnLinea = @"SELECT  CA.idCuenta Cuenta , " +
                                         "C.Cartera , " +
                                         "CA.Fecha_Insert Fecha , " +
-                                        "CA.Segundo_Insert Hora , " +
+                                        "CONVERT(VARCHAR(8), CA.Segundo_Insert, 108) Hora , " +
                                         "E.NombreEjecutivo , " +
                                         "CA.idEjecutivo ClaveEjecutivo , " +
                                         "CA.Monto , " +
@@ -249,7 +265,7 @@ namespace Loki.Mark.Procesos.Gespa.Arrepentimientos.DAOs
                 var estatusReporteDePago = @"SELECT  PR.idCuenta Cuenta , " +
                                         "C.Cartera , " +
                                         "PR.Fecha_Insert Fecha , " +
-                                        "PR.Segundo_Insert Hora , " +
+                                        "CONVERT(VARCHAR(8), PR.Segundo_Insert, 108) Hora , " +
                                         "E.NombreEjecutivo , " +
                                         "PR.idEjecutivo ClaveEjecutivo , " +
                                         "PR.MontoPago Monto ," +
@@ -350,7 +366,7 @@ namespace Loki.Mark.Procesos.Gespa.Arrepentimientos.DAOs
             {
                 var estatusEliminaNegociacion = @"SELECT N.idCuenta Cuenta, " +
                        "N.Fecha_Insert FechaCreacion, " +
-                       "N.Segundo_Insert HoraCreacion, " +
+                       "CONVERT(VARCHAR(8), N.Segundo_Insert, 108) HoraCreacion, " +
                        "H.Nombre Herramienta, " +
                        "E.NombreEjecutivo , " +
                        "N.idEjecutivo ," +

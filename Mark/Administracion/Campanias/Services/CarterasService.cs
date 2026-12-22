@@ -315,9 +315,9 @@ namespace Loki.Mark.Administracion.Carteras.Services
             var filasInvalidas = new List<int>();
             for (int i = dt.Rows.Count - 1; i >= 0; i--)
             {
-                // Validar cuenta
+                // La longitud de la cuenta cambia por cartera; legacy no la limita.
                 var cuenta = dt.Rows[i][0]?.ToString().Trim() ?? "";
-                bool cuentaInvalida = cuenta.Length != 15 || !cuenta.All(char.IsDigit);
+                bool cuentaInvalida = cuenta.Length == 0;
 
                 // Validar teléfono
                 var telefono = dt.Rows[i][2]?.ToString().Trim() ?? "";
@@ -325,7 +325,7 @@ namespace Loki.Mark.Administracion.Carteras.Services
 
                 if (cuentaInvalida || telefonoInvalido)
                 {
-                    filasInvalidas.Add(i + 1); 
+                    filasInvalidas.Add(Convert.ToInt32(dt.Rows[i].RowError));
                     dt.Rows.RemoveAt(i);
                 }
             }
@@ -333,7 +333,9 @@ namespace Loki.Mark.Administracion.Carteras.Services
             if (filasInvalidas.Any())
                 _logger.LogWarning("Se eliminaron {Cantidad} filas por datos inválidos: filas {Filas}", filasInvalidas.Count, string.Join(", ", filasInvalidas));
 
-            var columnasDestino = new[] { dt.Columns[0].ColumnName, dt.Columns[1].ColumnName, dt.Columns[2].ColumnName };
+            filasInvalidas.Reverse();
+            if (dt.Rows.Count == 0)
+                throw new InvalidOperationException("Ninguna fila se pudo cargar: revise que la cuenta no esté vacía y que el teléfono tenga 10 dígitos.");
 
             // Bulk insert usando columnas por posición
             await RealizarBulkInsertPorPosicion(dt, servidor, idCampania);
@@ -352,7 +354,8 @@ namespace Loki.Mark.Administracion.Carteras.Services
             return new ResultadoCarga
             {
                 FilasCargadas = filasCargadasInt,
-                TotalRegistros = dt.Rows.Count
+                TotalRegistros = dt.Rows.Count,
+                FilasRechazadas = filasInvalidas
             };
         }
 
@@ -417,6 +420,8 @@ namespace Loki.Mark.Administracion.Carteras.Services
                 var dr = dt.NewRow();
                 for (int i = 0; i < dt.Columns.Count; i++)
                     dr[i] = r.Cell(i + 1).Value.ToString() ?? "";
+                // Se conserva el número de fila de Excel para informar las que se rechacen.
+                dr.RowError = r.RowNumber().ToString();
                 dt.Rows.Add(dr);
             }
             return dt;

@@ -200,6 +200,16 @@ namespace Loki.Mark.Auth.Controllers
                 {
                     return BadRequest(new { error = "El parámetro 'Servidor' es requerido." });
                 }
+
+                // No puede exigir token: con la contraseña vencida el login no emite uno.
+                // La identidad se comprueba con la contraseña actual, por eso es obligatoria.
+                if (string.IsNullOrWhiteSpace(request.Usuario) ||
+                    string.IsNullOrWhiteSpace(request.Contra) ||
+                    string.IsNullOrWhiteSpace(request.NuevaContra))
+                {
+                    return BadRequest(new { error = "Usuario, contraseña actual y contraseña nueva son obligatorios." });
+                }
+
                 var resultado = await _authService.ResetPasswordAsync(request.Servidor, request);
 
                 if (resultado == null)
@@ -208,7 +218,8 @@ namespace Loki.Mark.Auth.Controllers
                 if (resultado is IDictionary<string, object> dict && dict.ContainsKey("Mensaje"))
                 {
                     var mensaje = dict["Mensaje"]?.ToString();
-                    if (!string.IsNullOrEmpty(mensaje) && mensaje.Contains("debe ser diferente", StringComparison.OrdinalIgnoreCase))
+                    // Legacy (CambiaContraseña): cualquier Mensaje del SP significa que no se cambió.
+                    if (!string.IsNullOrWhiteSpace(mensaje))
                     {
                         return BadRequest(new { error = mensaje });
                     }

@@ -9,6 +9,7 @@ namespace Loki.Mark.Procesos.Gespa.Arrepentimientos.Controllers
     [Route("api/[controller]")]
     [Tags("Procesos - ArrepentimientosGespa")]
     [ApiController]
+    [Authorize]
     [SwaggerTag("Controladores de la pestaña Gespa/Arrepentimientos.")]
     public class ArrepentimientosGespaController : ControllerBase
     {
@@ -20,17 +21,17 @@ namespace Loki.Mark.Procesos.Gespa.Arrepentimientos.Controllers
         }
 
         [HttpPost("Buscar")]
-        [AllowAnonymous]
         [SwaggerOperation(
             Summary = "Arrepentimientos Gespa Búsqueda - Padrino",
             Description = "Hace una búsqueda de la cuenta segun el criterio seleccionado."
         )]
         public async Task<IActionResult> ValidateArrepentimientoBusqueda([FromBody]DefinicionBusqueda request)
         {
-            // Validación básica: el campo "Servidor" es obligatorio para la autenticación.
+            // El servidor sale de la sesión; el que venga en el body se ignora.
+            request.Servidor = User.FindFirst("Servidor")?.Value;
             if (string.IsNullOrWhiteSpace(request.Servidor))
             {
-                return BadRequest(new { error = "Servidor es obligatorio." });
+                return Unauthorized(new { error = "El token no contiene el claim Servidor requerido." });
             }
 
             var resultadoArrepentimientoBusqueda = await _arrepentimientosGespaInterfaces.ValidateArrepentimientoBusqueda(request);
@@ -47,18 +48,24 @@ namespace Loki.Mark.Procesos.Gespa.Arrepentimientos.Controllers
         }
 
         [HttpPost("Arrepentimiento")]
-        [AllowAnonymous]
         [SwaggerOperation(
             Summary = "Arrepentimientos Gespa - Padrino",
             Description = "Realiza el arrepentimiento de la cuenta segun el criterio seleccionado."
         )]
         public async Task<IActionResult> ValidateArrepentimiento([FromBody] Arrepentimiento request)
         {
-            // Validación básica: el campo "Servidor" es obligatorio para la autenticación.
+            // El servidor sale de la sesión; el que venga en el body se ignora.
+            request.Servidor = User.FindFirst("Servidor")?.Value;
             if (string.IsNullOrWhiteSpace(request.Servidor))
             {
-                return BadRequest(new { error = "Servidor es obligatorio." });
+                return Unauthorized(new { error = "El token no contiene el claim Servidor requerido." });
             }
+            // Quien ejecuta la acción es siempre el titular de la sesión.
+            if (!int.TryParse(User.FindFirst("idEjecutivo")?.Value, out var idEjecutivo) || idEjecutivo <= 0)
+            {
+                return Unauthorized(new { error = "El token no contiene un claim idEjecutivo válido." });
+            }
+            request.idEjecutivo = idEjecutivo;
 
             var resultadoArrepentimiento = await _arrepentimientosGespaInterfaces.ValidateArrepentimiento(request);
 

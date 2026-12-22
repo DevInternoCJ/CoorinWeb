@@ -100,7 +100,7 @@ namespace Loki.Mark.Administracion.Ejecutivos.Encargados.Controllers
 			if (todasFallaron)
 			{
 				// Devolvemos un 400 con un resumen y los detalles de cada error.
-				return BadRequest(new { error = "Ninguna de las asignaciones pudo completarse.", detalles = resultados });
+				return BadRequest(new { error = $"Ninguna de las asignaciones pudo completarse. {resultados.FirstOrDefault()?.Mensaje}".Trim(), detalles = resultados });
 			}
 
 			// Para éxito total o parcial, devolvemos 200 OK.

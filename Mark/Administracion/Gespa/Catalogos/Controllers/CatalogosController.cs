@@ -71,5 +71,29 @@ namespace Loki.Mark.Administracion.Gespa.Catalogos.Controllers
 			return Ok(valoresCatalogos);
 		}
 
+		[HttpGet("valores-relacionados")]
+		[SwaggerOperation(
+			Summary = "Valores de un catálogo relacionados con otro valor",
+			Description = "Devuelve los valores de 'idCatalogo' ligados a 'idValorRelacion' en 'RelacionesCatálogos'. Ejemplo: situaciones de definición, idCatalogo 2 e idValorRelacion 3104."
+		)]
+		[ProducesResponseType(StatusCodes.Status200OK)]
+		[ProducesResponseType(StatusCodes.Status400BadRequest)]
+		[ProducesResponseType(StatusCodes.Status401Unauthorized)]
+		public async Task<IActionResult> GetValoresRelacionados([FromQuery] int idCatalogo, [FromQuery] int idValorRelacion)
+		{
+			string? servidorClaim = User.FindFirst("Servidor")?.Value;
+
+			if (string.IsNullOrWhiteSpace(servidorClaim))
+			{
+				return BadRequest(new { error = "No se encontró el claim 'Servidor' en el token." });
+			}
+			if (idCatalogo <= 0 || idValorRelacion <= 0)
+			{
+				return BadRequest(new { error = "idCatalogo e idValorRelacion son obligatorios." });
+			}
+
+			return Ok(await _catalogosService.GetValoresRelacionados(servidorClaim, idCatalogo, idValorRelacion));
+		}
+
 	}
 }

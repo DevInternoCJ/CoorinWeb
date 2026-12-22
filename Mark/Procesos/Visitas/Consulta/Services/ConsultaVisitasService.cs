@@ -26,8 +26,8 @@ namespace Loki.Mark.Procesos.Visitas.Consulta.Services
             var parametros = new DynamicParameters();
             parametros.AddDynamicParams(subQueryResult.Parameters);
             parametros.Add("IdCartera", request.IdCartera);
-            parametros.Add("FechaDesde", request.FechaDesde);
-            parametros.Add("FechaHasta", request.FechaHasta);
+            parametros.Add("FechaDesde", request.FechaDesde.Date);
+            parametros.Add("FechaHasta", request.FechaHasta.Date);
 
             string columnasCC = subQueryResult.Columns.Count > 0
                 ? ", " + string.Join(", ", subQueryResult.Columns.Cast<string>().Select(c => $"CC.[{c}]"))
@@ -42,28 +42,23 @@ namespace Loki.Mark.Procesos.Visitas.Consulta.Services
                 sb.AppendLine(ConstruirSelectBase("dbComplemento", columnasCC, subQueryResult.Sql));
             }
 
-            sb.AppendLine(" ORDER BY Fecha DESC, Hora DESC ");
-
             return await _dao.ObtenerVisitasAsync(servidor, sb.ToString(), parametros);
         }
 
         private string ConstruirSelectBase(string dbName, string columnasCC, string sqlSubQuery)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("SELECT V.idCuenta, C.Expediente, V.Fecha_Insert AS Fecha, V.Hora_Insert AS Hora, ");
-            sb.AppendLine("E.NombreEjecutivo AS Gestor, R.Valor AS Resultado, V.Comentario, V.Latitud, V.Longitud ");
-            sb.AppendLine(columnasCC);
-            sb.AppendLine($"FROM {dbName}..Visitas V ");
-            sb.AppendLine($"INNER JOIN dbCollection..Cuentas C ON V.idCuenta = C.idCuenta AND V.idCartera = C.idCartera ");
-            sb.AppendLine($"LEFT JOIN dbCollection..Ejecutivos E ON V.idEjecutivo = E.idEjecutivo ");
-            sb.AppendLine($"LEFT JOIN dbCollection..ValoresCatálogo R ON V.idResultado = R.idValor ");
+            // Legacy (Ejecutivo.QueryVisitas): las visitas salen de fn_Visitas y TipoVisita
+            // distingue las regulares (R) de las de Complemento (C).
+            string tipoVisita = dbName == "dbComplemento" ? "C" : "R";
+            sb.AppendLine($"SELECT Z.*{columnasCC}, '{tipoVisita}' AS TipoVisita ");
+            sb.AppendLine($"FROM {dbName}..fn_Visitas(@IdCartera, @FechaDesde, @FechaHasta) Z ");
 
             if (!string.IsNullOrEmpty(sqlSubQuery))
             {
-                sb.AppendLine($"INNER JOIN ({sqlSubQuery}) CC ON V.idCuenta = CC.idCuenta ");
+                sb.AppendLine($"INNER JOIN ({sqlSubQuery}) CC ON Z.Cuenta COLLATE DATABASE_DEFAULT = CC.idCuenta COLLATE DATABASE_DEFAULT ");
             }
 
-            sb.AppendLine("WHERE V.idCartera = @IdCartera AND V.Fecha_Insert BETWEEN @FechaDesde AND @FechaHasta ");
             return sb.ToString();
         }
     }

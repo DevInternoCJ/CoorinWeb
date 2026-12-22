@@ -110,6 +110,15 @@ namespace Loki.Mark.Reportes.Ejecutivos.Services
 				var tipo = Nullable.GetUnderlyingType(propiedad.PropertyType) ?? propiedad.PropertyType;
 				if (tipo == typeof(int))
 					propiedad.SetValue(totales, filas.Sum(f => (int)(propiedad.GetValue(f) ?? 0)));
+				else if (tipo == typeof(double) && propiedad.Name.StartsWith("Porcentaje", StringComparison.Ordinal))
+				{
+					// Legacy (FilaTotales) promedia los porcentajes e ignora los vacíos.
+					var porcentajes = filas
+						.Select(f => (double?)propiedad.GetValue(f))
+						.Where(valor => valor.HasValue)
+						.ToList();
+					propiedad.SetValue(totales, porcentajes.Count == 0 ? null : porcentajes.Average());
+				}
 				else if (tipo == typeof(double))
 					propiedad.SetValue(totales, filas.Sum(f => (double)(propiedad.GetValue(f) ?? 0d)));
 				else if (tipo == typeof(decimal))

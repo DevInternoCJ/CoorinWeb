@@ -101,20 +101,24 @@ namespace Loki.Global
 			{
 				string concepto = drFila["Concepto"].ToString();
 				string campo = drFila["Campo"].ToString();
+				string valoresMostrados = drFila["Valores"].ToString();
 				string valores = drFila["Parámetros"].ToString(); // Contiene operadores y valores (ej. ">= 1", "'val1','val2'")
+				if (EsExpresionVacia(valores)) valores = valoresMostrados;
 				string datoTipo = drFila["Dato"].ToString();
 				if (string.IsNullOrWhiteSpace(concepto) || string.IsNullOrWhiteSpace(campo) || string.IsNullOrWhiteSpace(valores))
 					throw new ArgumentException("La configuración de consulta contiene un filtro sin concepto, campo o valor.");
-				string sNot = valores.Contains('≠') ? "NOT" : "";
+				bool esLista = concepto == "Cuenta" || (concepto == "Producto" && datoTipo == "char");
+				var (negado, listaValores) = esLista
+					? LeerLista(campo, valores, valoresMostrados)
+					: (false, Array.Empty<string>());
+				string sNot = negado ? "NOT" : "";
 
 				// --- Estandarización de Parámetros ---
 				string dapperParamName = $"p{paramIndex++}"; // Nombre limpio para Dapper (ej. "p0")
 				string sqlParamName = $"@{dapperParamName}"; // Nombre para el SQL (ej. "@p0")
-					string valoresLimpios = valores.Replace("=", "").Replace("≠", "");
-					var listaValores = valoresLimpios.Split(',');
 					// En campos numéricos/fecha/conteos, ≠ debe conservarse como el
 					// operador SQL <>; quitarlo convertía la condición en igualdad.
-					var listaValoresConOperador = valores.Replace("≠", "<>", StringComparison.Ordinal).Split(',');
+					var listaValoresConOperador = ExpresionComparacion(valores, valoresMostrados).Replace("≠", "<>", StringComparison.Ordinal).Split(',');
 				// --- Fin Estandarización ---
 
 				// if (!EsNombreDeColumnaValido(campo)) continue; // Validación
@@ -139,9 +143,8 @@ namespace Loki.Global
 						else if (campo.Equals("RFC", StringComparison.OrdinalIgnoreCase))
 						{
 							// El original formateaba los strings, la versión Dapper es más segura
-							var rfcList = valoresLimpios.Split(',').Select(s => s.Replace("'", "").Trim());
 							whereBuilder.Append($" AND RTRIM(LTRIM(C.RFC)) {sNot} IN {sqlParamName} ");
-							parametros.Add(dapperParamName, rfcList);
+							parametros.Add(dapperParamName, listaValores);
 						}
                         else if (campo.Equals("Bloqueo", StringComparison.OrdinalIgnoreCase))
 						{
@@ -163,10 +166,9 @@ namespace Loki.Global
 
 						if (datoTipo == "char")
 						{
-							var charList = valoresLimpios.Split(',').Select(s => s.Replace("'", "").Trim());
                             campo = ValidarIdentificador(campo);
                             whereBuilder.Append($"\t AND ISNULL(Y.[{EscapeSqlIdentifier(campo)}], '') {sNot} IN {sqlParamName} \r\n");
-							parametros.Add(dapperParamName, charList);
+							parametros.Add(dapperParamName, listaValores);
 						}
 						else if (datoTipo == "int")
 						{
@@ -190,10 +192,10 @@ namespace Loki.Global
 							foreach (var valorOp in listaValoresConOperador)
 							{
                                 string op = ValidarOperador(new string(valorOp.Where(c => c == '=' || c == '<' || c == '>').ToArray()));
-								var partesFecha = valorOp.Split('\'');
-								if (partesFecha.Length < 2 || string.IsNullOrWhiteSpace(partesFecha[1]))
+								// Legacy guarda la fecha entre comillas (>='2026-01-01'); la web, sin ellas.
+								string valFecha = SepararOperador(valorOp).Literal;
+								if (string.IsNullOrWhiteSpace(valFecha))
 									throw new ArgumentException($"El filtro de fecha '{campo}' no contiene una fecha válida.");
-								string valFecha = partesFecha[1];
 
 								if (DateTime.TryParse(valFecha, out DateTime dVal))
 								{
@@ -281,10 +283,10 @@ namespace Loki.Global
 							foreach (var valorOp in listaValoresConOperador)
 							{
                                 string opFecha = ValidarOperador(new(valorOp.Where(c => c == '=' || c == '<' || c == '>').ToArray()));
-								var partesFecha = valorOp.Split('\'');
-								if (partesFecha.Length < 2 || string.IsNullOrWhiteSpace(partesFecha[1]))
+								// Legacy guarda la fecha entre comillas (>='2026-01-01'); la web, sin ellas.
+								string valFecha = SepararOperador(valorOp).Literal;
+								if (string.IsNullOrWhiteSpace(valFecha))
 									throw new ArgumentException($"El filtro de fecha '{campo}' no contiene una fecha válida.");
-								string valFecha = partesFecha[1];
 
 								if (DateTime.TryParse(valFecha, out DateTime dVal))
 								{
@@ -556,6 +558,49 @@ namespace Loki.Global
         }
 
         private static string EscapeSqlIdentifier(string identificador) => identificador.Replace("]", "]]", StringComparison.Ordinal);
+
+		private static readonly Regex OperadorInicial = new(@"^\s*(<>|!=|≠|>=|<=|=|>|<)", RegexOptions.CultureInvariant);
+
+		private static (string Operador, string Literal) SepararOperador(string? expresion)
+		{
+			string texto = expresion ?? "";
+			var coincidencia = OperadorInicial.Match(texto);
+			string operador = coincidencia.Success ? coincidencia.Groups[1].Value : "";
+			if (operador is "≠" or "!=") operador = "<>";
+			string literal = texto[coincidencia.Length..].Trim().Trim('\'').Trim();
+			return (operador, literal);
+		}
+
+		// Los clientes que solo envían Valores dejan un conector ("AND") en Parámetros.
+		private static bool EsExpresionVacia(string? expresion)
+		{
+			string texto = expresion?.Trim() ?? "";
+			return texto.Length == 0 ||
+				texto.Equals("AND", StringComparison.OrdinalIgnoreCase) ||
+				texto.Equals("OR", StringComparison.OrdinalIgnoreCase);
+		}
+
+		/// <summary>
+		/// Lee una lista para IN / NOT IN. Legacy guarda los IDs sin signo en Parámetros y deja
+		/// el ≠ en Valores; la web guarda el operador junto a cada valor (&lt;&gt;1012).
+		/// </summary>
+		private static (bool Negado, string[] Valores) LeerLista(string campo, string expresion, string valoresMostrados)
+		{
+			var partes = expresion.Split(',').Select(SepararOperador).ToArray();
+			var operadores = partes.Select(parte => parte.Operador).Where(operador => operador.Length > 0).Distinct().ToArray();
+			if (operadores.Any(operador => operador != "=" && operador != "<>"))
+				throw new ArgumentException($"El filtro '{campo}' solo admite los operadores = y ≠.");
+
+			bool negado = operadores.Length > 0
+				? operadores.Contains("<>")
+				: SepararOperador(valoresMostrados).Operador == "<>";
+			return (negado, partes.Select(parte => parte.Literal).ToArray());
+		}
+
+		private static string ExpresionComparacion(string parametros, string valoresMostrados) =>
+			SepararOperador(parametros).Operador.Length == 0 && SepararOperador(valoresMostrados).Operador.Length > 0
+				? valoresMostrados
+				: parametros;
 
         private static string ValidarOperador(string operador)
         {

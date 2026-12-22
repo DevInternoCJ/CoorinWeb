@@ -501,6 +501,7 @@ builder.Services.AddScoped<IComentariosGespaDAOs, ComentariosGespaDAOs>();//padr
 builder.Services.AddScoped<IDefinicionGespaBuscaDAOs, DefinicionGespaBusquedaDAOs>();//padrino
 builder.Services.AddScoped<IArrepentimientosGespaDAOs, ArrepentimientosGespaBusquedaDAOs>();//padrino
 builder.Services.AddScoped<IBloqueoCuentasGespaDAOs, BloqueoCuentasGespaDAOs>();//padrino
+builder.Services.AddScoped<Loki.Mark.Procesos.Gespa.Cargas.Interfaces.ICargasGespaService, Loki.Mark.Procesos.Gespa.Cargas.Services.CargasGespaService>();
 builder.Services.AddScoped<ICargoEnLineaGespaDAOs, CargoEnLineaGespaDAOs>();//padrino
 builder.Services.AddScoped<IEstadosDeCuentaGespaDAOs, EstadosDeCuentaGespaDAOs>();//padrino
 builder.Services.AddScoped<IDiaDelEjecutivoDAOs, DiaDelEjecutivoDAOs>();//padrino

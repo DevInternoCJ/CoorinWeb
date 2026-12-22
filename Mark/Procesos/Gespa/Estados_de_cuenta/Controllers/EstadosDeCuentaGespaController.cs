@@ -9,6 +9,7 @@ namespace Loki.Mark.Procesos.Gespa.Estados_de_cuenta.Controllers
     [Route("api/[controller]")]
     [Tags("Procesos - EstadosDeCuentaGespa")]
     [ApiController]
+    [Authorize]
     [SwaggerTag("Controladores de la pestaña Gespa/EstadosDeCuenta.")]
     public class EstadosDeCuentaGespaController : ControllerBase
     {
@@ -20,17 +21,17 @@ namespace Loki.Mark.Procesos.Gespa.Estados_de_cuenta.Controllers
         }
 
         [HttpPost("EstadosDeCuenta")]
-        [AllowAnonymous]
         [SwaggerOperation(
             Summary = "EstadosDeCuenta - Padrino",
             Description = "Muestra información de las cuentas."
         )]
         public async Task<dynamic?> ValidateEstadosDeCuenta([FromBody]EstadosDeCuenta request)
         {
-            // Validación básica: el campo "Servidor" es obligatorio para la autenticación.
+            // El servidor sale de la sesión; el que venga en el body se ignora.
+            request.servidor = User.FindFirst("Servidor")?.Value;
             if (string.IsNullOrWhiteSpace(request.servidor))
             {
-                return BadRequest(new { error = "Servidor es obligatorio." });
+                return Unauthorized(new { error = "El token no contiene el claim Servidor requerido." });
             }
             var resultadoEstadosDeCuenta = await _estadosDeCuentaGespaInterfaces.ValidateEstadosDeCuenta(request);
 
@@ -45,17 +46,17 @@ namespace Loki.Mark.Procesos.Gespa.Estados_de_cuenta.Controllers
         }
 
         [HttpPost("EstadosDeCuenta/Modificar")]
-        [AllowAnonymous]
         [SwaggerOperation(
             Summary = "EstadosDeCuenta/Modificar - Padrino",
             Description = "Realiza una actualizacion a la tabla SolicitudesEstadosDeCuenta"
         )]
         public async Task<dynamic?> ValidateEstadosDeCuentaModifica(EstadosDeCuentaGespaModificar request)
         {
-            // Validación básica: el campo "Servidor" es obligatorio para la autenticación.
+            // El servidor sale de la sesión; el que venga en el body se ignora.
+            request.servidor = User.FindFirst("Servidor")?.Value;
             if (string.IsNullOrWhiteSpace(request.servidor))
             {
-                return BadRequest(new { error = "Servidor es obligatorio." });
+                return Unauthorized(new { error = "El token no contiene el claim Servidor requerido." });
             }
             var resultadoEstadosDeCuentaModifica = await _estadosDeCuentaGespaInterfaces.ValidateEstadosDeCuentaModifica(request);
 

@@ -160,7 +160,7 @@ namespace Loki.Mark.Administracion.Carteras.Controllers
 				return Forbid();
 
 			var resultado = await _carterasDao.EliminarCampaña(idCampaña, servidorClaim);
-			if (resultado.StartsWith("Error:", StringComparison.OrdinalIgnoreCase))
+			if (resultado == null || resultado.StartsWith("Error", StringComparison.OrdinalIgnoreCase))
 			{
 				return BadRequest(resultado);
 			}
@@ -191,7 +191,7 @@ namespace Loki.Mark.Administracion.Carteras.Controllers
 				return Forbid();
 
 			var resultado = await _carterasDao.LimpiarCampaña(idCampaña, servidorClaim);
-			if (resultado.StartsWith("Error:", StringComparison.OrdinalIgnoreCase))
+			if (resultado == null || resultado.StartsWith("Error", StringComparison.OrdinalIgnoreCase))
 			{
 				return BadRequest(resultado);
 			}
@@ -434,8 +434,9 @@ namespace Loki.Mark.Administracion.Carteras.Controllers
 					return Forbid();
 
 				var extension = Path.GetExtension(request.Archivo.FileName).ToLower();
-				if (extension != ".xlsx" && extension != ".xls")
-					return BadRequest(new { error = "Solo se permiten archivos Excel (.xlsx, .xls)" });
+				// ClosedXML no puede leer el formato .xls anterior.
+				if (extension != ".xlsx")
+					return BadRequest(new { error = "Solo se permiten archivos Excel .xlsx. Abra el .xls y guárdelo como .xlsx." });
 
 				// 2. Procesar archivo y cargar filas
 				var resultado = await _carterasService.CargarFilasDesdeArchivo(
@@ -449,7 +450,8 @@ namespace Loki.Mark.Administracion.Carteras.Controllers
 				{
 					mensaje = "carga filas procesadas correctamente",
 					//filasCargadas = resultado.FilasCargadas,
-					totalRegistros = resultado.TotalRegistros
+					totalRegistros = resultado.TotalRegistros,
+					filasRechazadas = resultado.FilasRechazadas
 				});
 			}
 			catch (Exception ex)
