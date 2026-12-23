@@ -175,7 +175,7 @@ namespace Loki.Controllers
         public IActionResult DownloadExcel([FromQuery] string filename)
         {
             if (string.IsNullOrWhiteSpace(filename) ||
-                !Regex.IsMatch(filename, @"^Cuentas_[0-9a-fA-F]{32}\.xlsx$", RegexOptions.CultureInvariant))
+                !Regex.IsMatch(filename, @"^(Cuentas|Generales)_[0-9a-fA-F]{32}\.xlsx$", RegexOptions.CultureInvariant))
                 return BadRequest("El nombre del archivo no es válido.");
 
             string? servidorClaim = User.FindFirst("Servidor")?.Value;
@@ -195,8 +195,8 @@ namespace Loki.Controllers
             if (!string.Equals(propietario, propietarioEsperado, StringComparison.Ordinal))
                 return NotFound("El archivo no existe o ya no está disponible.");
 
-            var fileBytes = System.IO.File.ReadAllBytes(rutaArchivo);
-            return File(fileBytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", filename);
+            // Se envía desde el disco: los Excel por pestañas pueden pesar decenas de MB.
+            return PhysicalFile(rutaArchivo, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", filename);
         }
 
         [HttpPost("guardar-consulta")]

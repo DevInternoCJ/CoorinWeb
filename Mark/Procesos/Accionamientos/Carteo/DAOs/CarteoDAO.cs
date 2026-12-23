@@ -54,7 +54,7 @@ namespace Loki.Mark.Procesos.Accionamientos.Carteo.DAOs
             string sql = @"
                 SELECT idCuenta,
                        CONCAT(Calle, ' ', NúmeroExterior, '', CódigoPostal) AS Domicilio,
-                       CódigoPostal
+                       CódigoPostal AS CodigoPostal
                 FROM dbHistory.dbo.Domicilios
                 WHERE idCuenta = @idCuenta AND idCartera = @idCartera";
 

@@ -17,6 +17,13 @@ namespace Loki.Mark.Consulta.Generales.DAOs
 {
     public class GeneralesDao : IGeneralesDao
     {
+        // Desde este volumen el Detalle se entrega como archivo: el navegador no puede armarlo.
+        private const int FilasParaExcelEnServidor = 100_000;
+        private const int FilasPorPestana = 250_000;
+        // Filas que acompañan al archivo para revisarlas en pantalla.
+        private const int FilasVistaPrevia = 50_000;
+        private static readonly TimeSpan VigenciaExcel = TimeSpan.FromHours(24);
+
         private static readonly string[] ConceptosGeneralesLegacy =
         {
             "Teléfonos", "Gestiones", "Negociaciones", "Seguimientos", "Chats"
@@ -123,6 +130,24 @@ namespace Loki.Mark.Consulta.Generales.DAOs
                     }
 
                     BusquedasService.Funciones.FilaTotales(ref tblCuentas);
+                }
+
+                if (modoResultado == Resultado.Detalle && totalFilasConsulta > FilasParaExcelEnServidor)
+                {
+                    var excel = await Task.Run(() => GenerarExcelDetalle(tblCuentas, idCartera, jerarquia, servidor, idEjecutivo));
+                    if (excel is { } archivo)
+                    {
+                        return new SearchResultDto
+                        {
+                            Mensaje = archivo.Pestanas > 1
+                                ? $"Búsqueda terminada. El Excel tiene {archivo.Pestanas} pestañas"
+                                : "Búsqueda terminada",
+                            EsError = false,
+                            TotalFilasEncontradas = totalFilasConsulta,
+                            RutaDescargaExcel = archivo.Ruta,
+                            Datos = ConvertirTablaRespuesta(tblCuentas, idCartera, jerarquia, FilasVistaPrevia)
+                        };
+                    }
                 }
 
                 return new SearchResultDto
@@ -631,7 +656,65 @@ namespace Loki.Mark.Consulta.Generales.DAOs
         #endregion
 
         #region Métodos de Respuesta y Conversión
-        private List<Dictionary<string, object>> ConvertirTablaRespuesta(DataTable tabla, int idCartera, int jerarquia)
+        /// <summary>
+        /// Guarda el Detalle en un Excel por pestañas para descargarlo con busquedas/download-excel.
+        /// Devuelve null si no se pudo crear; entonces la respuesta lleva todas las filas, como antes.
+        /// </summary>
+        private (string Ruta, int Pestanas)? GenerarExcelDetalle(DataTable tabla, int idCartera, int jerarquia, string servidor, int idEjecutivo)
+        {
+            var carpeta = Path.Combine(Directory.GetCurrentDirectory(), "ExcelExports");
+            var nombre = $"Generales_{Guid.NewGuid():N}.xlsx";
+            var rutaArchivo = Path.Combine(carpeta, nombre);
+            var rutaPropietario = rutaArchivo + ".owner";
+            try
+            {
+                Directory.CreateDirectory(carpeta);
+                BorrarExcelVencidos(carpeta);
+
+                // El mismo enmascaramiento que la respuesta en pantalla.
+                Func<DataColumn, object, object>? enmascarar = jerarquia < 3
+                    ? (columna, valor) => columna.ColumnName.Equals("Cuenta", StringComparison.OrdinalIgnoreCase)
+                        ? AplicarEnmascaramientoSiNecesario(valor, idCartera)
+                        : valor
+                    : null;
+
+                var pestanas = ExcelPorPestanas.Exportar(tabla, rutaArchivo, "Detalle", FilasPorPestana, enmascarar);
+                File.WriteAllText(rutaPropietario,
+                    $"{servidor.Trim().ToLowerInvariant()}|{idEjecutivo.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+                return ($"/api/busquedas/download-excel?filename={nombre}", pestanas);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"No se pudo generar el Excel del Detalle: {ex.Message}");
+                BorrarSiSePuede(rutaArchivo);
+                BorrarSiSePuede(rutaPropietario);
+                return null;
+            }
+        }
+
+        // Solo borra los archivos que genera este módulo (Generales_*).
+        private static void BorrarExcelVencidos(string carpeta)
+        {
+            var limite = DateTime.UtcNow - VigenciaExcel;
+            foreach (var archivo in Directory.EnumerateFiles(carpeta, "Generales_*"))
+            {
+                if (File.GetLastWriteTimeUtc(archivo) < limite) BorrarSiSePuede(archivo);
+            }
+        }
+
+        private static void BorrarSiSePuede(string ruta)
+        {
+            try
+            {
+                File.Delete(ruta);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Puede estar en descarga; se intentará en la siguiente exportación.
+            }
+        }
+
+        private List<Dictionary<string, object>> ConvertirTablaRespuesta(DataTable tabla, int idCartera, int jerarquia, int maximoFilas = int.MaxValue)
         {
             if (tabla == null || tabla.Rows.Count == 0)
                 return new List<Dictionary<string, object>>();
@@ -639,6 +722,7 @@ namespace Loki.Mark.Consulta.Generales.DAOs
             Console.WriteLine($"🔍 Procesando {tabla.Rows.Count} filas - Jerarquía: {jerarquia}");
 
             return tabla.Rows.Cast<DataRow>()
+                .Take(maximoFilas)
                 .Select(row => CrearDiccionarioFila(row, idCartera, jerarquia))
                 .ToList();
         }

@@ -19,7 +19,7 @@ namespace Loki.Mark.Procesos.Metas.DAOs
         #region Métodos
         public async Task<Bloqueo> Bloqueo(string usuario, string servidor)
             {
-                const string sql = "SELECT * FROM [dbCollection].[dbo].[BloqueoMetasEjecutivo] WHERE Usuario = @Usuario";
+                const string sql = "SELECT CAST([Bloqueo] AS INT) FROM [dbCollection].[dbo].[BloqueoMetasEjecutivo] WHERE Usuario = @Usuario";
 
                 try
                 {

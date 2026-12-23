@@ -235,6 +235,8 @@ namespace Loki.Global
 							case "Teléfonos": nombreTabla = "Teléfonos"; alias = "T"; sFecha = ""; break;
 							case "Pagos": nombreTabla = "Pagos"; alias = "P"; sFecha = " AND FechaPago >= @DesdeConsulta "; break;
 							case "SumaPagos": nombreTabla = "Pagos"; alias = "SP"; sFecha = " AND FechaPago >= @DesdeConsulta "; break;
+							case "Negociaciones": alias = "N"; break;
+							case "Seguimientos": alias = "S"; break;
 							default: throw new ArgumentException($"Concepto de conteo no permitido: {campo}");
 						}
 						// --- Fin Mapeo ---
@@ -432,6 +434,8 @@ namespace Loki.Global
 							case "Teléfonos": nombreTabla = "Teléfonos"; alias = "T"; sFecha = ""; break;
 							case "Pagos": nombreTabla = "Pagos"; alias = "P"; sFecha = " AND FechaPago >= @DesdeConsulta "; break;
 							case "SumaPagos": nombreTabla = "Pagos"; alias = "SP"; sFecha = " AND FechaPago >= @DesdeConsulta "; break;
+							case "Negociaciones": alias = "N"; break;
+							case "Seguimientos": alias = "S"; break;
 							default: throw new ArgumentException($"Concepto de conteo no permitido: {campo}");
 						}
 						// --- Fin Mapeo ---
@@ -522,6 +526,15 @@ namespace Loki.Global
 						{
 							throw new ArgumentException($"El campo de fecha no está soportado para agrupar: '{campo}'.");
 						}
+						break;
+
+					// Columnas propias de Consulta general. Legacy (GeneraQueryCuentas) las omite
+					// cuando la consulta guardada se usa para elegir cuentas.
+					case "Teléfonos":
+					case "Gestiones":
+					case "Negociaciones":
+					case "Seguimientos":
+					case "Chats":
 						break;
 
 					default:
