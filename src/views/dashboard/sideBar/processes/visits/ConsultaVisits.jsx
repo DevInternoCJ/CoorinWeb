@@ -1,5 +1,10 @@
 import { useErrorToast } from "../../../../../hooks/useErrorToast";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
+import DatePicker from "../../../../../components/Select/DatePicker";
+import AtajosFiltros from "../../../../../components/Filtros/AtajosFiltros";
+import { FALTA_CARTERA } from "../../../../../utils/motivoCarga";
+import { hoyLocalIso } from "../../../../../utils/fechaLocal";
+import { aplicarCartera, CONSULTA_ELIMINADA } from "../../consultations/information/useFiltrosInformacion";
 import FloatingSelect from "../../../../../components/Select/FloatingSelect";
 import {
   infoEjecutivo,
@@ -9,16 +14,13 @@ import FieldError from "../../../../../components/Formulario/FieldError";
 import useZodValidation from "../../../../../hooks/useZodValidation";
 import { consultaVisitasSchema } from "../../../../../schemas/formSchemas";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
-import { useCatalogOptions } from "../../../../../hooks/useCatalogOptions";
-import { filterExecutiveConsultations, getConsultationWalletOptions, minimumInformationDate } from "../../../../../utils/consultationInfo";
+import { useCarteraConsulta } from "../../../../../hooks/useCarteraConsulta";
+import { filterExecutiveConsultations, minimumInformationDate } from "../../../../../utils/consultationInfo";
 import { exportDataToXLSX } from "../../../../../utils/ExcelExporter";
 import { toast } from "sonner";
 
 const ConsultVisitContent = () => {
   const userData = useUserStore((state) => state.user);
-  const idCartera = userData?.idCartera || 1;
-  const idProducto =
-    userData?.idProducto ?? userData?.idproducto ?? userData?.producto ?? 1;
   const idEjecutivo =
     userData?.idEjecutivo ??
     userData?.idejecutivo ??
@@ -26,13 +28,14 @@ const ConsultVisitContent = () => {
     null;
 
   // Estados para selects y fechas
-  const [cartera, setCartera] = useState(idCartera);
-  const { carteraOptions: catalogWalletOptions } = useCatalogOptions({ loadProducts: false });
-  const [consultationWalletOptions, setConsultationWalletOptions] = useState([]);
+  const { cartera, setCartera, carteraFija, carterasOptions } = useCarteraConsulta();
   const [consulta, setConsulta] = useState("");
+  const consultaActual = useRef("");
+  useEffect(() => { consultaActual.current = String(consulta); }, [consulta]);
   const [consultasOptions, setConsultasOptions] = useState([]);
-  const [desde, setDesde] = useState(new Date().toISOString().slice(0, 10));
-  const [hasta, setHasta] = useState(new Date().toISOString().slice(0, 10));
+  const [desde, setDesde] = useState(() => hoyLocalIso());
+  const [hasta, setHasta] = useState(() => hoyLocalIso());
+  const [complemento, setComplemento] = useState(false);
   const [loadingConsultas, setLoadingConsultas] = useState(false);
   const [errorConsultas, setErrorConsultas] = useErrorToast();
   const [loadingExcel, setLoadingExcel] = useState(false);
@@ -45,26 +48,30 @@ const ConsultVisitContent = () => {
     setErrorConsultas(null);
     infoEjecutivo(idEjecutivo)
       .then((data) => {
-        setConsultationWalletOptions(getConsultationWalletOptions(data));
         const filtered = filterExecutiveConsultations(data, {
           walletId: cartera,
-          productId: idProducto,
         });
         setConsultasOptions(filtered);
+        // Un filtro guardado puede traer una consulta que ya se eliminó.
+        if (consultaActual.current && !filtered.some((item) => String(item.idConsulta) === consultaActual.current)) {
+          setConsulta("");
+          setErrorExcel(CONSULTA_ELIMINADA);
+        }
       })
       .catch((cause) => {
+        // NORI responde 404 cuando el ejecutivo no tiene consultas guardadas: no es un error.
+        if (cause?.response?.status === 404) {
+          setConsultasOptions([]);
+          return;
+        }
         setErrorConsultas("No se pudieron cargar las consultas.", cause);
         setConsultasOptions([]);
-        setConsultationWalletOptions([]);
       })
       .finally(() => setLoadingConsultas(false));
-  }, [idEjecutivo, cartera, idProducto, setErrorConsultas]);
+  }, [idEjecutivo, cartera, setErrorConsultas, setErrorExcel]);
 
-  const carterasOptions = catalogWalletOptions.length
-    ? catalogWalletOptions.map((item) => ({ id: item.value, nombre: item.label }))
-    : consultationWalletOptions;
   const minDate = minimumInformationDate(cartera);
-  const maxDate = new Date().toISOString().slice(0, 10);
+  const maxDate = hoyLocalIso();
 
   useEffect(() => {
     if (desde < minDate) setDesde(minDate);
@@ -78,7 +85,7 @@ const ConsultVisitContent = () => {
       idConsulta: consulta === "" ? 0 : consulta,
       fechaInicio: desde,
       fechaFin: hasta,
-      complemento: false,
+      complemento,
     });
     if (!parsed) {
       setErrorExcel("Revise los filtros marcados.");
@@ -92,7 +99,7 @@ const ConsultVisitContent = () => {
         idConsulta: parsed.idConsulta,
         fechaInicio: parsed.fechaInicio,
         fechaFin: parsed.fechaFin,
-        complemento: false,
+        complemento,
       });
       // NORI responde JSON; se exporta a .xlsx como el legacy (ExportToExcelSAX), sin alterar los textos.
       const data = response?.data instanceof Blob ? JSON.parse(await response.data.text()) : response?.data;
@@ -108,6 +115,19 @@ const ConsultVisitContent = () => {
     }
   };
 
+  const periodo = { desde, hasta, minima: minDate, maxima: maxDate, elegir: (rango) => { setDesde(rango.desde); setHasta(rango.hasta); clearError("fechaInicio"); clearError("fechaFin"); } };
+  const aplicar = (valores) => {
+    const filtros = {
+      cartera, carteraFija, carterasOptions, setConsulta,
+      consultas: consultasOptions,
+      cargandoConsultas: loadingConsultas,
+      cambiarCartera: setCartera,
+    };
+    if (!aplicarCartera(filtros, valores)) return false;
+    setComplemento(valores.complemento);
+    return true;
+  };
+
   return (
     <>
       <div
@@ -120,15 +140,15 @@ const ConsultVisitContent = () => {
             <FloatingSelect
               id="cartera-select-consults-visits"
               label="Cartera"
-              value={String(cartera)}
+              value={String(cartera || "")}
               onChange={(e) => {
                 setCartera(e.target.value);
                 setConsulta("");
                 clearError("idCartera");
               }}
-              options={carterasOptions.map((item) => ({ value: String(item.id), label: item.nombre }))}
+              options={carterasOptions}
               placeholder={carterasOptions.length === 0 ? "Cargando..." : "Cartera"}
-              disabled={carterasOptions.length === 0}
+              disabled={carteraFija || carterasOptions.length === 0}
             />
             <FieldError id="idCartera-error" message={errors.idCartera} />
           </div>
@@ -147,7 +167,7 @@ const ConsultVisitContent = () => {
                 { value: "", label: "- Todas -" },
                 ...consultasOptions.map((item) => ({
                   value: String(item.idConsulta),
-                  label: item.NombreConsulta,
+                  label: item.nombreConsulta,
                 })),
               ]}
               disabled={loadingConsultas || !!errorConsultas}
@@ -160,33 +180,39 @@ const ConsultVisitContent = () => {
           </div>
         </div>
 
+        <div className="mb-4 w-full">
+          <label htmlFor="complemento-consults-visits" className="inline-flex w-fit cursor-pointer items-center gap-2 text-sm text-foreground">
+              <input
+                id="complemento-consults-visits"
+                type="checkbox"
+                checked={complemento}
+                onChange={(event) => setComplemento(event.target.checked)}
+                className="size-4 rounded border-border text-primary focus:ring-jerarquia2"
+              />
+              Incluir visitas de Complemento
+            </label>
+        </div>
+
         {/* Row 2: Desde, Hasta, Botón Guardar Excel */}
         <div className="w-full grid grid-cols-1 sm:grid-cols-12 gap-4 items-end">
           {/* Desde */}
           <div className="col-span-1 sm:col-span-4">
             <div className="relative w-full min-w-0">
-              <input
-                type="date"
+              <DatePicker
                 id="fecha-desde-consults-visits"
-                className="peer p-4 block w-full bg-surface-secondary border-transparent rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-jerarquia1 focus:border-jerarquia1 focus:pt-6 focus:pb-2 not-placeholder-shown:pt-6 not-placeholder-shown:pb-2 autofill:pt-6 autofill:pb-2"
+                className="[&_input]:h-[2.9rem]"
+                label="Desde"
                 value={desde}
                 min={minDate}
                 max={maxDate}
-                onChange={(e) => {
-                  setDesde(e.target.value);
+                onChange={(valor) => {
+                  setDesde(valor);
                   clearError("fechaInicio");
-                  if (e.target.value > hasta) {
-                    setHasta(e.target.value);
+                  if (valor > hasta) {
+                    setHasta(valor);
                   }
                 }}
-                placeholder=" "
               />
-              <label
-                htmlFor="fecha-desde-consults-visits"
-                className="absolute top-0 start-0 p-4 h-full truncate pointer-events-none transition ease-in-out duration-100 border border-transparent text-xs peer-focus:-translate-y-3 peer-focus:text-muted-foreground peer-[:not(:placeholder-shown)]:-translate-y-3 peer-[:not(:placeholder-shown)]:text-muted-foreground"
-              >
-                Desde
-              </label>
               <FieldError id="fechaInicio-error" message={errors.fechaInicio} />
             </div>
           </div>
@@ -194,25 +220,18 @@ const ConsultVisitContent = () => {
           {/* Hasta */}
           <div className="col-span-1 sm:col-span-4">
             <div className="relative w-full min-w-0">
-              <input
-                type="date"
+              <DatePicker
                 id="fecha-hasta-consults-visits"
-                className="peer p-4 block w-full bg-surface-secondary border-transparent rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-jerarquia1 focus:border-jerarquia1 focus:pt-6 focus:pb-2 not-placeholder-shown:pt-6 not-placeholder-shown:pb-2 autofill:pt-6 autofill:pb-2"
+                className="[&_input]:h-[2.9rem]"
+                label="Hasta"
                 value={hasta}
                 min={desde || minDate}
                 max={maxDate}
-                onChange={(e) => {
-                  setHasta(e.target.value);
+                onChange={(valor) => {
+                  setHasta(valor);
                   clearError("fechaFin");
                 }}
-                placeholder=" "
               />
-              <label
-                htmlFor="fecha-hasta-consults-visits"
-                className="absolute top-0 start-0 p-4 h-full truncate pointer-events-none transition ease-in-out duration-100 border border-transparent text-xs peer-focus:-translate-y-3 peer-focus:text-muted-foreground peer-[:not(:placeholder-shown)]:-translate-y-3 peer-[:not(:placeholder-shown)]:text-muted-foreground"
-              >
-                Hasta
-              </label>
               <FieldError id="fechaFin-error" message={errors.fechaFin} />
             </div>
           </div>
@@ -228,6 +247,10 @@ const ConsultVisitContent = () => {
               {loadingExcel ? "Exportando..." : "Guardar Excel"}
             </button>
           </div>
+        </div>
+        <div className="mt-4 w-full space-y-2">
+          <AtajosFiltros pantalla="consulta-visitas" periodo={periodo} valores={{ cartera, consulta: String(consulta), complemento }} onAplicar={aplicar} />
+          {!cartera && <p role="status" className="text-xs font-medium text-foreground">{FALTA_CARTERA}</p>}
         </div>
       </div>
     </>

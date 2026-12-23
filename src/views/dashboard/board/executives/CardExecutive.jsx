@@ -10,12 +10,15 @@ import {
   IconScripts,
   IconPantalla,
 } from "./IconesEjecutives";
-import MetasModal from "./Metas/ModalMetasModal";
-import LampshadeFields from "../../board/screenFields/LampshadeFields";
-import ValidadoresModal from "./Validadores/ModalValidadoresModal";
-import EncargadosModal from "../executives/Encargados/ModalEncargadosModal";
-import CatalogosModal from "../../board/executives/Catalogos/ModalCatalogosModal";
-import Scripts from "./scripts/Scripts";
+import { modalDiferido } from "../../../../utils/cargaDiferida";
+
+// Los modales se descargan la primera vez que se abren.
+const MetasModal = modalDiferido(() => import("./Metas/ModalMetasModal"));
+const LampshadeFields = modalDiferido(() => import("../../board/screenFields/LampshadeFields"));
+const ValidadoresModal = modalDiferido(() => import("./Validadores/ModalValidadoresModal"));
+const EncargadosModal = modalDiferido(() => import("../executives/Encargados/ModalEncargadosModal"));
+const CatalogosModal = modalDiferido(() => import("../../board/executives/Catalogos/ModalCatalogosModal"));
+const Scripts = modalDiferido(() => import("./scripts/Scripts"));
 
 const CardExecutive = ({ onModalOpen, onModalClose }) => {
   const [showMetasModal, setShowMetasModal] = useState(false);
@@ -196,11 +199,6 @@ const CardExecutive = ({ onModalOpen, onModalClose }) => {
       {/* Modal de Scripts */}
       {showScriptsModal && (
         <Scripts onClose={() => handleCloseModal(setShowScriptsModal)} />
-      )}
-
-      {/* Modal de Pantalla */}
-      {showPantallaModal && (
-        <LampshadeFields onClose={() => handleCloseModal(setShowPantallaModal)} />
       )}
     </>
   );

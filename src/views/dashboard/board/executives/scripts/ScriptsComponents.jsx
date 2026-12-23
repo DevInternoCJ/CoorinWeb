@@ -1,82 +1,63 @@
-import React from "react";
+import React, { useState } from "react";
 import { toast } from "sonner";
+import { useCampoActivoStore } from "../../screenFields/campoActivoStore";
+import { CLASE_COLOR } from "./ScriptsUtils";
+import ToastConfirmacion from "../../../../../components/Toast/ToastConfirmacion";
 
 export const ScriptHeader = ({ scriptOptions, selectedScript, onWalletChange, SelectWallet }) => {
   const WalletComponent = SelectWallet;
   return (
-  <div className="flex justify-between items-center mb-0.5">
-    <div className="flex items-center gap-3">
-      <label className="text-sm font-medium text-foreground">Script</label>
+    <div className="sm:col-span-2">
       <WalletComponent
+        id="scripts-script"
         options={scriptOptions}
         label="Selecciona un script"
         onChange={onWalletChange}
         value={selectedScript?.idScript.toString() || ""}
       />
     </div>
-  </div>
-);
+  );
 };
+
+const CLASE_INPUT = "w-full rounded-md border border-border bg-surface-secondary px-2 py-1 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-jerarquia2";
 
 export const ScriptInputs = ({ editedData, onInputChange }) => (
   <>
-    <div className="mb-2">
-      <input
-        type="text"
-        value={editedData.nombre}
-        onChange={(e) => onInputChange("nombre", e.target.value)}
-        className="w-full px-2 py-1 text-foreground border bg-surface-secondary border-border rounded-lg focus:ring-2 focus:ring-jerarquia2 focus:border-transparent transition-[color,background-color,border-color,box-shadow] duration-150"
-        placeholder="Nombre del script"
-      />
-    </div>
-    <div className="mb-2">
-      <input
-        type="text"
-        value={editedData.descripcion}
-        onChange={(e) => onInputChange("descripcion", e.target.value)}
-        className="w-full px-2 py-1 bg-surface-secondary text-foreground border border-border rounded-lg focus:ring-2 focus:ring-jerarquia2 focus:border-transparent resize-none transition-[color,background-color,border-color,box-shadow] duration-150"
-        placeholder="Descripción del script"
-      />
-    </div>
+    <input
+      type="text"
+      value={editedData.nombre}
+      onChange={(e) => onInputChange("nombre", e.target.value)}
+      className={CLASE_INPUT}
+      aria-label="Nombre del script"
+      placeholder="Nombre del script"
+    />
+    <input
+      type="text"
+      value={editedData.descripcion}
+      onChange={(e) => onInputChange("descripcion", e.target.value)}
+      className={CLASE_INPUT}
+      aria-label="Descripción del script"
+      placeholder="Descripción del script"
+    />
   </>
 );
 
-export const FormatToolbar = ({ onInsertFormat, onCleanFormat, IconCircular, IconClean }) => {
-  const CircularIcon = IconCircular;
+const CLASE_FORMATO = "inline-flex h-7 min-w-7 items-center justify-center rounded-md border border-border bg-surface-secondary px-1.5 text-sm font-bold text-foreground transition-colors duration-150 hover:border-jerarquia2 hover:bg-jerarquia2/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-jerarquia2";
+
+export const FormatToolbar = ({ onInsertFormat, onCleanFormat, IconClean }) => {
   const CleanIcon = IconClean;
   return (
-  <div className="flex gap-2 my-2">
-    <button className="font-bold" onClick={() => onInsertFormat("*")} type="button">
-      <CircularIcon
-        textColor="text-foreground" 
-        borderColor="border-border hover:border-jerarquia3" 
-        bgColor="bg-surface-secondary hover:bg-jerarquia3" 
-        tooltip="Agregar / Quitar resaltado"
-      >
+    <div className="flex gap-1.5">
+      <button type="button" className={CLASE_FORMATO} title="Agregar / Quitar resaltado" aria-label="Agregar o quitar resaltado" onClick={() => onInsertFormat("*")}>
         N
-      </CircularIcon>
-    </button>
-    <button onClick={() => onInsertFormat("&")} type="button">
-      <CircularIcon
-        textColor="text-lime-500" 
-        borderColor="border-border hover:border-jerarquia3" 
-        bgColor="bg-surface-secondary hover:bg-jerarquia3" 
-        tooltip="Agregar / Quitar color"
-      >
-        C
-      </CircularIcon>
-    </button>
-    <button onClick={onCleanFormat} type="button">
-      <CircularIcon
-        textColor="text-foreground" 
-        borderColor="border-border hover:border-jerarquia3" 
-        bgColor="bg-surface-secondary hover:bg-jerarquia3" 
-        tooltip="Deshacer cambios"
-      >
+      </button>
+      <button type="button" className={CLASE_FORMATO} title="Agregar / Quitar color" aria-label="Agregar o quitar color" onClick={() => onInsertFormat("&")}>
+        <span className={CLASE_COLOR}>C</span>
+      </button>
+      <button type="button" className={CLASE_FORMATO} title="Deshacer cambios" aria-label="Deshacer cambios" onClick={onCleanFormat}>
         <CleanIcon />
-      </CircularIcon>
-    </button>
-  </div>
+      </button>
+    </div>
   );
 };
 
@@ -92,38 +73,33 @@ export const PreviewControls = ({
   const SaveButton = ButtonSave;
   const handleSaveClick = () => {
     toast.custom((t) => (
-      <div className="bg-amber-50 text-amber-700 px-4 py-3 rounded-lg shadow-lg flex flex-col gap-3 w-80">
-        <span className="font-medium text-sm">
-          ¿Está seguro de guardar los cambios?
-        </span>
-        <div className="flex justify-end gap-2">
-          <SaveButton
-            onClick={() => {
-              toast.dismiss(t);
-              toast.info("Guardado cancelado");
-            }}
-            className="btn-danger hover:bg-red-600"
-          >
-            Cancelar
-          </SaveButton>
-          <ButtonSave
-            onClick={() => {
-              toast.dismiss(t);
-              toast.promise(
-                onSave(),
-                {
-                  loading: "Guardando script...",
-                  success: "Script guardado correctamente",
-                  error: "Error al guardar el script",
-                }
-              );
-            }}
-            className="btn-success hover:bg-green-600"
-          >
-            Confirmar
-          </ButtonSave>
-        </div>
-      </div>
+      <ToastConfirmacion mensaje="¿Está seguro de guardar los cambios?">
+        <SaveButton
+          onClick={() => {
+            toast.dismiss(t);
+            toast.info("Guardado cancelado");
+          }}
+          className="btn-danger hover:bg-red-600"
+        >
+          Cancelar
+        </SaveButton>
+        <ButtonSave
+          onClick={() => {
+            toast.dismiss(t);
+            toast.promise(
+              onSave(),
+              {
+                loading: "Guardando script...",
+                success: "Script guardado correctamente",
+                error: "Error al guardar el script",
+              }
+            );
+          }}
+          className="btn-success hover:bg-green-600"
+        >
+          Confirmar
+        </ButtonSave>
+      </ToastConfirmacion>
     ), {
       duration: Infinity,
       position: "top-center",
@@ -132,41 +108,36 @@ export const PreviewControls = ({
 
   const handleClearClick = () => {
     toast.custom((t) => (
-      <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg shadow-lg flex flex-col gap-3 w-80">
-        <span className="font-medium text-sm">
-          ¿Está seguro de borrar el script?
-        </span>
-        <div className="flex justify-end gap-2">
-          <ButtonSave
-            onClick={() => {
-              toast.dismiss(t);
-              toast.info("Operación cancelada");
-            }}
-            className="btn-secondary hover:bg-surface-secondary"
-          >
-            Cancelar
-          </ButtonSave>
-          <ButtonSave
-            onClick={() => {
-              toast.dismiss(t);
-              toast.promise(
-                new Promise((resolve) => {
-                  onClearScript();
-                  resolve();
-                }),
-                {
-                  loading: "Borrando script...",
-                  success: "Script borrado correctamente",
-                  error: "Error al borrar el script",
-                }
-              );
-            }}
-            className="btn-danger hover:bg-red-600"
-          >
-            Confirmar
-          </ButtonSave>
-        </div>
-      </div>
+      <ToastConfirmacion tono="error" mensaje="¿Está seguro de borrar el script?">
+        <ButtonSave
+          onClick={() => {
+            toast.dismiss(t);
+            toast.info("Operación cancelada");
+          }}
+          className="btn-secondary hover:bg-surface-secondary"
+        >
+          Cancelar
+        </ButtonSave>
+        <ButtonSave
+          onClick={() => {
+            toast.dismiss(t);
+            toast.promise(
+              new Promise((resolve) => {
+                onClearScript();
+                resolve();
+              }),
+              {
+                loading: "Borrando script...",
+                success: "Script borrado correctamente",
+                error: "Error al borrar el script",
+              }
+            );
+          }}
+          className="btn-danger hover:bg-red-600"
+        >
+          Confirmar
+        </ButtonSave>
+      </ToastConfirmacion>
     ), {
       duration: Infinity,
       position: "top-center",
@@ -174,20 +145,19 @@ export const PreviewControls = ({
   };
 
   return (
-    <div className={`flex items-end gap-3 my-2 ${showPreview ? "ml-auto" : ""}`}>
-      <div className="text-center items-center">
+    <div className={`ml-auto flex items-center gap-3`}>
+      <div className="flex items-center">
         <input 
           type="checkbox" 
           id="vista-previa" 
-          className="form-checkbox h-4 w-4 bg-blue-600 text-end text-jerarquia1 rounded cursor-pointer" 
+          className="size-4 cursor-pointer accent-[var(--color-jerarquia2)]" 
           checked={showPreview} 
           onChange={(e) => onTogglePreview(e.target.checked)} 
           disabled={isConfirming}
         />
         <label 
           htmlFor="vista-previa" 
-          style={{color: "#3eac91"}} 
-          className={`ml-1 text-sm cursor-pointer text-end ${isConfirming ? 'opacity-50' : ''}`}
+          className={`ml-1 cursor-pointer text-sm text-foreground ${isConfirming ? 'opacity-50' : ''}`}
         >
           Vista Previa
         </label>
@@ -220,17 +190,15 @@ export const ScriptEditorToolbar = ({
   onTogglePreview, 
   onSave, 
   onClearScript,
-  IconCircular,
   IconClean,
   ButtonSave,
   isConfirming,
 }) => (
-  <div className="block md:flex justify-between items-center my-1">
+  <div className="flex min-h-9 flex-wrap items-center justify-between gap-2">
     {!showPreview && (
       <FormatToolbar 
         onInsertFormat={onInsertFormat} 
         onCleanFormat={onCleanFormat}
-        IconCircular={IconCircular}
         IconClean={IconClean}
       />
     )}
@@ -246,35 +214,71 @@ export const ScriptEditorToolbar = ({
   </div>
 );
 
-export const ScriptTextEditor = ({ 
-  editableRef, 
-  showPreview, 
-  onEditorChange, 
-  onFocus, 
+// Punto del texto que queda bajo el puntero al soltar un campo.
+const puntoBajoPuntero = ({ clientX, clientY }) => {
+  if (document.caretRangeFromPoint) return document.caretRangeFromPoint(clientX, clientY);
+  const posicion = document.caretPositionFromPoint?.(clientX, clientY);
+  if (!posicion) return null;
+  const range = document.createRange();
+  range.setStart(posicion.offsetNode, posicion.offset);
+  return range;
+};
+
+export const ScriptTextEditor = ({
+  editableRef,
+  showPreview,
+  onEditorChange,
+  onFocus,
   onBlur,
-  onDrop 
-}) => (
-  <div
-    ref={editableRef}
-    contentEditable={!showPreview}
-    suppressContentEditableWarning
-    onInput={onEditorChange}
-    onFocus={onFocus}
-    onBlur={onBlur}
-    onDragOver={(e) => { 
-      e.preventDefault(); 
-      e.stopPropagation(); 
-      e.dataTransfer.dropEffect = "copy"; 
-    }}
-    onDrop={onDrop}
-    className={`w-full px-3 py-2 bg-surface-secondary text-foreground border border-border rounded-lg ${
-      !showPreview ? "focus:ring-2 focus:ring-jerarquia2 focus:border-transparent resize-none" : ""
-    } text-sm min-h-[288px] max-h-96 overflow-auto transition-[color,background-color,border-color,box-shadow] duration-150 outline-none ${
-      showPreview ? "cursor-default" : "cursor-text"
-    }`}
-    style={{ whiteSpace: "pre-wrap", fontFamily: "sans-serif", lineHeight: "1.5" }}
-  />
-);
+  onInsertarCampo,
+}) => {
+  const { campo, arrastrando, soltar } = useCampoActivoStore();
+  const [encima, setEncima] = useState(false);
+
+  let estado = "border-border bg-surface-secondary";
+  if (campo && encima) estado = "border-solid border-jerarquia2 bg-jerarquia2/20 ring-2 ring-jerarquia2";
+  else if (campo && !showPreview) estado = "border-dashed border-jerarquia2 bg-jerarquia2/10";
+
+  return (
+    <div
+      ref={editableRef}
+      role="textbox"
+      aria-multiline="true"
+      aria-label="Texto del script"
+      aria-readonly={showPreview}
+      // Solo texto: conserva los saltos de línea y evita pegar estilos de otras aplicaciones.
+      contentEditable={showPreview ? false : "plaintext-only"}
+      suppressContentEditableWarning
+      onInput={onEditorChange}
+      onFocus={onFocus}
+      onBlur={onBlur}
+      onClick={() => {
+        if (!campo || arrastrando) return;
+        const seleccion = window.getSelection();
+        onInsertarCampo(campo, seleccion.rangeCount ? seleccion.getRangeAt(0) : null);
+        soltar();
+      }}
+      onDragOver={(e) => {
+        if (!campo) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = showPreview ? "none" : "copy";
+        if (!showPreview) setEncima(true);
+      }}
+      onDragLeave={() => setEncima(false)}
+      onDrop={(e) => {
+        setEncima(false);
+        if (!campo) return;
+        e.preventDefault();
+        onInsertarCampo(campo, puntoBajoPuntero(e));
+        soltar();
+      }}
+      className={`scrollbar-gray min-h-60 w-full flex-1 overflow-auto rounded-lg border px-3 py-2 text-sm leading-6 text-foreground outline-none transition-[background-color,border-color,box-shadow] duration-150 lg:min-h-0 ${estado} ${
+        showPreview ? "cursor-default" : "focus:ring-2 focus:ring-jerarquia2"
+      } ${campo && !showPreview ? "cursor-copy" : ""}`}
+      style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
+    />
+  );
+};
 
 export const EmptyState = ({ scriptOptions }) => (
   scriptOptions.length === 0 && (

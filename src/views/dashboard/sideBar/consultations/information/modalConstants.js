@@ -9,6 +9,7 @@ export const INFORMATION_SIZES = {
 // Títulos de cada tipo de modal
 export const TITULOS_MODAL = {
   información: "Información",
+  "Datos Erroneos": "Datos Erróneos",
   supervisor: "Supervisor",
   Accionamientos: "Accionamientos",
   Gestiones: "Gestiones",

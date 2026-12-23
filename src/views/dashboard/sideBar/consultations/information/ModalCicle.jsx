@@ -211,166 +211,45 @@ export const tabsListInformacion = [
   { key: COMPONENT_KEYS.VGP, component: VGP },
 ];
 
-// Para compatibilidad
-export const tabsList = tabsListInformacion;
-
-// Exportar iconos para uso externo
-export const COMPONENT_ICONS = COMPONENT_ICONS_INFORMACION;
-
-// Componente de navegación del carrusel (mantenido para compatibilidad con ModalBaseInformacion)
-export const CarouselNavigation = ({
-  currentIndex,
-  currentName,
-  componentIcons = COMPONENT_ICONS,
-}) => {
-  return (
-    <div className="flex items-center gap-2 text-jerarquia3">
-      <span className="flex-shrink-0">
-        {componentIcons[currentName]}
-      </span>
-      <span className="text-sm font-semibold">
-        {currentName}
-      </span>
-      <span className="text-xs text-[var(--color-text-muted)]">
-        ({currentIndex + 1} / {tabsList.length})
-      </span>
-    </div>
-  );
-};
-
+/** Contenido de la pestaña activa. Lo comparten Información, Accionamientos y Gestiones. */
 const ModalCicle = ({
   tabsList = tabsListInformacion,
-  mostrarTabla,
-  setMostrarTabla,
   onNavigationReady,
-  headerControlsActive = false,
-  headerStates = {},
   activeTab: externalActiveTab,
   setActiveTab: externalSetActiveTab,
+  // El contenido ocupa el alto del modal y maneja su propio scroll.
+  llenar = false,
 }) => {
   const [internalActiveTab, setInternalActiveTab] = useState(0);
-
-  const activeTab =
-    externalActiveTab !== undefined ? externalActiveTab : internalActiveTab;
+  const activeTab = externalActiveTab ?? internalActiveTab;
   const setActiveTab = externalSetActiveTab || setInternalActiveTab;
 
-  // Estados para props de componentes que los requieren
-  const [mostrarTablaWrongs, setMostrarTablaWrongs] = useState(false);
-  const mostrarTablaAddresses = false;
-  const mostrarTablaEmails = false;
-  const [regrestExpanded, setRegrestExpanded] = useState(false);
-
-  // Key única para forzar remontaje de componentes al cambiar de tab
-  const [componentKey, setComponentKey] = useState(0);
-
-  // Reiniciar todos los estados cuando cambia el tab activo
-  useEffect(() => {
-    // Limpiar los resultados expandidos al salir de la pestaña correspondiente.
-    if (tabsList[activeTab].key !== COMPONENT_KEYS.REPORTING_PAYMENTS) {
-      localStorage.removeItem("reportingPaymentsParams");
-    }
-    // Solo limpiar mostrarTablaWrongs si el tab activo NO es Datos Erróneos
-    if (tabsList[activeTab].key !== COMPONENT_KEYS.WRONGS) {
-      setMostrarTablaWrongs(false);
-      localStorage.removeItem("wrongsParams");
-    }
-    setRegrestExpanded(false);
-    setComponentKey((prev) => prev + 1);
-  }, [activeTab]);
-
-  const currentTabKey = tabsList[activeTab].key;
+  const { key: currentTabKey, component: Contenido } = tabsList[activeTab];
 
   // Notificar al padre sobre la navegación disponible (para el header)
   useEffect(() => {
-    if (onNavigationReady) {
-      onNavigationReady({
-        currentIndex: activeTab,
-        currentName: currentTabKey,
-        onTabChange: setActiveTab, // Permitir cambio de tab desde el header
-      });
-    }
-  }, [activeTab, currentTabKey, onNavigationReady]);
+    onNavigationReady?.({
+      currentIndex: activeTab,
+      currentName: currentTabKey,
+      onTabChange: setActiveTab,
+    });
+  }, [activeTab, currentTabKey, onNavigationReady, setActiveTab]);
 
-  // Renderizar el componente según el tab activo
-  const renderTabContent = (tabKey) => {
-    const tab = tabsList.find((t) => t.key === tabKey);
-    if (!tab) return null;
-
-    // Si es un componente de información, usar lógica específica con props
-    if (Object.values(COMPONENT_KEYS).includes(tabKey)) {
-      switch (tabKey) {
-        case COMPONENT_KEYS.REPORTING_PAYMENTS:
-          return (
-            <ReportingPaymentsContent
-              mostrarTabla={mostrarTabla}
-              setMostrarTabla={setMostrarTabla}
-            />
-          );
-        case COMPONENT_KEYS.WRONGS:
-          return (
-            <WrongsContent
-              mostrarTabla={mostrarTablaWrongs}
-              setMostrarTabla={setMostrarTablaWrongs}
-            />
-          );
-        case COMPONENT_KEYS.ADDRESSES:
-          return <AddressesContent mostrarTabla={mostrarTablaAddresses} />;
-        case COMPONENT_KEYS.EMAILS:
-          return <EmailsContent mostrarTabla={mostrarTablaEmails} />;
-        case COMPONENT_KEYS.REGREST:
-          return (
-            <RegrestContent
-              growModal={() => setRegrestExpanded(true)}
-              isExpanded={regrestExpanded}
-            />
-          );
-        case COMPONENT_KEYS.OFFERS:
-          return (
-            <OffersContent
-              headerControlsActive={headerControlsActive}
-              headerStates={headerStates}
-            />
-          );
-        case COMPONENT_KEYS.PAYMENTS:
-          return <PaymentsContent />;
-        case COMPONENT_KEYS.SEARCHES:
-          return <SearchesContent />;
-        case COMPONENT_KEYS.DARK_LIST:
-          return <DarkListContent />;
-        case COMPONENT_KEYS.COMMENTS:
-          return <CommentsContent />;
-        case COMPONENT_KEYS.VGP:
-          return <VGP />;
-        default:
-          return null;
-      }
-    } else {
-      // Para otros tabs (como Accionamientos), usar el componente directamente
-      const Component = tab.component;
-      return <Component setMostrarTabla={setMostrarTabla} />;
-    }
-  };
+  const claseLlenar = llenar ? "min-h-0 flex-1" : "";
 
   return (
-    <div className="flex w-full min-w-0 flex-col rounded-lg bg-surface">
-      {/* Contenido del tab activo */}
-      <div className="flex-1 overflow-auto">
-        <Suspense fallback={<div className="text-center p-5 text-sm text-[var(--color-text-muted)]">Cargando información...</div>}>
-          {tabsList.map((tab, index) => (
-            <div
-              key={tab.key}
-              id={`tab-info-content-${index}`}
-              className={activeTab === index ? "" : "hidden"}
-              role="tabpanel"
-              aria-labelledby={`tab-info-item-${index}`}
-            >
-              <div key={`component-${index}-${componentKey}`}>
-                {activeTab === index && renderTabContent(tab.key)}
-              </div>
-            </div>
-          ))}
-        </Suspense>
-      </div>
+    <div className={`flex w-full min-w-0 flex-col ${claseLlenar}`}>
+      <Suspense fallback={<div role="status" className="p-5 text-center text-sm text-muted-foreground">Cargando información...</div>}>
+        <div
+          key={currentTabKey}
+          id={`tab-info-content-${activeTab}`}
+          role="tabpanel"
+          aria-labelledby={`tab-info-item-${activeTab}`}
+          className={llenar ? `flex flex-col ${claseLlenar}` : "min-w-0 overflow-auto"}
+        >
+          <Contenido />
+        </div>
+      </Suspense>
     </div>
   );
 };

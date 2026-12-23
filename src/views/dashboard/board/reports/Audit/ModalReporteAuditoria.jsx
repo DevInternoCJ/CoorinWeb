@@ -4,6 +4,7 @@ import * as XLSX from "xlsx";
 import { DocumentMagnifyingGlassIcon } from "@heroicons/react/24/outline";
 import ReusableModal from "../../../../../components/Modal/GlobalModal";
 import CatalogSelect from "../../../../../components/Select/CatalogSelect";
+import PeriodosRapidos from "../../../../../components/Filtros/PeriodosRapidos";
 import DatePicker from "../../../../../components/Select/DatePicker";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
 import { useAuditReportStore } from "../../../../../contextGlobal/auditReportStore";
@@ -131,6 +132,7 @@ export default function ModalReporteAuditoria({ isOpen, onClose, size = "xl" }) 
               </select>
             </label>
           </div>
+          <PeriodosRapidos className="mt-3" desde={desde} hasta={hasta} minima={FECHA_MINIMA} maxima={today()} onElegir={(rango) => { setDesde(rango.desde); setHasta(rango.hasta); }} />
           <div className="mt-4 flex flex-wrap justify-end gap-2">
             <button type="button" onClick={exportAll} disabled={!rows.length || exportando} className="inline-flex items-center rounded-lg border border-border px-3 py-2 text-sm font-medium text-foreground hover:bg-muted disabled:pointer-events-none disabled:opacity-50">{exportando ? "Exportando…" : "Exportar"}</button>
             <button type="button" onClick={() => query(1)} disabled={status === "loading" || sinPermiso} className="inline-flex items-center rounded-lg border border-transparent bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-jerarquia3 disabled:pointer-events-none disabled:opacity-50">{status === "loading" ? "Consultando…" : "Consultar"}</button>

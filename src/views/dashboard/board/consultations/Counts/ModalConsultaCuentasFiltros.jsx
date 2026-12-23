@@ -647,14 +647,18 @@ const ModalConsultaCuentasFiltros = ({
           {/* Input de texto/fecha para otros filtros */}
           {cuenta !== "Cuenta" && (
             <div className="relative flex-1">
-              <FloatingInput
-                id="valores-input"
-                label={cuenta === "Fechas" ? "Valor (fecha)" : cuenta === "Conteos" ? "Valor (entero)" : "Valor"}
-                value={niegan}
-                onChange={(e) => setNiegan(e.target.value)}
-                required
-                type={cuenta === "Fechas" ? "date" : cuenta === "Conteos" ? "number" : "text"}
-              />
+              {cuenta === "Fechas" ? (
+                <DatePicker id="valores-input" className="[&_input]:h-[2.9rem]" label="Valor (fecha)" value={niegan} onChange={setNiegan} required />
+              ) : (
+                <FloatingInput
+                  id="valores-input"
+                  label={cuenta === "Conteos" ? "Valor (entero)" : "Valor"}
+                  value={niegan}
+                  onChange={(e) => setNiegan(e.target.value)}
+                  required
+                  type={cuenta === "Conteos" ? "number" : "text"}
+                />
+              )}
             </div>
           )}
         </div>

@@ -4,7 +4,7 @@ import ModalCicle from "./ModalCicle";
 
 /**
  * Pestañas laterales desde `md` y en fila desplazable en móvil.
- * Usado tanto por el modo "Accionamientos" como por "Gestiones".
+ * Usado por el modo "Gestiones".
  */
 const VerticalTabsLayout = ({
   tabsList,
@@ -12,12 +12,11 @@ const VerticalTabsLayout = ({
   activeTab,
   setActiveTab,
   sectionTitle,
-  mostrarTabla,
-  setMostrarTabla,
   onNavigationReady,
+  llenar = false,
 }) => (
-  <div className="flex w-full min-w-0 flex-col gap-4 md:flex-row md:items-start">
-    <div className="min-w-0 shrink-0 rounded-lg bg-surface-secondary p-2 md:w-56">
+  <div className={`flex w-full min-w-0 flex-col gap-4 md:flex-row ${llenar ? "min-h-0 flex-1 md:items-stretch" : "md:items-start"}`}>
+    <div className="min-w-0 shrink-0 rounded-lg border border-border bg-surface-secondary p-2 md:w-56 md:self-start">
       <ModalTabs
         label={sectionTitle}
         orientation="vertical"
@@ -28,18 +27,13 @@ const VerticalTabsLayout = ({
         onChange={setActiveTab}
       />
     </div>
-    <div className="min-w-0 flex-1">
+    <div className={`min-w-0 flex-1 ${llenar ? "flex min-h-0 flex-col" : ""}`}>
       <ModalCicle
+        llenar={llenar}
         tabsList={tabsList}
-        componentIcons={componentIcons}
         activeTab={activeTab}
         setActiveTab={setActiveTab}
-        renderNavInHeader={false}
-        mostrarTabla={mostrarTabla}
-        setMostrarTabla={setMostrarTabla}
         onNavigationReady={onNavigationReady}
-        headerControlsActive={false}
-        headerStates={{}}
       />
     </div>
   </div>

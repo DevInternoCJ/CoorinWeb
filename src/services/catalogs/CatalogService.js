@@ -86,6 +86,12 @@ export const CatalogService = {
     })), []);
   },
 
+  /** Valores de un catálogo ligados a otro valor en RelacionesCatálogos. */
+  async getValoresRelacionados(idCatalogo, idValorRelacion) {
+    const data = await request({ method: "GET", url: "/Catalogos/valores-relacionados", params: { idCatalogo, idValorRelacion } });
+    return unwrap(data, ["Valores", "valores"]);
+  },
+
   async getConsultaBootstrap() {
     const data = await request({
       method: "GET",
@@ -100,6 +106,15 @@ export const CatalogService = {
       versiones: unwrap(data, ["Versiones", "versiones"]),
     };
     return catalogBootstrapSchema.parse(normalized);
+  },
+
+  async getVersionamiento() {
+    const data = await request({
+      method: "GET",
+      url: "/Catalogo/Versionamiento",
+      params: { servidor: ACTIVE_SERVER },
+    });
+    return unwrap(data, ["Versiones", "versiones"]);
   },
 
   // idProducto = 0 pide las columnas de la vista general Cartera_<idCartera> (requiere idCartera).

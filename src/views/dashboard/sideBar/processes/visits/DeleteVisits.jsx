@@ -1,49 +1,83 @@
 import React, { useMemo, useRef, useState } from "react";
-import * as XLSX from "xlsx";
 import { toast } from "sonner";
+import ResumenCarga from "../../../../../components/CargaArchivo/ResumenCarga";
+import SelectorArchivo from "../../../../../components/CargaArchivo/SelectorArchivo";
+import ConfirmModal from "../../../../../components/Modal/ConfirmModal";
+import { useCargaPendiente } from "../../../../../components/Modal/cierreProtegido";
 import CatalogSelect from "../../../../../components/Select/CatalogSelect";
 import FieldError from "../../../../../components/Formulario/FieldError";
 import useZodValidation from "../../../../../hooks/useZodValidation";
 import { visitFileSchema } from "../../../../../schemas/formSchemas";
 import VisitService from "../../../../../services/visits/VisitService";
+import { FORMATOS } from "../../../../../config/formatosCarga";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
+import useCatalogOptions from "../../../../../hooks/useCatalogOptions";
+import { filasParaTabla } from "../accionamientos/leerExcel";
+import ErroresArchivo from "../managements/ErroresArchivo";
+import { motivoCarga } from "../../../../../utils/motivoCarga";
+import { leerVisitas, revisarFechas } from "./revisarVisitas";
+
+// NORI exige que estas sean las tres primeras columnas, con el mismo nombre y orden.
+const COLUMNAS = FORMATOS.eliminarVisitas.columnas;
+const FILAS_VISTA_PREVIA = 100;
+const numero = (valor) => valor.toLocaleString("es-MX");
 
 const DeleteVisits = () => {
   const user = useUserStore((state) => state.user);
-  const inputRef = useRef(null);
+  // Si se elige otro archivo, la lectura anterior se descarta.
+  const turno = useRef(0);
   const [idCartera, setIdCartera] = useState(() => user?.idCartera ? String(user.idCartera) : "");
   const [archivo, setArchivo] = useState(null);
-  const [complemento, setComplemento] = useState(false);
   const [headers, setHeaders] = useState([]);
   const [rows, setRows] = useState([]);
+  const [total, setTotal] = useState(0);
   const [confirmed, setConfirmed] = useState(false);
+  const [porConfirmar, setPorConfirmar] = useState(null);
   const [processing, setProcessing] = useState(false);
+  const [erroresFilas, setErroresFilas] = useState([]);
+  const [resumen, setResumen] = useState(null);
+  useCargaPendiente(rows.length > 0 && !erroresFilas.length && archivo, processing);
   const schema = useMemo(() => visitFileSchema, []);
   const { errors, validate, clearError, setErrors } = useZodValidation(schema);
 
+  const { carteraOptions } = useCatalogOptions({ idCartera });
+  const nombreCartera = carteraOptions.find((opcion) => String(opcion.value) === String(idCartera))?.label ?? "la cartera elegida";
+
+  const limpiarVista = () => {
+    setRows([]);
+    setHeaders([]);
+    setTotal(0);
+    setErroresFilas([]);
+    setConfirmed(false);
+  };
+
   const readPreview = async (file) => {
+    const actual = ++turno.current;
     try {
-      const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
-      const sheet = workbook.Sheets[workbook.SheetNames[0]];
-      const data = XLSX.utils.sheet_to_json(sheet, { defval: "" });
-      setRows(data.slice(0, 100));
+      const contenido = await leerVisitas(file);
+      if (actual !== turno.current) return;
+      if (COLUMNAS.some((columna, index) => contenido.encabezados[index] !== columna)) {
+        setErrors({ archivo: `El archivo debe iniciar con las columnas ${COLUMNAS.join(", ")}, en ese orden.` });
+        return;
+      }
+      const data = filasParaTabla(contenido);
+      setErroresFilas(revisarFechas(contenido));
+      setRows(data.slice(0, FILAS_VISTA_PREVIA));
       setHeaders(data[0] ? Object.keys(data[0]) : []);
+      setTotal(data.length);
       if (!data.length) setErrors({ archivo: "El archivo no contiene registros." });
     } catch {
-      setRows([]);
-      setHeaders([]);
-      setErrors({ archivo: "No fue posible leer el archivo seleccionado." });
+      if (actual === turno.current) setErrors({ archivo: "No fue posible leer el archivo seleccionado." });
     }
   };
 
-  const handleFile = (event) => {
-    const file = event.target.files?.[0] || null;
+  const handleFile = (file) => {
     const parsed = schema.shape.archivo.safeParse(file);
+    turno.current += 1;
     setArchivo(file);
-    setConfirmed(false);
+    limpiarVista();
+    setResumen(null);
     if (!parsed.success) {
-      setRows([]);
-      setHeaders([]);
       setErrors({ archivo: parsed.error.issues[0]?.message });
       return;
     }
@@ -51,9 +85,9 @@ const DeleteVisits = () => {
     readPreview(file);
   };
 
-  const handlePrepare = async (event) => {
+  const handlePrepare = (event) => {
     event.preventDefault();
-    const payload = validate({ idCartera, archivo, complemento });
+    const payload = validate({ idCartera, archivo });
     if (!payload || !rows.length) {
       toast.error("Seleccione un archivo válido con registros.");
       return;
@@ -62,15 +96,19 @@ const DeleteVisits = () => {
       setErrors((current) => ({ ...current, confirmacion: "Confirme que revisó los registros." }));
       return;
     }
+    setPorConfirmar(payload);
+  };
+
+  const eliminar = async () => {
+    const payload = porConfirmar;
+    setPorConfirmar(null);
     setProcessing(true);
     try {
       await VisitService.eliminar({ idCartera: payload.idCartera, archivo: payload.archivo });
-      toast.success("Visitas eliminadas correctamente.");
-      setRows([]);
-      setHeaders([]);
+      toast.success(`Eliminación terminada: ${numero(total)} registros procesados.`);
+      setResumen({ archivo: archivo.name, mensaje: "Eliminación terminada", leidos: total });
+      limpiarVista();
       setArchivo(null);
-      setConfirmed(false);
-      if (inputRef.current) inputRef.current.value = "";
     } catch (error) {
       // EliminarVisitas responde { error } (no { message }).
       toast.error(error.response?.data?.error || error.response?.data?.message || "No se pudieron eliminar las visitas.");
@@ -83,7 +121,7 @@ const DeleteVisits = () => {
     <form onSubmit={handlePrepare} className="flex flex-col gap-4" noValidate>
       <div className="rounded-xl border border-amber-400/40 bg-amber-100/60 px-4 py-3 text-sm text-amber-900">
         <span className="font-semibold">Acción destructiva.</span>{" "}
-        Revise el preview y confirme explícitamente antes de enviar el archivo al backend.
+        Se eliminan las visitas de todos los registros del archivo, no solo los que se muestran. No se puede deshacer desde aquí.
       </div>
 
       <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(180px,0.7fr)_minmax(280px,1.3fr)]">
@@ -96,40 +134,39 @@ const DeleteVisits = () => {
               setIdCartera(event.target.value);
               clearError("idCartera");
             }}
-            options={[1, 2, 3, 31].map((id) => ({ value: String(id), label: `Cartera ${id}` }))}
             required
           />
           <FieldError id="idCartera-error" message={errors.idCartera} />
         </div>
 
         <div>
-          <input ref={inputRef} type="file" accept=".xlsx,.xls,.csv" onChange={handleFile} className="hidden" />
-          <button
-            type="button"
-            onClick={() => inputRef.current?.click()}
-            className="flex w-full items-center justify-between gap-3 rounded-lg border border-border bg-surface-secondary px-4 py-3 text-left text-sm text-foreground transition hover:border-jerarquia2 focus:outline-none focus:ring-2 focus:ring-jerarquia2"
-          >
-            <span className="truncate">{archivo?.name || "Seleccionar archivo de visitas"}</span>
-            <span className="shrink-0 font-semibold text-jerarquia3">Examinar</span>
-          </button>
+          <SelectorArchivo
+            id="eliminar-visitas-archivo"
+            archivo={archivo}
+            onElegir={handleFile}
+            accept=".xlsx,.xls"
+            etiqueta="Archivo de visitas"
+            ocupado={processing}
+            formato="eliminarVisitas"
+            columnas={COLUMNAS}
+          />
           <FieldError id="archivo-error" message={errors.archivo} />
         </div>
       </div>
 
-      <label className="inline-flex w-fit items-center gap-2 text-sm text-foreground">
-        <input
-          type="checkbox"
-          checked={complemento}
-          onChange={(event) => setComplemento(event.target.checked)}
-          className="size-4 rounded border-border text-primary focus:ring-jerarquia2"
-        />
-        El archivo es complemento
-      </label>
+      <ErroresArchivo errores={erroresFilas} />
+      <ResumenCarga resumen={resumen} />
+
+      {total > 0 && (
+        <p role="status" className="text-sm font-semibold text-foreground">
+          {total > rows.length ? `Viendo ${numero(rows.length)} de ${numero(total)} registros` : `Registros en el archivo: ${numero(total)}`}
+        </p>
+      )}
 
       <div className="min-h-44 flex-1 overflow-auto rounded-xl border border-border bg-layer">
         {!rows.length ? (
           <div className="grid h-full min-h-44 place-items-center px-6 text-center text-sm text-muted-foreground">
-            Seleccione un archivo para revisar hasta 100 registros antes de preparar la eliminación.
+            Seleccione un archivo para revisar sus registros antes de eliminar.
           </div>
         ) : (
           <table className="min-w-full divide-y divide-border text-sm">
@@ -159,18 +196,28 @@ const DeleteVisits = () => {
               }}
               className="size-4 rounded border-border text-destructive focus:ring-destructive"
             />
-            Revisé los {rows.length} registros mostrados
+            Revisé el archivo y quiero eliminar sus {numero(total)} registros
           </label>
           <FieldError id="confirmacion-error" message={errors.confirmacion} />
         </div>
+        <div className="flex flex-wrap items-center justify-end gap-3">
+        {(!rows.length || erroresFilas.length > 0) && !processing && (
+          <p role="status" className="text-xs font-medium text-foreground">{motivoCarga({ cartera: idCartera, archivo, listo: false })}</p>
+        )}
         <button
           type="submit"
-          disabled={!rows.length || processing}
+          disabled={!rows.length || erroresFilas.length > 0 || processing}
           className="inline-flex items-center justify-center rounded-lg border border-transparent bg-destructive px-4 py-2.5 text-sm font-semibold text-white transition hover:brightness-95 focus:outline-none focus:ring-2 focus:ring-destructive disabled:pointer-events-none disabled:opacity-50"
         >
           {processing ? "Eliminando…" : "Eliminar visitas"}
         </button>
+        </div>
       </div>
+
+      <ConfirmModal isOpen={Boolean(porConfirmar)} onClose={() => setPorConfirmar(null)} onConfirm={eliminar} title="Eliminar visitas" confirmText="Eliminar" tone="danger">
+        <p>¿Eliminar las visitas de {numero(total)} registros en {nombreCartera}?</p>
+        <p className="text-muted-foreground">Archivo: {archivo?.name}. No se puede deshacer desde aquí.</p>
+      </ConfirmModal>
     </form>
   );
 };

@@ -3,7 +3,9 @@ import { notificarError } from "../../../../../utils/avisarError";
 import { useErrorToast } from "../../../../../hooks/useErrorToast";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
-import { getCatalogoValueCard, UpdateComments } from "../../../../../services/mark/orochi/LokiServices";
+import { UpdateComments } from "../../../../../services/mark/orochi/LokiServices";
+import CatalogService from "../../../../../services/catalogs/CatalogService";
+import { confirmedCatalogFilters } from "../../../../../schemas/formSchemas";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
 import { ACTIVE_SERVER } from "../../../../../config/backend";
 import { VisitService } from "../../../../../services/visits/VisitService";
@@ -16,7 +18,7 @@ export const ocultarTelefonos = (texto) =>
     return digitos.length >= 10 ? ` XXXX-${digitos.slice(-4)} ` : tramo;
   });
 
-const VIEW_TYPES = Object.freeze({ ADD: "add", LIST: "list" });
+const VIEW_TYPES = Object.freeze({ ADD: "add", LIST: "list", FILE: "file" });
 
 export { VIEW_TYPES };
 
@@ -75,21 +77,15 @@ export const useSituationCatalog = () => {
     const fetchCatalog = async () => {
       try {
         setLoading(true);
-        const data = await getCatalogoValueCard();
-        console.log("Datos del catálogo de situaciones:", data);
-        
-        const allowedIds = [1001, 1002, 1003, 1012, 1030, 1042];
-        const formatted = Array.isArray(data)
-          ? data
-              .filter((it) => allowedIds.includes(it.idValor))
-              .map((it, idx) => ({
-                value: it.idValor ?? `option-${idx}`,
-                label: it.valor ?? it.detalle ?? String(it.idValor),
-              }))
-          : [];
+        // Legacy: ValoresDelCatálogo(2, 3101) sin 1031 (Reactivada) ni 1032 (Nueva).
+        const { idCatalogo, nivel, excludeValues } = confirmedCatalogFilters.situacionesComentarios;
+        const valores = await CatalogService.getValoresRelacionados(idCatalogo, nivel);
+        const formatted = valores
+          .filter((item) => !excludeValues.includes(Number(item.idValor)))
+          .map((item) => ({ value: String(item.idValor), label: item.valor }));
 
         if (mounted) {
-          setSituationOptions(formatted.length ? formatted : []);
+          setSituationOptions(formatted);
           setError(null);
         }
       } catch (err) {
@@ -118,13 +114,14 @@ export const useSituationCatalog = () => {
  */
 export const useSaveComment = ({ 
   form,
+  idCartera: carteraElegida,
   situationOptions, 
   onSaveComment, 
   changeSituationActive = false,
 } = {}) => {
   const user = useUserStore((state) => state.user);
   const idEjecutivo = user?.idEjecutivo;
-  const idCartera = Number(user?.idCartera ?? user?.IdCartera ?? 0);
+  const idCartera = Number(user?.idCartera || carteraElegida || 0);
 
   const handleSave = useCallback(async (opts = {}) => {
     const text = String(form.commentText || "").trim();
@@ -151,7 +148,7 @@ export const useSaveComment = ({
     }
 
     if (idCartera <= 0) {
-      toast.error("La sesión no tiene una cartera asignada.");
+      toast.error("Seleccione la cartera.");
       return false;
     }
 

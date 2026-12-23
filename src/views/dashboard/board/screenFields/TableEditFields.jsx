@@ -1,19 +1,29 @@
 import { obtenerMensajeError } from "../../../../utils/mensajeError";
 import ModalEmptyState from "../../../../components/Modal/ModalEmptyState";
 import { useErrorToast } from "../../../../hooks/useErrorToast";
-import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
-import OptionFields from "./OptionFields";
+import OptionFields, { COLUMNAS_CAMPOS } from "./OptionFields";
 import {
   GetScreenFields,
   SaveScreenFields,
 } from "../../../../services/mark/orochi/LokiServices";
 import { useUserStore } from "../../../../contextGlobal/userStore";
 import SaveButton from "../../sideBar/Administration/gespa/ButtonSave";
+import ToastConfirmacion from "../../../../components/Toast/ToastConfirmacion";
+
+const EncabezadoCampos = ({ className = "grid" }) => (
+  <div className={`${className} ${COLUMNAS_CAMPOS} text-xs font-semibold text-foreground`}>
+    <span>#</span>
+    <span>Alias</span>
+    <span>Campos</span>
+    <span>Formato</span>
+    <span>Resaltado</span>
+  </div>
+);
 
 const TableEditFields = ({
   idProducto,
-  selectedRowData,
   onFieldNamesChange,
 }) => {
   const [editData, setEditData] = useState([]);
@@ -26,44 +36,6 @@ const TableEditFields = ({
   const idEjecutivo = user?.idEjecutivo;
   const jerarquia = user?.Jerarquía;
   const [confirming, setConfirming] = useState(false);
-
-  const extractBracketFields = useCallback((text) => {
-    if (!text) return [];
-    const regex = /\[(.*?)\]/g;
-    const matches = [];
-    let match;
-    while ((match = regex.exec(text)) !== null) {
-      matches.push(match[1]);
-    }
-    return matches;
-  }, []);
-
-  const getFieldValueFromRow = useCallback(
-    (fieldName) => {
-      if (!selectedRowData || !fieldName) return "";
-      const key = Object.keys(selectedRowData).find(
-        (k) => k.toLowerCase() === fieldName.toLowerCase(),
-      );
-      return key ? selectedRowData[key] : "";
-    },
-    [selectedRowData],
-  );
-
-  // Legacy (frmCamposPantalla): la fila de muestra solo pinta una vista previa;
-  // la definición con [Campo] es lo que se guarda y nunca se sobrescribe.
-  const vistaPrevia = useMemo(() => {
-    if (!selectedRowData) return [];
-    return editData.map((item) => {
-      let texto = item.campos ?? "";
-      extractBracketFields(texto).forEach((field) => {
-        const value = getFieldValueFromRow(field);
-        if (value !== "" && value !== "NULL" && value != null) {
-          texto = texto.replace(`[${field}]`, value);
-        }
-      });
-      return { id: item.id, alias: item.alias, texto };
-    });
-  }, [selectedRowData, editData, extractBracketFields, getFieldValueFromRow]);
 
   useEffect(() => {
     if (!idProducto || idProducto === 0 || initialLoadRef.current) return;
@@ -148,8 +120,8 @@ const TableEditFields = ({
         posicion: item.position,
         alias: item.alias,
         nombreCampo: item.campos,
-        formatoCampo: item.formato,
-        resaltado: typeof item.resaltado === "number" ? item.resaltado : 1,
+        formatoCampo: Number(item.formato) || 1,
+        resaltado: Number(item.resaltado) || 0,
         editar: Boolean(item.existe),
       }));
 
@@ -188,41 +160,36 @@ const TableEditFields = ({
 
     toast.custom(
       (t) => (
-        <div className="bg-[var(--color-surface-modal)] text-amber-700 px-4 py-3 rounded-lg shadow-lg flex flex-col gap-3 w-80">
-          <span className="font-medium text-sm">
-            ¿Está seguro de guardar los cambios?
-          </span>
-          <div className="flex justify-end gap-2">
-            <SaveButton
-              onClick={() => {
-                toast.dismiss(t);
-                setConfirming(false);
-                toast.info("Guardado cancelado");
-              }}
-              className="btn-danger hover:bg-red-600"
-            >
-              Cancelar
-            </SaveButton>
-            <SaveButton
-              onClick={() => {
-                toast.dismiss(t);
-                toast.promise(
-                  new Promise((resolve, reject) => {
-                    handleSaveAll().then(resolve).catch(reject);
-                  }),
-                  {
-                    loading: "Guardando cambios...",
-                    success: "Cambios guardados correctamente",
-                    error: "Error al guardar los cambios",
-                  },
-                );
-              }}
-              className="btn-success hover:bg-green-600"
-            >
-              Confirmar
-            </SaveButton>
-          </div>
-        </div>
+        <ToastConfirmacion mensaje="¿Está seguro de guardar los cambios?">
+          <SaveButton
+            onClick={() => {
+              toast.dismiss(t);
+              setConfirming(false);
+              toast.info("Guardado cancelado");
+            }}
+            className="btn-danger hover:bg-red-600"
+          >
+            Cancelar
+          </SaveButton>
+          <SaveButton
+            onClick={() => {
+              toast.dismiss(t);
+              toast.promise(
+                new Promise((resolve, reject) => {
+                  handleSaveAll().then(resolve).catch(reject);
+                }),
+                {
+                  loading: "Guardando cambios...",
+                  success: "Cambios guardados correctamente",
+                  error: "Error al guardar los cambios",
+                },
+              );
+            }}
+            className="btn-success hover:bg-green-600"
+          >
+            Confirmar
+          </SaveButton>
+        </ToastConfirmacion>
       ),
       {
         duration: Infinity,
@@ -247,65 +214,47 @@ const TableEditFields = ({
   if (error) return <ModalEmptyState>No se pudo cargar la información. Intenta de nuevo.</ModalEmptyState>;
 
   return (
-    <div className="bg-[var(--color-border)] rounded-lg shadow-sm max-h-75 overflow-auto">
-      <div className="bg-[var(--color-surface-sidebar)] sticky top-0  rounded-t-lg grid grid-cols-12 gap-3 mb-4 py-2 px-3 font-semibold text-white text-sm">
-        <div className="col-span-1 w-full">Position</div>
-        <div className="col-span-3 w-full">Alias</div>
-        <div className="col-span-4 w-full">Campos</div>
-        <div className="col-span-2 w-full">Formato Campo</div>
-        <div className="col-span-2 w-full">Resaltado</div>
-      </div>
-
-      {selectedRowData && (
-        <div className="mb-4 p-3 bg-green-50 border border-green-200 rounded-md">
-          <p className="text-sm text-green-800">
-            <strong>Vista previa con la fila seleccionada</strong>
-          </p>
-          <ul className="mt-2 space-y-1 text-sm text-green-900">
-            {vistaPrevia.map((linea) => (
-              <li key={linea.id} className="[overflow-wrap:anywhere]">{linea.texto}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <div className="space-y-2">
-        {editData.map((item, idx) => (
-          <OptionFields
-            key={item.id}
-            data={item}
-            onEdit={(field, value) => handleEditField(idx, field, value)}
+    <div className="flex max-h-96 shrink-0 flex-col rounded-lg bg-[var(--color-border)] shadow-sm lg:max-h-none lg:min-h-24 lg:shrink">
+      <div className="flex shrink-0 items-center justify-between gap-3 px-3 py-1">
+        <h3 className="text-sm font-bold text-jerarquia3">Posiciones</h3>
+        <div className="flex items-center gap-3">
+          {saveResult && (
+            <span
+              className={`text-sm font-medium ${
+                saveResult === "Guardado correctamente"
+                  ? "text-green-600"
+                  : "text-red-600"
+              }`}
+            >
+              {saveResult}
+            </span>
+          )}
+          <SaveButton
+            onClick={handleSaveClick}
+            loading={saving}
+            disabled={editData.length === 0 || saving || confirming}
+            size="small"
+            variant="primary"
+            className="btn-success !px-3 !py-1"
           />
-        ))}
+        </div>
       </div>
 
-      {editData.length === 0 && (
-        <div className="text-center py-8 text-muted-foreground">
-          No hay campos de pantalla disponibles para los parámetros
-          especificados
+      <div className="scrollbar-gray min-h-0 flex-1 overflow-auto rounded-b-lg pb-1.5">
+        {/* En escritorio, dos columnas de nueve: las 18 posiciones quedan a la vista para soltar campos. */}
+        <div className="sticky top-0 z-10 grid grid-cols-1 gap-x-4 bg-[var(--color-surface-sidebar)] px-3 py-0.5 lg:grid-cols-2">
+          <EncabezadoCampos />
+          <EncabezadoCampos className="hidden lg:grid" />
         </div>
-      )}
-
-      <div className="flex justify-end my-3 mr-3 sticky bottom-0 py-2">
-        <SaveButton
-          onClick={handleSaveClick}
-          loading={saving}
-          disabled={editData.length === 0 || saving || confirming} // 👈 agregado
-          size="medium"
-          variant="primary"
-          className="btn-success"
-        />
-        {saveResult && (
-          <span
-            className={`ml-3 text-sm font-medium ${
-              saveResult === "Guardado correctamente"
-                ? "text-green-600"
-                : "text-red-600"
-            }`}
-          >
-            {saveResult}
-          </span>
-        )}
+        <div className="grid grid-cols-1 gap-x-4 gap-y-1 px-3 pt-1 lg:grid-flow-col lg:grid-cols-2 lg:grid-rows-9">
+          {editData.map((item, idx) => (
+            <OptionFields
+              key={item.id}
+              data={item}
+              onEdit={(field, value) => handleEditField(idx, field, value)}
+            />
+          ))}
+        </div>
       </div>
     </div>
   );

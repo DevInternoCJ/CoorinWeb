@@ -1,6 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { ShowFieldScreen } from "../../../../services/mark/orochi/LokiServices";
 import useSelectedRowStore from "./selectedRowStore";
+import { useThemeStore } from "../../../../contextGlobal/themeStore";
+
+// En claro cada nivel de resaltado (color que manda el servicio) tiene un tono propio que se lee sobre gris.
+const ESTILO_CLARO = {
+  "7FFFD4": { color: "#0369a1", fontWeight: 600 }, // Resaltado
+  ADFF2F: { color: "#365314", backgroundColor: "#bef264", borderRadius: "0.25rem", padding: "0 0.375rem" }, // Sobre resaltado
+};
 
 const InfoSection = ({
   idProducto,
@@ -10,7 +17,16 @@ const InfoSection = ({
   const [infoData, setInfoData] = useState(null);
   const [defaultData, setDefaultData] = useState(null);
   const [loading, setLoading] = useState(true);
+  // En pantallas bajas empieza plegada para dejar a la vista las posiciones y la tabla.
+  const [abierto, setAbierto] = useState(() => window.innerHeight >= 760);
   const { selectedRowData, selectedRowIndex } = useSelectedRowStore();
+  const isDark = useThemeStore((state) => state.isDark);
+  // Gris (#e5e7eb) en claro: sobre blanco los valores resaltados pierden fuerza.
+  const fondo = isDark ? "bg-surface" : "bg-[var(--color-border)]";
+  const estiloDe = (color) => {
+    if (isDark) return color ? { color: `#${color}` } : undefined;
+    return ESTILO_CLARO[color?.toUpperCase()];
+  };
   const camposArray = fieldNames.fieldNames || [];
   const aliasArray = fieldNames.aliasNames || [];
 
@@ -266,7 +282,7 @@ const InfoSection = ({
 
   if (loading) {
     return (
-      <div className="bg-surface p-4 rounded-lg shadow-sm">
+      <div className={`${fondo} p-4 rounded-lg shadow-sm`}>
         <div className="flex justify-center items-center py-8">
           <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-jerarquia2"></div>
           <span className="ml-3 text-muted-foreground">Cargando información...</span>
@@ -277,8 +293,8 @@ const InfoSection = ({
 
   if (!infoData || infoArray.length === 0) {
     return (
-      <div className="bg-surface p-4 rounded-lg shadow-sm">
-        <h3 className="text-lg text-jerarquia1 font-bold mb-3">Info</h3>
+      <div className={`${fondo} p-4 rounded-lg shadow-sm`}>
+        <h3 className="text-lg text-jerarquia3 font-bold mb-3">Info</h3>
         <div className="text-center py-8 text-muted-foreground">
           No hay datos disponibles
         </div>
@@ -287,10 +303,18 @@ const InfoSection = ({
   }
 
   return (
-    <div className="bg-surface p-4 rounded-lg shadow-sm">
-      <h3 className="text-lg text-jerarquia1 font-bold -mb-1">Info</h3>
-      <div className="overflow-x-auto">
-        <table className="table-border p-2 text-sm border border-jerarquia1 rounded-lg text-foreground w-full">
+    <div className={`${fondo} shrink-0 rounded-lg px-3 py-1 shadow-sm`}>
+      <button
+        type="button"
+        onClick={() => setAbierto((valor) => !valor)}
+        aria-expanded={abierto}
+        className="flex w-full items-center justify-between rounded-md text-sm font-bold text-jerarquia3 focus:outline-none focus-visible:ring-2 focus-visible:ring-jerarquia2"
+      >
+        Info
+        <span className="text-xs font-medium text-foreground">{abierto ? "Ocultar" : "Mostrar"}</span>
+      </button>
+      <div className="overflow-x-auto" hidden={!abierto}>
+        <table className="table-border border-spacing-0 px-2 py-0.5 text-sm leading-5 border border-jerarquia1 rounded-lg text-foreground w-full">
           <tbody>
             {rows.map((rowItems, rowIdx) => (
               <tr
@@ -299,20 +323,20 @@ const InfoSection = ({
               >
                 {rowItems.map((item, colIdx) => (
                   <React.Fragment key={`${rowIdx}-${colIdx}`}>
-                    <td className="py-1 px-1 font-semibold whitespace-nowrap text-foreground">
+                    <td className="py-0.5 px-1 font-semibold whitespace-nowrap text-foreground">
                       {item?.label || ""}
                     </td>
                     <td
-                      className="py-1 px-1 "
+                      className="py-0.5 px-1"
                       style={{
                         fontWeight:
                           item?.fontWeight === "font-weight-bold"
                             ? "bold"
                             : "normal",
-                        color: item?.color ? `#${item.color}` : "var(--color-text-secondary)",
+                        color: "var(--color-text-secondary)",
                       }}
                     >
-                      {item?.valor || ""}
+                      {item?.valor ? <span style={estiloDe(item.color)}>{item.valor}</span> : ""}
                     </td>
                   </React.Fragment>
                 ))}
@@ -320,8 +344,8 @@ const InfoSection = ({
                 {Array.from({ length: 4 - rowItems.length }).map(
                   (_, emptyIdx) => (
                     <React.Fragment key={`empty-${rowIdx}-${emptyIdx}`}>
-                      <td className="py-2 px-2 font-semibold"></td>
-                      <td className="py-2 px-2"></td>
+                      <td className="py-0.5 px-1 font-semibold"></td>
+                      <td className="py-0.5 px-1"></td>
                     </React.Fragment>
                   ),
                 )}

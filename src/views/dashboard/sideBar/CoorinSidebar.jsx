@@ -1,38 +1,85 @@
 import React, { useState, useEffect, useRef } from "react";
 import dataSidebar from "./DataSidebar";
+import { CampoBuscador, ResultadosBuscador } from "./BuscadorMenus";
+import { buscarMenus } from "./indiceMenus";
+import useIndiceMenus from "../../../hooks/useIndiceMenus";
+import BotonAyuda from "../../../components/Ayuda/BotonAyuda";
+import AccesosMenu, { BotonFavorito } from "./AccesosMenu";
 import {
-  AcademicCapIcon,
-  MagnifyingGlassIcon,
-  UserIcon,
-  UserGroupIcon,
-  EnvelopeIcon,
-  BookOpenIcon,
-  Bars3Icon,
-  ChevronDownIcon,
   AdjustmentsHorizontalIcon,
-  LightBulbIcon,
-  DocumentArrowDownIcon,
-  ShieldCheckIcon,
+  ArrowTrendingUpIcon,
+  ArrowUpTrayIcon,
+  ArrowUturnLeftIcon,
+  BugAntIcon,
+  CameraIcon,
+  ChartBarIcon,
+  ChatBubbleBottomCenterTextIcon,
+  ChatBubbleLeftRightIcon,
+  ClipboardDocumentCheckIcon,
+  Cog6ToothIcon,
+  DevicePhoneMobileIcon,
+  DocumentChartBarIcon,
+  DocumentMagnifyingGlassIcon,
+  EnvelopeIcon,
+  InboxArrowDownIcon,
+  InformationCircleIcon,
+  MagnifyingGlassCircleIcon,
+  ClipboardDocumentListIcon,
+  MapPinIcon,
+  MegaphoneIcon,
+  NoSymbolIcon,
+  PencilSquareIcon,
+  PhoneIcon,
+  QuestionMarkCircleIcon,
+  StarIcon,
+  TagIcon,
+  TrashIcon,
+  TrophyIcon,
+  UserGroupIcon,
+  WrenchScrewdriverIcon,
 } from "@heroicons/react/24/outline";
 import Logout from "../../logout/Logout";
 import ThemeToggle from "../../../components/ui/ThemeToggle";
 import { useUserStore } from "../../../contextGlobal/userStore";
-import { filtrarSubMenus, obtenerPermisosMenu } from "../../../utils/permisosMenu";
+import { usePreferenciasStore } from "../../../contextGlobal/preferenciasStore";
+import { useComplementoStore } from "../../../contextGlobal/complementoStore";
+import ConfirmModal from "../../../components/Modal/ConfirmModal";
+import usePermisosMenu from "../../../hooks/usePermisosMenu";
+import { filtrarSubMenus } from "../../../utils/permisosMenu";
 
 // Mapeo de nombres a componentes de Heroicons
 const iconMap = {
-  AcademicCapIcon,
-  MagnifyingGlassIcon,
-  UserIcon,
-  UserGroupIcon,
-  EnvelopeIcon,
-  BookOpenIcon,
-  Bars3Icon,
-  ChevronDownIcon,
   AdjustmentsHorizontalIcon,
-  LightBulbIcon,
-  DocumentArrowDownIcon,
-  ShieldCheckIcon,
+  ArrowTrendingUpIcon,
+  ArrowUpTrayIcon,
+  ArrowUturnLeftIcon,
+  BugAntIcon,
+  CameraIcon,
+  ChartBarIcon,
+  ChatBubbleBottomCenterTextIcon,
+  ChatBubbleLeftRightIcon,
+  ClipboardDocumentCheckIcon,
+  Cog6ToothIcon,
+  DevicePhoneMobileIcon,
+  DocumentChartBarIcon,
+  DocumentMagnifyingGlassIcon,
+  EnvelopeIcon,
+  InboxArrowDownIcon,
+  InformationCircleIcon,
+  MagnifyingGlassCircleIcon,
+  ClipboardDocumentListIcon,
+  MapPinIcon,
+  MegaphoneIcon,
+  NoSymbolIcon,
+  PencilSquareIcon,
+  PhoneIcon,
+  QuestionMarkCircleIcon,
+  StarIcon,
+  TagIcon,
+  TrashIcon,
+  TrophyIcon,
+  UserGroupIcon,
+  WrenchScrewdriverIcon,
 };
 import LogoCoorin7 from "../../../assets/logo_coorin_7.svg";
 
@@ -62,9 +109,9 @@ const RenderSubMenus = ({
         // renderizamos un <li> simple con <a> para evitar mostrar un toggle vacío.
         if (!hasChildren) {
           return (
-            <li key={id} id={id}>
+            <li key={id} id={id} className="group/menu relative">
               <a
-                className="flex items-center gap-x-3.5 py-2 px-2.5 text-sm
+                className="flex items-center gap-x-3.5 py-2 ps-2.5 pe-9 text-sm
                            text-[var(--color-text-secondary)] rounded-lg
                            hover:bg-[var(--color-surface-secondary)] hover:text-[var(--color-text-primary)]
                            focus:outline-hidden focus:bg-[var(--color-surface-secondary)]
@@ -85,7 +132,7 @@ const RenderSubMenus = ({
                 {item.icon && iconMap[item.icon] && (
                   <span className="flex-shrink-0">
                     {React.createElement(iconMap[item.icon], {
-                      className: "w-4 h-4",
+                      className: "w-5 h-5",
                     })}
                   </span>
                 )}
@@ -94,6 +141,7 @@ const RenderSubMenus = ({
                   {item.title}
                 </span>
               </a>
+              <BotonFavorito id={parentItemId ? `${parentItemId}_${item.id}` : item.id} titulo={item.title} />
             </li>
           );
         }
@@ -111,7 +159,7 @@ const RenderSubMenus = ({
               aria-controls={`${id}-collapse`}
             >
               {item.icon && iconMap[item.icon] && (
-                <span className="inline-flex mr-2">
+                <span className="flex-shrink-0">
                   {React.createElement(iconMap[item.icon], {
                     className: "w-5 h-5",
                   })}
@@ -189,7 +237,10 @@ export const CoorinSidebar = ({
   onRegisterCloseFunction, // Función para registrar la función de cierre del sidebar
 }) => {
   const user = useUserStore((state) => state.user);
-  const permisos = obtenerPermisosMenu(user);
+  const permisos = usePermisosMenu();
+  const habilitarComplemento = useComplementoStore((state) => state.habilitar);
+  const deshabilitarComplemento = useComplementoStore((state) => state.deshabilitar);
+  const [confirmarComplemento, setConfirmarComplemento] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [isMinified, setIsMinified] = useState(false);
@@ -567,6 +618,49 @@ export const CoorinSidebar = ({
       }
     }
   };
+  // Buscador de menús
+  const [busqueda, setBusqueda] = useState("");
+  const [resultadoActivo, setResultadoActivo] = useState(0);
+  const buscadorRef = useRef(null);
+  const indiceMenus = useIndiceMenus();
+  const resultadosBusqueda = busqueda.trim() ? buscarMenus(indiceMenus, busqueda) : [];
+  const buscando = !isMinified && busqueda.trim() !== "";
+
+  const cambiarBusqueda = (valor) => {
+    setBusqueda(valor);
+    setResultadoActivo(0);
+  };
+  const registrarReciente = usePreferenciasStore((state) => state.registrarReciente);
+  const abrirMenu = (id, opcion) => {
+    registrarReciente(id);
+    onMenuClick?.(id, opcion);
+  };
+  const elegirResultado = (menu) => {
+    cambiarBusqueda("");
+    buscadorRef.current?.blur();
+    abrirMenu(menu.id, menu.opcion);
+  };
+  const enfocarBuscador = () => {
+    if (!isOpen) setIsOpen(true);
+    expandSidebar();
+    // El campo existe hasta que la barra termina de abrirse.
+    setTimeout(() => buscadorRef.current?.focus(), 60);
+  };
+  const atajoRef = useRef(null);
+  useEffect(() => {
+    atajoRef.current = blocked ? null : enfocarBuscador;
+  });
+  useEffect(() => {
+    const alPresionar = (event) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "k") return;
+      if (!atajoRef.current) return;
+      event.preventDefault();
+      atajoRef.current();
+    };
+    window.addEventListener("keydown", alPresionar);
+    return () => window.removeEventListener("keydown", alPresionar);
+  }, []);
+
   return (
     <>
       {/* Mobile hamburger button */}
@@ -618,6 +712,25 @@ export const CoorinSidebar = ({
         </svg>
       </button>
 
+      {/* Legacy: doble clic en el logo (frmMenu.picLogo_DoubleClick) */}
+      <ConfirmModal
+        isOpen={confirmarComplemento}
+        onClose={() => setConfirmarComplemento(false)}
+        onConfirm={() => {
+          if (permisos.complementoHabilitado) deshabilitarComplemento();
+          else habilitarComplemento(user?.idEjecutivo);
+          setConfirmarComplemento(false);
+        }}
+        title="Complemento"
+        confirmText={permisos.complementoHabilitado ? "Deshabilitar" : "Habilitar"}
+      >
+        <p>
+          {permisos.complementoHabilitado
+            ? "Se ocultarán Gestiones y Corregir visitas."
+            : "Se mostrarán Gestiones y, si tienes permiso, Corregir visitas hasta que recargues la página."}
+        </p>
+      </ConfirmModal>
+
       {isOpen && isMobile && (
         <div className="fixed inset-0 z-50 lg:hidden" onClick={closeMobile} />
       )}
@@ -644,6 +757,9 @@ export const CoorinSidebar = ({
               className="flex-none font-semibold text-xl text-[var(--color-text-primary)] focus:outline-hidden focus:opacity-80 hs-overlay-minified:hidden"
               href="#"
               aria-label="Brand"
+              title={permisos.carteraConComplemento ? "Doble clic para habilitar o deshabilitar Complemento" : undefined}
+              onClick={(event) => event.preventDefault()}
+              onDoubleClick={() => permisos.carteraConComplemento && setConfirmarComplemento(true)}
             >
               <span className="inline-block transition-opacity duration-150 ease-out motion-reduce:transition-none overflow-hidden whitespace-nowrap">
                 Coorin
@@ -731,17 +847,46 @@ export const CoorinSidebar = ({
           </header>
           {/* End Header */}
 
+          <CampoBuscador
+            ref={buscadorRef}
+            valor={busqueda}
+            onCambio={cambiarBusqueda}
+            resultados={resultadosBusqueda}
+            activo={resultadoActivo}
+            onActivo={setResultadoActivo}
+            onElegir={elegirResultado}
+            minimizado={isMinified}
+            onExpandir={enfocarBuscador}
+            disabled={blocked}
+          />
+
           {/* Body */}
           <div
-            className={`flex-1 flex flex-col px-2 pt-2 min-h-0 overflow-x-hidden coorin-scroll-area
+            className={`flex-1 flex flex-col px-2 pt-2 min-h-0 overflow-x-hidden coorin-scroll-area scrollbar-gray
                         bg-[var(--color-surface)] transition-colors duration-300
                         ${isMinified ? "overflow-y-hidden" : isOpen ? "overflow-y-auto" : "overflow-y-hidden"}`}
             style={{
               overflowY: isMinified ? "hidden" : isOpen ? "auto" : "hidden",
             }}
           >
+            {buscando && (
+              <ResultadosBuscador
+                consulta={busqueda}
+                resultados={resultadosBusqueda}
+                activo={resultadoActivo}
+                onActivo={setResultadoActivo}
+                onElegir={elegirResultado}
+                iconos={iconMap}
+              />
+            )}
+            {!buscando && !isMinified && (
+              <AccesosMenu indice={indiceMenus} iconos={iconMap} onAbrir={(menu) => abrirMenu(menu.id, menu.opcion)} />
+            )}
+            {/* Se oculta en vez de desmontarse para conservar los grupos que el usuario dejó abiertos. */}
             <ul
-              className="space-y-0.5 p-0 pb-4 overflow-x-hidden
+              data-recorrido="menu"
+              hidden={buscando}
+              className="shrink-0 space-y-0.5 p-0 pb-4 overflow-x-hidden
                            bg-[var(--color-surface)] transition-colors duration-300"
               style={{ overflowY: isMinified ? "hidden" : undefined }}
             >
@@ -765,7 +910,7 @@ export const CoorinSidebar = ({
                                            transition-colors duration-150 cursor-pointer"
                                 onClick={(e) => {
                                   e.preventDefault();
-                                  onMenuClick("4CC", menu.title);
+                                  abrirMenu("4CC", menu.title);
                                 }}
                               >
                                 {section.collapsetoggle &&
@@ -848,7 +993,7 @@ export const CoorinSidebar = ({
                                     <RenderSubMenus
                                       subMenus={filtrarSubMenus(menu.subMenus, permisos)}
                                       parentId={`${menuId}-group`}
-                                      onMenuClick={onMenuClick}
+                                      onMenuClick={abrirMenu}
                                       level={0}
                                       onItemClick={expandSidebar}
                                     />
@@ -871,6 +1016,7 @@ export const CoorinSidebar = ({
             <div className="flex items-center justify-between gap-2 hs-overlay-minified:flex-col hs-overlay-minified:justify-center hs-overlay-minified:gap-y-2">
              
               <ThemeToggle className="flex-shrink-0" />
+              <BotonAyuda onClick={() => onMenuClick?.("2EE", "Centro de ayuda")} />
                <div className="flex-1 min-w-0 hs-overlay-minified:flex-none hs-overlay-minified:w-full">
                 <Logout expandSidebar={expandSidebar} />
               </div>

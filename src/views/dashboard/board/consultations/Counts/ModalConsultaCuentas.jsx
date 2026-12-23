@@ -7,9 +7,10 @@ import ConsultaVistas from "./ConsultaVistas";
 import ExcelDownloader from "../Historical/ExcelDownloader";
 import { toast } from "sonner";
 import ConsultationService from "../../../../../services/consultations/ConsultationService";
-import { crearExcelConTabla } from "../../../../../utils/excelConTabla";
+import { exportarExcel } from "../../../../../utils/exportarExcel";
+import { hoyLocalIso } from "../../../../../utils/fechaLocal";
 import { avisarError } from "../../../../../utils/avisarError";
-import { TIPOS_ERROR, registrarError } from "../../../../../services/logs/LogErrorService";
+import { TIPOS_ERROR } from "../../../../../services/logs/LogErrorService";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
 import { ACTIVE_SERVER } from "../../../../../config/backend";
 import { buildSearchCriteria } from "../../../../../forms/queryAdapters";
@@ -57,6 +58,7 @@ const ModalConsultaCuentas = () => {
   const [vistaElegida, setVistaElegida] = useState("filtros");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [excelBlob, setExcelBlob] = useState(null);
+  const [exportando, setExportando] = useState(false);
   const [consultaSeleccionada, setConsultaSeleccionada] = useState("");
   const [nombreConsulta, setNombreConsulta] = useState("");
   const [initialFilters, setInitialFilters] = useState([]);
@@ -222,19 +224,18 @@ const ModalConsultaCuentas = () => {
       toast.warning("No hay resultados para exportar");
       return;
     }
-    const blob = generateExcelFromData(resultData.data);
-    if (blob) setExcelBlob(blob);
-    else toast.error("No fue posible generar el archivo Excel");
+    void exportar(resultData.data);
   };
 
-  const generateExcelFromData = (data) => {
-    try {
-      return crearExcelConTabla(data, { sheetName: "Reporte", hasTotals: tipoConsulta !== "detalle" });
-    } catch (error) {
-      console.error("Error al generar Excel:", error);
-      registrarError(error, { modulo: "Consulta de cuentas: Excel", tipo: TIPOS_ERROR.CONSULTA });
-      return null;
-    }
+  const exportar = async (data) => {
+    setExportando(true);
+    await exportarExcel(data, {
+      nombreArchivo: `reporte_consulta_${hoyLocalIso()}.xlsx`,
+      modulo: "Consulta de cuentas",
+      sheetName: "Reporte",
+      hasTotals: tipoConsulta !== "detalle",
+    });
+    setExportando(false);
   };
 
   const handleConsultar = async () => {
@@ -296,12 +297,9 @@ const ModalConsultaCuentas = () => {
               console.error("No se pudo descargar el Excel seguro del servidor:", downloadError);
             }
           }
-          blob ||= generateExcelFromData(response.datos);
-          if (blob) {
-            setExcelBlob(blob); // Esto activará la descarga una sola vez
-          } else {
-            toast.error("Error al generar el Excel");
-          }
+          if (blob) setExcelBlob(blob); // Esto activará la descarga una sola vez
+          // No se espera: el archivo se genera aparte y los resultados quedan disponibles de inmediato.
+          else void exportar(response.datos);
         } else {
           setExcelBlob(null); // Limpiar el blob si no es detalle
         }
@@ -346,6 +344,7 @@ const ModalConsultaCuentas = () => {
         onConsultar={handleConsultar}
         isLoading={isLoading}
         onExport={handleExportResults}
+        isExporting={exportando}
         canExport={resultData.data.length > 0}
       />
 

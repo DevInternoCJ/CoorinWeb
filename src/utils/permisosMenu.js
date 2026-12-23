@@ -6,7 +6,7 @@ const EJECUTIVOS_EDICION_AMEX = ["11106", "13896", "11326", "19987", "13757", "2
 
 const texto = (valor) => (valor === null || valor === undefined ? "" : String(valor).trim());
 
-export const obtenerPermisosMenu = (user) => {
+export const obtenerPermisosMenu = (user, { carteraConComplemento = false, complementoHabilitado = false } = {}) => {
     const esJerarquia1 = texto(user?.Jerarquía ?? user?.jerarquia) === "1";
     const idCartera = texto(user?.idCartera);
     const idEjecutivo = texto(user?.idEjecutivo);
@@ -15,17 +15,22 @@ export const obtenerPermisosMenu = (user) => {
     const edicionBloqueada =
         idCartera === "5" || (idCartera === "1" && !EJECUTIVOS_EDICION_AMEX.includes(idEjecutivo));
 
+    // MuestraComplemento: las carteras con Complemento ocultan estas opciones hasta habilitarlo.
+    const ocultoPorComplemento = carteraConComplemento && !complementoHabilitado;
+
     return {
         informacion: !esJerarquia1,
         visitas: !esJerarquia1,
-        gestiones: !esJerarquia1,
+        gestiones: !esJerarquia1 && !ocultoPorComplemento,
         cargosEnLinea: !esJerarquia1,
         accionamientos: !esJerarquia1,
         reportesCliente: !esJerarquia1,
         reporteProductividad: !esJerarquia1,
-        corregirVisitas: !edicionBloqueada,
+        corregirVisitas: !edicionBloqueada && !ocultoPorComplemento,
         editarGestion: !edicionBloqueada,
         editarComentarios: !edicionBloqueada,
+        carteraConComplemento,
+        complementoHabilitado,
         auditoria: AREAS_AUDITORIA.includes(texto(user?.idArea ?? user?.idÁrea)),
     };
 };

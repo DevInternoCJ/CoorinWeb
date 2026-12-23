@@ -1,16 +1,17 @@
 import React, { useEffect, useMemo, useState } from "react";
+import DatePicker from "../../../../components/Select/DatePicker";
 import FloatingInput from "../../../../components/Select/FloatingInput";
 import FloatingSelect from "../../../../components/Select/FloatingSelect";
 import CatalogSelect from "../../../../components/Select/CatalogSelect";
 import ConsultationService from "../../../../services/consultations/ConsultationService";
 import ModalSeleccionCampania from "./ModalCamapañas/ModalSeleccionCampania";
-import ExcelDownloader from "./Historical/ExcelDownloader";
 import ConfirmModal from "../../../../components/Modal/ConfirmModal";
 import ConsultaVistas from "./Counts/ConsultaVistas";
 import ModalConsultaCuentasColumnas from "./Counts/ModalConsultaCuentasColumnas";
 import ModalConsultaGeneralesFiltros from "./Generals/ModalConsultaGeneralesFiltros";
 import ModalConsultaGeneralesFooter from "./Generals/ModalConsultaGeneralesFooter";
-import { crearExcelConTabla } from "../../../../utils/excelConTabla";
+import { descargarExcelServidor, exportarExcel } from "../../../../utils/exportarExcel";
+import { hoyLocalIso } from "../../../../utils/fechaLocal";
 import { avisarError } from "../../../../utils/avisarError";
 import { TIPOS_ERROR } from "../../../../services/logs/LogErrorService";
 import { useConsultationStore } from "../../../../contextGlobal/consultationStore";
@@ -101,17 +102,14 @@ export default function QueryBuilder({ idCartera, idProducto, tipoResultado }) {
   // El panel de columnas administra su lista; este valor solo la reemplaza (limpiar o cargar guardada).
   const [initialColumns, setInitialColumns] = useState([]);
   // Legacy (frmGenerales): dtpDesde = hoy y la consulta base 0 ("- Ejecutivos -"), que limita a los ejecutivos propios.
-  const [desdeFecha, setDesdeFecha] = useState(() => {
-    const hoy = new Date();
-    return `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, "0")}-${String(hoy.getDate()).padStart(2, "0")}`;
-  });
+  const [desdeFecha, setDesdeFecha] = useState(() => hoyLocalIso());
   const [idConsulta, setIdConsulta] = useState("0");
   const [dynamicOptions, setDynamicOptions] = useState([]);
   const [loading, setLoading] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
   const [result, setResult] = useState(null);
   const [vistaElegida, setVistaElegida] = useState("filtros");
-  const [excelBlob, setExcelBlob] = useState(null);
+  const [exportando, setExportando] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [nombreConsulta, setNombreConsulta] = useState("");
   const [querySaving, setQuerySaving] = useState(false);
@@ -166,11 +164,10 @@ export default function QueryBuilder({ idCartera, idProducto, tipoResultado }) {
     setParametros([]);
     setAgrupaciones([]);
     setInitialColumns([]);
-    setIdConsulta("-1");
+    setIdConsulta("0");
     setNombreConsulta("");
-    setDesdeFecha("");
+    setDesdeFecha(hoyLocalIso());
     setResult(null);
-    setExcelBlob(null);
     if (ejecutivoId) loadConsultasEjecutivo(ejecutivoId).catch((error) => {
       toast.error(error?.response?.data?.error ?? "No se pudieron cargar las consultas del ejecutivo");
     });
@@ -198,14 +195,12 @@ export default function QueryBuilder({ idCartera, idProducto, tipoResultado }) {
 
   useEffect(() => {
     setResult(null);
-    setExcelBlob(null);
   }, [tipoResultado, idProducto]);
 
   const selectSavedQuery = async (event) => {
     const nextId = event.target.value;
     setIdConsulta(nextId || "-1");
     setResult(null);
-    setExcelBlob(null);
     if (!nextId || Number(nextId) <= 0) {
       setParametros([]);
       replaceAgrupaciones([]);
@@ -346,10 +341,21 @@ export default function QueryBuilder({ idCartera, idProducto, tipoResultado }) {
   });
 
   // Detalle (2) no lleva fila de totales.
-  const createExcel = (rows, conTotales) => crearExcelConTabla(rows, {
-    sheetName: conTotales ? "Resultado" : "Detalle",
-    hasTotals: conTotales,
-  });
+  const exportar = async (respuesta, conTotales) => {
+    const archivo = { nombreArchivo: `consulta_generales_${hoyLocalIso()}.xlsx`, modulo: "Consulta de generales" };
+    // Con demasiadas filas NORI genera el Excel por pestañas y la respuesta solo trae una parte.
+    const ruta = respuesta.rutaDescargaExcel ?? respuesta.RutaDescargaExcel;
+    setExportando(true);
+    if (ruta) await descargarExcelServidor(() => ConsultationService.descargarExcelBusqueda(ruta), archivo);
+    else {
+      await exportarExcel(rowsFrom(respuesta.datos ?? respuesta.Datos), {
+        ...archivo,
+        sheetName: conTotales ? "Resultado" : "Detalle",
+        hasTotals: conTotales,
+      });
+    }
+    setExportando(false);
+  };
 
   const consultar = async () => {
     if (!idCartera) return toast.warning("Selecciona una cartera");
@@ -363,7 +369,8 @@ export default function QueryBuilder({ idCartera, idProducto, tipoResultado }) {
       setVistaElegida("resultados");
       const rows = rowsFrom(response?.datos ?? response?.Datos);
       // Como frmGenerales: solo el Detalle se descarga solo; los conteos se revisan en pantalla y se exportan con "Exportar".
-      setExcelBlob(rows.length && Number(tipoResultado) === 2 ? createExcel(rows, false) : null);
+      // No se espera: el archivo se genera aparte y los resultados quedan disponibles de inmediato.
+      if (rows.length && Number(tipoResultado) === 2) void exportar(response, false);
       toast.success(response?.mensaje ?? response?.Mensaje ?? "Consulta realizada");
     } catch (error) {
       // busqueda-general responde 400 con { mensaje, esError }, no con { error }.
@@ -400,7 +407,8 @@ export default function QueryBuilder({ idCartera, idProducto, tipoResultado }) {
         totalResultados={totalRows}
         onConsultar={consultar}
         isLoading={loading}
-        onExport={() => setExcelBlob(createExcel(resultRows, result.conTotales))}
+        onExport={() => exportar(result, result.conTotales)}
+        isExporting={exportando}
         canExport={resultRows.length > 0}
       />
 
@@ -449,6 +457,8 @@ export default function QueryBuilder({ idCartera, idProducto, tipoResultado }) {
                 <FloatingSelect id="qb-valor-bit" label="Valor" required value={valor} onChange={(event) => setValor(event.target.value)} options={bitOptions} />
               ) : isDynamic ? (
                 <FloatingSelect id="qb-valor-dinamico" label={campo === "Municipio" ? "Municipio" : "Valor"} required value={valor} onChange={(event) => setValor(event.target.value)} options={dynamicOptions} />
+              ) : fieldType === "date" ? (
+                <DatePicker id="qb-valor" className="[&_input]:h-[2.9rem]" label="Valor" required value={valor} onChange={setValor} />
               ) : (
                 <FloatingInput id="qb-valor" label="Valor" required type={fieldType} step={fieldType === "time" ? 1 : undefined} maxLength={phoneFields.has(campo) ? 10 : campo === "Extensión" ? 5 : undefined} value={valor} onChange={(event) => setValor(event.target.value)} />
               )}
@@ -471,7 +481,7 @@ export default function QueryBuilder({ idCartera, idProducto, tipoResultado }) {
 
       {vista === "resultados" && (
         <div role="tabpanel" id="generales-panel-resultados" aria-labelledby="generales-tab-resultados" className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <ModalConsultaGeneralesFooter rows={resultRows} summary={resultSummary} hasTotals={result.conTotales} />
+          <ModalConsultaGeneralesFooter rows={resultRows} totalRows={totalRows} summary={resultSummary} hasTotals={result.conTotales} />
         </div>
       )}
 
@@ -494,7 +504,6 @@ export default function QueryBuilder({ idCartera, idProducto, tipoResultado }) {
       >
         <p>¿Eliminar la consulta <strong>{nombreConsulta || "seleccionada"}</strong>? Esta acción no se puede deshacer.</p>
       </ConfirmModal>
-      {excelBlob && <ExcelDownloader blob={excelBlob} fileName={`consulta_generales_${new Date().toISOString().slice(0, 10)}.xlsx`} onDownloadComplete={() => setExcelBlob(null)} />}
     </>
   );
 }

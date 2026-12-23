@@ -431,9 +431,18 @@ useEffect(() => {
       );
 
       try {
-        await AsignaEncargados(requestBody);
+        const respuesta = await AsignaEncargados(requestBody);
 
-        // Si llegamos aquí, la asignación fue exitosa
+        // NORI responde 200 aunque algunas asignaciones se hayan rechazado.
+        const rechazadas = (Array.isArray(respuesta) ? respuesta : []).filter((item) => item.exito === false);
+        if (rechazadas.length) {
+          const detalle = rechazadas.slice(0, 3).map((item) => {
+            const usuario = usuariosSeleccionados.find((u) => Number(u.idEjecutivo) === Number(item.idEjecutivo));
+            return `${usuario?.displayName ?? item.idEjecutivo}: ${item.mensaje}`;
+          }).join("\n");
+          toast.error(`${rechazadas.length} de ${requestBody.length} asignación(es) no se aplicaron.\n${detalle}`, { duration: 10000 });
+        }
+        const asignados = usuariosSeleccionados.length - rechazadas.length;
         const encargadoSeleccionadoNombre =
           !encargadoActivo ||
           encargadoActivo === "VACIO" ||
@@ -447,7 +456,7 @@ useEffect(() => {
               )?.nombreEjecutivo || "Encargado";
 
         // Formato ordenado del mensaje del toast
-        let mensaje = `${usuariosSeleccionados.length} asignado(s) exitosamente`;
+        let mensaje = `${asignados} asignado(s) exitosamente`;
         mensaje += `\nNueva Cartera: ${carteraActiva}`;
 
         if (productoActivo && productoActivo !== "-Sin Producto-") {
@@ -458,13 +467,13 @@ useEffect(() => {
 
         mensaje += `\nNuevo Encargado: ${encargadoSeleccionadoNombre}`;
 
-        if (usuariosSeleccionados.length <= 3) {
+        if (!rechazadas.length && usuariosSeleccionados.length <= 3) {
           mensaje += `\n\nEjecutivo(s): ${usuariosSeleccionados
             .map((u) => u.displayName)
             .join(", ")}`;
         }
 
-        toast.success(mensaje, { duration: 6000 });
+        if (asignados > 0) toast.success(mensaje, { duration: 6000 });
 
         // Recargar datos después de la asignación exitosa
         await recargarDatos();

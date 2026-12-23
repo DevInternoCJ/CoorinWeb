@@ -1,50 +1,59 @@
-import React, { useState, useRef, useEffect, Suspense, lazy } from "react";
+import React, { useState, useRef, useEffect, Suspense } from "react";
 import GridExecutives from "./board/executives/GridExecutives";
 import { CoorinSidebar } from "./sideBar/CoorinSidebar";
 import GridConsultations from "./board/consultations/GridConsultations";
 import TablaSesiones from "../dashboard/board/sessions/TablaSesiones";
 import RamificacionSesiones from "../dashboard/board/sessions/RamificacionSesiones";
-import DarkListContent from "./sideBar/consultations/DarkList";
-import RegrestContent from "./sideBar/consultations/Regrest";
-import ModalBaseInformacion from "./sideBar/consultations/information/ModalBaseInformacion";
-import PaymentsContent from "./sideBar/consultations/information/Payments";
-import ReportingPaymentsContent from "./sideBar/consultations/information/ReportingPayments";
-import WrongsContent from "./sideBar/consultations/information/Wrongs";
-import AddressesContent from "./sideBar/consultations/information/Addresses";
-import EmailsContent from "./sideBar/consultations/information/Emails";
-import SearchesContent from "./sideBar/consultations/information/Searches";
-import OffersContent from "./sideBar/consultations/information/Offers";
-import CommentsContent from "./sideBar/consultations/information/Comments";
-import EmailTemplates from "./sideBar/Administration/gespa/emailTemplates/EmailTemplates";
-import ModalBaseCampanas from "./sideBar/Administration/Campanias/ModalBaseCampanas";
-import Phrases from "./sideBar/Administration/gespa/phrases/Phrases";
-import ConsultVisitContent from "./sideBar/processes/visits/ConsultaVisits";
-import CaptureVisit from "./sideBar/processes/visits/Capture/CaptureVisit";
-import LoadVisitsContent from "./sideBar/processes/visits/LoadVisits";
-import CorrectVisits from "./sideBar/processes/visits/CorrectVisits";
-import DeleteVisits from "./sideBar/processes/visits/DeleteVisits";
 import PendingAuditForm from "./sideBar/processes/PendingAuditForm";
-import ModalSupervisor from "./sideBar/processes/supervisor/ModalSupervisor";
 import IconCircular from "../../components/Iconos/IconCircular";
 import ConsorcioLogo from "../../../src/assets//CoorinBlack.svg";
 import CoorinGreenLogo from "../../../src/assets/CoorinGreen.svg";
-import ProcessGespa from "../dashboard/sideBar/gespa/processgespa/ProcessGespa";
-import Definition from "./sideBar/processes/gespa/definition/Definition";
-import ModalProductividadReporte from "./board/consultations/Productivity/ModalProductividadReporte";
-import ModalReportesCliente from "./board/consultations/ClientReports/ModalReportesCliente";
-import ModalReporteCalidad from "./board/consultations/Quality/ModalReporteCalidad";
-import ModalReporteAuditoria from "./board/reports/Audit/ModalReporteAuditoria";
-import ModalMetas from "./board/executives/Metas/ModalMetasModal";
-import ModalCatalogos from "./board/executives/Catalogos/ModalCatalogosModal";
-import ModalBaseAccionamientos from "./sideBar/processes/accionamientos/ModalBaseAccionamientos";
-import ModalCargaMetas from "./sideBar/processes/goals/ModalCargaMetas";
 import { useDashboardModalUrlSync } from "../../hooks/useDashboardModalUrlSync";
 import { useThemeStore } from "../../contextGlobal/themeStore";
 import { useLogErrorStore } from "../../contextGlobal/logErrorStore";
+import { contenidoDiferido, modalDiferido } from "../../utils/cargaDiferida";
+import RecorridoInicial from "../../components/Ayuda/RecorridoInicial";
+import { usePreferenciasStore, useRecorridoPendiente } from "../../contextGlobal/preferenciasStore";
 import ModalLogError from "../../components/LogError/ModalLogError";
 
 
-const Comments = lazy(() => import("../../views/dashboard/sideBar/gespa/comment/Comments"));
+// ModalCicle también los carga bajo demanda: un import estático aquí los metería en el paquete principal.
+const DarkListContent = contenidoDiferido(() => import("./sideBar/consultations/DarkList"));
+const RegrestContent = contenidoDiferido(() => import("./sideBar/consultations/Regrest"));
+const PaymentsContent = contenidoDiferido(() => import("./sideBar/consultations/information/Payments"));
+const ReportingPaymentsContent = contenidoDiferido(() => import("./sideBar/consultations/information/ReportingPayments"));
+const WrongsContent = contenidoDiferido(() => import("./sideBar/consultations/information/Wrongs"));
+const AddressesContent = contenidoDiferido(() => import("./sideBar/consultations/information/Addresses"));
+const EmailsContent = contenidoDiferido(() => import("./sideBar/consultations/information/Emails"));
+const SearchesContent = contenidoDiferido(() => import("./sideBar/consultations/information/Searches"));
+const OffersContent = contenidoDiferido(() => import("./sideBar/consultations/information/Offers"));
+const CommentsContent = contenidoDiferido(() => import("./sideBar/consultations/information/Comments"));
+const ConsultVisitContent = contenidoDiferido(() => import("./sideBar/processes/visits/ConsultaVisits"));
+const CaptureVisit = contenidoDiferido(() => import("./sideBar/processes/visits/Capture/CaptureVisit"));
+const LoadVisitsContent = contenidoDiferido(() => import("./sideBar/processes/visits/LoadVisits"));
+const CorrectVisits = contenidoDiferido(() => import("./sideBar/processes/visits/CorrectVisits"));
+const DeleteVisits = contenidoDiferido(() => import("./sideBar/processes/visits/DeleteVisits"));
+
+// Los modales se descargan la primera vez que se abren.
+const ModalBaseInformacion = modalDiferido(() => import("./sideBar/consultations/information/ModalBaseInformacion"));
+const EmailTemplates = modalDiferido(() => import("./sideBar/Administration/gespa/emailTemplates/EmailTemplates"));
+const ModalBaseCampanas = modalDiferido(() => import("./sideBar/Administration/Campanias/ModalBaseCampanas"));
+const Phrases = modalDiferido(() => import("./sideBar/Administration/gespa/phrases/Phrases"));
+const ModalSupervisor = modalDiferido(() => import("./sideBar/processes/supervisor/ModalSupervisor"));
+const ProcessGespa = modalDiferido(() => import("../dashboard/sideBar/gespa/processgespa/ProcessGespa"));
+const Definition = modalDiferido(() => import("./sideBar/processes/gespa/definition/Definition"));
+const ModalProductividadReporte = modalDiferido(() => import("./board/consultations/Productivity/ModalProductividadReporte"));
+const ModalReportesCliente = modalDiferido(() => import("./board/consultations/ClientReports/ModalReportesCliente"));
+// Calidad y Auditoría se usarán después: para activarlas, busca su nombre y descomenta en DataSidebar, CoorinDashboard y ayudaModulos.
+// const ModalReporteCalidad = modalDiferido(() => import("./board/consultations/Quality/ModalReporteCalidad"));
+// const ModalReporteAuditoria = modalDiferido(() => import("./board/reports/Audit/ModalReporteAuditoria"));
+const ModalMetas = modalDiferido(() => import("./board/executives/Metas/ModalMetasModal"));
+const ModalCatalogos = modalDiferido(() => import("./board/executives/Catalogos/ModalCatalogosModal"));
+const ModalBaseAccionamientos = modalDiferido(() => import("./sideBar/processes/accionamientos/ModalBaseAccionamientos"));
+const ModalCargaMetas = modalDiferido(() => import("./sideBar/processes/goals/ModalCargaMetas"));
+const ModalVersionamiento = modalDiferido(() => import("../../components/Versionamiento/ModalVersionamiento"));
+const CentroAyuda = modalDiferido(() => import("../../components/Ayuda/CentroAyuda"));
+const Comments = modalDiferido(() => import("../../views/dashboard/sideBar/gespa/comment/Comments"));
 
 export default function CoorinDashboard() {
   const { isDark } = useThemeStore();
@@ -74,6 +83,11 @@ export default function CoorinDashboard() {
   // Estado para controlar el tamaño del modal de arrepentimientos
   const [regrestModalSize, setRegrestModalSize] = useState("consultaStandalone");
   const [sidebarModalPath, setSidebarModalPath] = useState("");
+  // El recorrido sale solo la primera vez; después se repite desde el centro de ayuda.
+  const recorridoPendiente = useRecorridoPendiente();
+  const [repetirRecorrido, setRepetirRecorrido] = useState(false);
+  const terminarRecorrido = usePreferenciasStore((state) => state.terminarRecorrido);
+  const registrarReciente = usePreferenciasStore((state) => state.registrarReciente);
   // Función para cerrar el sidebar (será pasada al CoorinSidebar)
   useDashboardModalUrlSync(
     "SideBar",
@@ -248,7 +262,11 @@ export default function CoorinDashboard() {
           tipoInformacion= {selectedSidebarOption}
           size={size}
         >
-          {ContentComponent && <ContentComponent {...contentProps} />}
+          {ContentComponent && (
+            <Suspense fallback={<div className="p-5 text-center text-sm text-muted-foreground">Cargando información...</div>}>
+              <ContentComponent {...contentProps} />
+            </Suspense>
+          )}
         </ModalBaseInformacion>
       );
     }
@@ -259,10 +277,10 @@ export default function CoorinDashboard() {
         return <ModalProductividadReporte isOpen={modalSidebarOpen} onClose={closeModal} />;
       case "Reportes al Cliente":
         return <ModalReportesCliente isOpen={modalSidebarOpen} onClose={closeModal} />;
-      case "Calidad":
-        return <ModalReporteCalidad isOpen={modalSidebarOpen} onClose={closeModal} />;
-      case "Auditoría":
-        return <ModalReporteAuditoria isOpen={modalSidebarOpen} onClose={closeModal} />;
+      // case "Calidad":
+      //   return <ModalReporteCalidad isOpen={modalSidebarOpen} onClose={closeModal} />;
+      // case "Auditoría":
+      //   return <ModalReporteAuditoria isOpen={modalSidebarOpen} onClose={closeModal} />;
       case "Campañas":
         return (
           <ModalBaseCampanas open={modalSidebarOpen} onClose={closeModal} />
@@ -272,15 +290,7 @@ export default function CoorinDashboard() {
       case "Frases":
         return <Phrases onClose={closeModal} />;
       case "Comentarios-Gespa":
-        return (
-          <Suspense
-            fallback={
-              <div className="text-center p-10">Cargando comentarios...</div>
-            }
-          >
-            <Comments onClose={closeModal} />
-          </Suspense>
-        );
+        return <Comments onClose={closeModal} />;
       case "Accionamientos":
         return <ModalBaseAccionamientos onClose={closeModal} />;
       case "Informe":
@@ -311,6 +321,16 @@ export default function CoorinDashboard() {
         return <ModalMetas isOpen={modalSidebarOpen} onClose={closeModal} />;
       case "Carga de metas":
         return <ModalCargaMetas isOpen={modalSidebarOpen} onClose={closeModal} />;
+      case "Versionamiento":
+        return <ModalVersionamiento onClose={closeModal} />;
+      case "Centro de ayuda":
+        return (
+          <CentroAyuda
+            onClose={closeModal}
+            onAbrirMenu={(id, opcion) => { registrarReciente(id); handleSidebarMenuClick(id, opcion); }}
+            onRecorrido={() => { closeModal(); setRepetirRecorrido(true); }}
+          />
+        );
       case "Catalogos":
         return <ModalCatalogos isOpen={modalSidebarOpen} onClose={closeModal} />;
       default:
@@ -402,10 +422,14 @@ export default function CoorinDashboard() {
       // === Reportes ===
       "1DD": "Productividad",
       "2DD": "Reportes al Cliente",
-      "3DD": "Calidad",
-      "4DD": "Auditoría",
+      // "3DD": "Calidad",
+      // "4DD": "Auditoría",
       "2DD_1DDD": "Plantillas-Correo",
       "2DD_2DDD": "Catalogos",
+
+      // === Ayuda ===
+      "1EE": "Versionamiento",
+      "2EE": "Centro de ayuda",
     };
 
     const implementedOptions = [
@@ -414,7 +438,8 @@ export default function CoorinDashboard() {
       "Correos", "Búsquedas", "Ofrecimientos", "Comentarios", "Comentarios-Gespa",
       "Consulta Visitas", "Captura Visitas", "Carga Visitas", "Corregir Visitas",
       "Eliminar Visitas", "Configuración Correos", "Envios Ejecutivos", "Carga Conversación",
-      "Campañas", "Productividad", "Reportes al Cliente", "Calidad", "Auditoría", "Plantillas-Correo", "Frases", "Accionamientos", "Informe", "Carga Accionamientos", "Captura Carteo", "Consulta Carteo", "Gestiones", "Supervisor", "Metas", "Carga de metas", "Catalogos", "Procesos-Gespa", "Definición", "Bloqueo cuentas", "Cargos en línea", "Sucursales", "Estados de cuenta", // Procesos-Gespa (Gespa)
+      "Campañas", "Productividad", "Reportes al Cliente", /* "Calidad", "Auditoría", */ "Plantillas-Correo", "Frases", "Accionamientos", "Informe", "Carga Accionamientos", "Captura Carteo", "Consulta Carteo", "Gestiones", "Supervisor", "Metas", "Carga de metas", "Catalogos", "Procesos-Gespa", "Definición", "Bloqueo cuentas", "Cargos en línea", "Sucursales", "Estados de cuenta", // Procesos-Gespa (Gespa)
+      "Versionamiento", "Centro de ayuda",
     ];
 
     if (sidebarOptionsMap[menuId]) {
@@ -544,7 +569,7 @@ export default function CoorinDashboard() {
                 </div>
               </div>
               <div className="mt-2 grid grid-cols-6 gap-4 sm:mt-8 md:mt-8 lg:mt-0 xl:mt-0">
-                <div className="col-span-6">
+                <div className="col-span-6" data-recorrido="ejecutivos">
                   <GridExecutives
                     onModalOpen={() => setExecutiveModalOpen(true)}
                     onModalClose={() => setExecutiveModalOpen(false)}
@@ -577,7 +602,7 @@ export default function CoorinDashboard() {
                     Consultas
                   </span>
                 </div>
-                <div className="-mt-2">
+                <div className="-mt-2" data-recorrido="consultas">
                   <GridConsultations
                     onModalOpen={() => setConsultationModalOpen(true)}
                     onModalClose={() => setConsultationModalOpen(false)}
@@ -600,6 +625,9 @@ export default function CoorinDashboard() {
         </div>
         {modalSidebarOpen && renderSelectedComponent()}
         <ModalLogError />
+        {(recorridoPendiente || repetirRecorrido) && !modalSidebarOpen && !executiveModalOpen && !consultationModalOpen && (
+          <RecorridoInicial onTerminar={() => { terminarRecorrido(); setRepetirRecorrido(false); }} />
+        )}
       </main>
     </>
   );

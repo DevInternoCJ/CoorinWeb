@@ -3,6 +3,8 @@ import { ExclamationTriangleIcon } from "@heroicons/react/24/outline";
 import { toast } from "sonner";
 import { ConfirmModal, GlobalModal, ModalEmptyState } from "../Modal";
 import { modalButton } from "../Modal/modalStyles";
+import PeriodosRapidos from "../Filtros/PeriodosRapidos";
+import DatePicker from "../Select/DatePicker";
 import FloatingInput from "../Select/FloatingInput";
 import FloatingSelect from "../Select/FloatingSelect";
 import { useLogErrorStore } from "../../contextGlobal/logErrorStore";
@@ -139,18 +141,19 @@ const ModalLogError = () => {
                 cancelText="Cerrar"
             >
                 <div className="flex w-full min-w-0 flex-col gap-3">
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="campos-parejos grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
                         <FloatingInput id="log-error-busqueda" label="Buscar folio, módulo, error o filtro" value={busqueda} maxLength={100} onChange={(event) => setBusqueda(event.target.value)} className="sm:col-span-2 lg:col-span-1" />
                         <FloatingSelect id="log-error-origen" label="Origen" value={origen} onChange={(event) => setOrigen(event.target.value)} options={OPCIONES_ORIGEN} />
                         {enServidor ? (
                             <>
-                                <FloatingInput id="log-error-desde" label="Desde" type="date" value={desde} max={hasta} onChange={(event) => event.target.value && setDesde(event.target.value)} />
-                                <FloatingInput id="log-error-hasta" label="Hasta" type="date" value={hasta} min={desde} onChange={(event) => event.target.value && setHasta(event.target.value)} />
+                                <DatePicker id="log-error-desde" label="Desde" value={desde} max={hasta} onChange={(valor) => valor && setDesde(valor)} />
+                                <DatePicker id="log-error-hasta" label="Hasta" value={hasta} min={desde} onChange={(valor) => valor && setHasta(valor)} />
                             </>
                         ) : (
                             <FloatingSelect id="log-error-tipo" label="Tipo" placeholder="Todos" value={tipo} onChange={(event) => setTipo(event.target.value)} options={OPCIONES_TIPO} />
                         )}
                     </div>
+                    {enServidor && <PeriodosRapidos desde={desde} hasta={hasta} onElegir={(rango) => { setDesde(rango.desde); setHasta(rango.hasta); }} />}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-xs text-muted-foreground" role="status">
                             {!enServidor && `${visibles.length} de ${propios.length} registros. Se guardan en este navegador durante 15 días.`}

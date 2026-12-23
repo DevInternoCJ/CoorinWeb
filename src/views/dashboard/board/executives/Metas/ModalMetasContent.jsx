@@ -12,6 +12,16 @@ import {
   actualizarMetas,
 } from "../../../../../services/mark/orochi/LokiServices.js";
 
+// Metas que se pueden dejar vacías; NORI conserva la que ya tiene el ejecutivo.
+const METAS_OPCIONALES = [
+  "cuentas",
+  "titulares",
+  "negociaciones",
+  "cumplimientos",
+  "montoCumplido",
+  "saldoSolucionado",
+];
+
 // Función para inyectar estilos CSS que oculten los controles de incremento
 const injectHideNumberArrowsStyles = () => {
   if (typeof document !== "undefined") {
@@ -220,6 +230,24 @@ const ModalMetasContent = () => {
     showToast = true,
     eventType = "change",
   ) => {
+    // Legacy: una meta vacía no es error, conserva la que ya tiene el ejecutivo.
+    if (
+      METAS_OPCIONALES.includes(field) &&
+      eventType !== "change" &&
+      String(value ?? "").trim() === ""
+    ) {
+      setValidationState((prev) => ({
+        ...prev,
+        [field]: {
+          ...prev[field],
+          error: null,
+          errors: [],
+          showIcon: false,
+          requiredError: false,
+        },
+      }));
+      return true;
+    }
     // Validación cruzada Negociaciones < Titulares SOLO en onChange
     if (
       (field === "negociaciones" || field === "titulares") &&
@@ -961,21 +989,13 @@ const ModalMetasContent = () => {
         ? prev.filter((k) => k !== rowKey)
         : [...prev, rowKey],
     );
-    // Validar campos requeridos al seleccionar (sin segmento ni saldoSolucionado)
-    const requiredFields = [
-      "cuentas",
-      "titulares",
-      "negociaciones",
-      "cumplimientos",
-      "montoCumplido",
-      "horaEntrada",
-      "horaSalida",
-    ];
+    // Solo el horario es obligatorio: las metas vacías conservan su valor guardado.
+    const requiredFields = ["horaEntrada", "horaSalida"];
     const missingFields = requiredFields.filter(
       (f) => !inputValues[f] || inputValues[f] === "",
     );
     if (missingFields.length > 0) {
-      toast.warning("Faltan campos requeridos por llenar.");
+      toast.warning("Captura la hora de entrada y la de salida.");
     }
   };
 

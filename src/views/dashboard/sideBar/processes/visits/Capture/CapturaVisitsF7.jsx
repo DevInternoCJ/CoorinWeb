@@ -4,20 +4,9 @@ import FloatingSelect from "../../../../../../components/Select/FloatingSelect";
 const CapturaVisitsF7 = forwardRef(({ disabled = false }, ref) => {
   // Estados para los campos
   const [energia, setEnergia] = useState("");
-  const [energiaDetalle, setEnergiaDetalle] = useState("");
   const [acuse, setAcuse] = useState("");
   const [fotografia, setFotografia] = useState("");
-  const [acuseDetalle, setAcuseDetalle] = useState("");
-  const [fotografiaDetalle, setFotografiaDetalle] = useState("");
   const [medidor, setMedidor] = useState("");
-  // Opciones para los detalles
-  const detalleOptions = [
-    "No aplica",
-    "En proceso",
-    "Completado",
-    "Pendiente",
-    "Rechazado"
-  ];
   // Sanitizador para número de medidor: elimina control-chars, fuerza mayúsculas y permite solo A-Z0-9
   const sanitizeMedidor = (value, maxLen = 15) => {
     if (!value) return "";
@@ -38,135 +27,52 @@ const CapturaVisitsF7 = forwardRef(({ disabled = false }, ref) => {
   useImperativeHandle(ref, () => ({
     getData: () => ({
       energiaElectrica: energia === "Si" ? true : energia === "No" ? false : null,
-      energiaDetalle: energia === "Si" ? (energiaDetalle || "No aplica") : "No aplica",
       acuseRequerimiento: acuse === "Si" ? true : acuse === "No" ? false : null,
-      acuseDetalle: acuse === "Si" ? (acuseDetalle || "No aplica") : "No aplica",
       fotografiaPredio: fotografia === "Si" ? true : fotografia === "No" ? false : null,
-      fotografiaDetalle: fotografia === "Si" ? (fotografiaDetalle || "No aplica") : "No aplica",
       numeroMedidor: medidor || null
     }),
     reset: () => {
       setEnergia("");
-      setEnergiaDetalle("");
       setAcuse("");
-      setAcuseDetalle("");
       setFotografia("");
-      setFotografiaDetalle("");
       setMedidor("");
     }
-  }), [energia, energiaDetalle, acuse, acuseDetalle, fotografia, fotografiaDetalle, medidor]);
+  }), [energia, acuse, fotografia, medidor]);
 
   return (
   <div className={`area-f7 p-2 rounded mb-2 w-full mx-auto ${disabled ? 'opacity-70' : ''}`}>
     <h3 className="font-bold text-sm mb-2">Energía Eléctrica (F7)</h3>
     <div className="grid grid-cols-1 gap-2">
-      {!(energia === "Si" && energiaDetalle !== "No aplica") && (
-        <div className="w-full min-w-0">
-          <FloatingSelect
-            id="energia-select-f7"
-            label="¿Cuenta con energía eléctrica?"
-            value={energia}
-            onChange={(e) => {
-              setEnergia(e.target.value);
-              if (e.target.value !== "Si") setEnergiaDetalle("");
-              if (e.target.value === "Si") setEnergiaDetalle("");
-            }}
-            options={[{ value: "Si", label: "Sí" }, { value: "No", label: "No" }]}
-            disabled={disabled}
-          />
-        </div>
-      )}
-      {energia === "Si" && energiaDetalle !== "No aplica" && (
-        <div className="w-full min-w-0">
-          <FloatingSelect
-            id="energia-detalle-select-f7"
-            label="Detalle Energía"
-            value={energiaDetalle}
-            onChange={(e) => {
-              setEnergiaDetalle(e.target.value);
-              if (e.target.value === "No aplica") { setEnergia("No"); }
-            }}
-            options={detalleOptions.map(o => ({ value: o, label: o }))}
-            disabled={disabled}
-            placeholder="Selecciona alguno"
-          />
-        </div>
-      )}
-      {!(acuse === "Si" && acuseDetalle !== "No aplica") && (
-        <div className="w-full">
-          <FloatingSelect
-            id="acuse-select-f7"
-            label="¿Cuenta con acuse de cobro?"
-            value={acuse}
-            onChange={(e) => {
-              setAcuse(e.target.value);
-              if (e.target.value !== "Si") setAcuseDetalle("");
-              if (e.target.value === "Si") setAcuseDetalle("");
-            }}
-            options={[{ value: "Si", label: "Sí" }, { value: "No", label: "No" }]}
-            disabled={disabled}
-          />
-        </div>
-      )}
-      {acuse === "Si" && acuseDetalle !== "No aplica" && (
-        <div className="w-full">
-          <FloatingSelect
-            id="acuse-detalle-select-f7"
-            label="Detalle Acuse"
-            value={acuseDetalle}
-            onChange={(e) => {
-              setAcuseDetalle(e.target.value);
-              if (e.target.value === "No aplica") { setAcuse("No"); }
-            }}
-            options={detalleOptions.map(o => ({ value: o, label: o }))}
-            disabled={disabled}
-            placeholder="Selecciona alguno"
-          />
-        </div>
-      )}
-      {!(fotografia === "Si" && fotografiaDetalle !== "No aplica") && (
-        <div className="w-full">
-          <FloatingSelect
-            id="foto-select-f7"
-            label="¿Cuenta con fotografía del predio?"
-            value={fotografia}
-            onChange={(e) => {
-              setFotografia(e.target.value);
-              if (e.target.value !== "Si") setFotografiaDetalle("");
-              if (e.target.value === "Si") setFotografiaDetalle("");
-            }}
-            options={[{ value: "Si", label: "Sí" }, { value: "No", label: "No" }]}
-            disabled={disabled}
-          />
-        </div>
-      )}
-      {fotografia === "Si" && fotografiaDetalle !== "No aplica" && (
-        <div className="relative w-full">
-          <select
-            className={`peer p-4 pe-9 block w-full ${disabledClasses} border-transparent rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-jerarquia1 focus:border-jerarquia1 focus:pt-6 focus:pb-2 not-placeholder-shown:pt-6 not-placeholder-shown:pb-2 autofill:pt-6 autofill:pb-2`}
-            id="foto-detalle-select-f7"
-            value={fotografiaDetalle}
-            onChange={(e) => {
-              setFotografiaDetalle(e.target.value);
-              if (e.target.value === "No aplica") {
-                setFotografia("No");
-              }
-            }}
-            disabled={disabled}
-          >
-            <option value="" disabled selected>Selecciona alguno</option>
-            {detalleOptions.map((option) => (
-              <option key={option} value={option}>{option}</option>
-            ))}
-          </select>
-          <label
-            htmlFor="foto-detalle-select-f7"
-            className="absolute top-0 start-0 p-4 h-full truncate pointer-events-none transition ease-in-out duration-100 border border-transparent peer-focus:text-xs peer-focus:-translate-y-1.5 peer-focus:text-muted-foreground peer-not-placeholder-shown:text-xs peer-not-placeholder-shown:-translate-y-1.5 peer-not-placeholder-shown:text-muted-foreground"
-          >
-            Detalle Fotografía
-          </label>
-        </div>
-      )}
+      <div className="w-full min-w-0">
+        <FloatingSelect
+          id="energia-select-f7"
+          label="¿Cuenta con energía eléctrica?"
+          value={energia}
+          onChange={(e) => setEnergia(e.target.value)}
+          options={[{ value: "Si", label: "Sí" }, { value: "No", label: "No" }]}
+          disabled={disabled}
+        />
+      </div>
+      <div className="w-full">
+        <FloatingSelect
+          id="acuse-select-f7"
+          label="¿Cuenta con acuse de cobro?"
+          value={acuse}
+          onChange={(e) => setAcuse(e.target.value)}
+          options={[{ value: "Si", label: "Sí" }, { value: "No", label: "No" }]}
+          disabled={disabled}
+        />
+      </div>
+      <div className="w-full">
+        <FloatingSelect
+          id="foto-select-f7"
+          label="¿Cuenta con fotografía del predio?"
+          value={fotografia}
+          onChange={(e) => setFotografia(e.target.value)}
+          options={[{ value: "Si", label: "Sí" }, { value: "No", label: "No" }]}
+          disabled={disabled}
+        />
+      </div>
       <div className="relative w-full">
         <input
           type="text"

@@ -323,8 +323,8 @@ const CaptureVisit = ({
     }
 
     const idProducto = domicilioData.idProducto;
-    // Mostrar F7 si idProducto es 1, 22 o 52 (agregamos 1 para pruebas)
-    if (idProducto === 1 || idProducto === 22 || idProducto === 52) {
+    // Legacy (frmCapturaVisitas): grpEnergía solo aplica a los productos 22 y 52 (CFE).
+    if (idProducto === 22 || idProducto === 52) {
       setMostrarF7(true);
     } else {
       setMostrarF7(false);
@@ -855,6 +855,10 @@ const CaptureVisit = ({
         } else {
           toast.success("Visita guardada exitosamente.");
         }
+
+        // NORI agrega al mensaje cuántos teléfonos no se guardaron.
+        const [avisoTelefonos] = /\d+ teléfono\(s\).*/.exec(data?.message ?? "") ?? [];
+        if (avisoTelefonos) toast.warning(avisoTelefonos, { duration: 8000 });
 
         // Limpiar formulario después de captura exitosa
         limpiarCampos();

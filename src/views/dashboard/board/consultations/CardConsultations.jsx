@@ -1,18 +1,24 @@
-import React, { useEffect, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import { useDashboardModalUrlSync } from "../../../../hooks/useDashboardModalUrlSync";
 import DataDashConsul from "../../DataDashConsul";
 import { ExecutiveChart } from "../../DashboardIcons";
 import { IconCuentas, IconProductividad, IconGenerales, IconHistoricos,IconExecutive,IconDayExecutive } from "./IconesConsultations";
-import ModalConsultaCuentas from "./Counts/ModalConsultaCuentas";
 import ModalBaseCuentas from "./Counts/ModalBaseCuentas";
-import ProductivityModal from "./Productivity/ModalProductivityModal";
-import ModalConsultaGenerales from "./Generals/ModalConsultaGenerales";
 import ModalBaseGenerales from "./Generals/ModalBaseGenerales";
-import HistoricosModal from "./Historical/ModalHistoricosModal";
-import ModalConsultaEjecutivosModal from "./Executives/ModalConsultaEjecutivosModal";
-import ModalDayExecutive from "./DayExecutive/ModalDayExecutive";
 import { useUserStore } from "../../../../contextGlobal/userStore";
 import { useCatalogStore } from "../../../../contextGlobal/catalogStore";
+import { contenidoDiferido, modalDiferido } from "../../../../utils/cargaDiferida";
+
+// Los modales se descargan la primera vez que se abren.
+const ProductivityModal = modalDiferido(() => import("./Productivity/ModalProductivityModal"));
+const HistoricosModal = modalDiferido(() => import("./Historical/ModalHistoricosModal"));
+const ModalConsultaEjecutivosModal = modalDiferido(() => import("./Executives/ModalConsultaEjecutivosModal"));
+const ModalDayExecutive = modalDiferido(() => import("./DayExecutive/ModalDayExecutive"));
+const ModalConsultaCuentas = contenidoDiferido(() => import("./Counts/ModalConsultaCuentas"));
+const ModalConsultaGenerales = contenidoDiferido(() => import("./Generals/ModalConsultaGenerales"));
+
+const CARGANDO = <div className="p-5 text-center text-sm text-muted-foreground">Cargando consulta...</div>;
+
 const CardConsultations = ({ onModalOpen, onModalClose }) => {
     const user = useUserStore((state) => state.user);
     const loadCatalogs = useCatalogStore((state) => state.loadCatalogs);
@@ -141,14 +147,18 @@ const CardConsultations = ({ onModalOpen, onModalClose }) => {
                 )
             )}
             <ModalBaseCuentas open={open} onClose={() => handleCloseModal(setOpen)}>
-                <ModalConsultaCuentas onClose={() => handleCloseModal(setOpen)} />
+                <Suspense fallback={CARGANDO}>
+                    <ModalConsultaCuentas onClose={() => handleCloseModal(setOpen)} />
+                </Suspense>
             </ModalBaseCuentas>
             <ProductivityModal 
                 isOpen={openProductividad} 
                 onClose={() => handleCloseModal(setOpenProductividad)}
             />
             <ModalBaseGenerales open={openGenerales} onClose={() => handleCloseModal(setOpenGenerales)}>
-                <ModalConsultaGenerales onClose={() => handleCloseModal(setOpenGenerales)} />
+                <Suspense fallback={CARGANDO}>
+                    <ModalConsultaGenerales onClose={() => handleCloseModal(setOpenGenerales)} />
+                </Suspense>
             </ModalBaseGenerales>
             
             {/* Modal de Históricos */}

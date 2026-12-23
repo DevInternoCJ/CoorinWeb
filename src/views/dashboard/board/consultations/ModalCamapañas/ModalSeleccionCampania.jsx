@@ -106,7 +106,7 @@ const ModalSeleccionCampania = ({ open, onClose, onCargar, criterios = {} }) => 
   return (
     <GlobalModal isOpen={open} onClose={onClose} title="Carga filas a campaña" icon={QueueListIcon} size="md" footer={(
         <div className="flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center">
-          <p className="text-xs text-muted-foreground">Selecciona el destino y los campos que deseas agregar.</p>
+          <p className="text-xs text-muted-foreground">{loading ? "Cargando campañas…" : !campaignOptions.length ? "No hay campañas para la cartera y el producto elegidos." : !selectedCampaign ? "Elige una campaña para continuar." : "Selecciona el destino y los campos que deseas agregar."}</p>
           <div className="flex gap-2">
             <button type="button" onClick={onClose} disabled={submitting} className="inline-flex items-center justify-center rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-foreground hover:bg-surface-secondary focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50">Cancelar</button>
             <button type="button" onClick={handleLoad} disabled={loading || submitting || !campaignOptions.length || !selectedCampaign} className="inline-flex items-center justify-center rounded-lg border border-transparent bg-primary px-3 py-2 text-sm font-medium text-primary-foreground hover:bg-jerarquia3 focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50">{submitting ? "Cargando…" : "Cargar"}</button>

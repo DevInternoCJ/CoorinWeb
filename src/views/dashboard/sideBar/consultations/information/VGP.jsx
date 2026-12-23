@@ -1,14 +1,9 @@
 import React from "react";
-import PaymentsContent from "./Payments";
 import { getVgpInformation } from "../../../../../services/mark/orochi/LokiServices";
+import DescargaInformacion from "./DescargaInformacion";
 
-export default function VGP() {
-  return (
-    <PaymentsContent
-      queryService={getVgpInformation}
-      reportName="VGP"
-      exportPrefix="vgp"
-      requiresHierarchy
-    />
-  );
-}
+const VGPContent = () => (
+    <DescargaInformacion titulo="VGP" archivo="vgp" consultar={getVgpInformation} jerarquiaMinima={2} />
+);
+
+export default VGPContent;

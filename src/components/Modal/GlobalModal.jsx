@@ -1,9 +1,13 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { createPortal } from "react-dom";
+import { QuestionMarkCircleIcon } from "@heroicons/react/24/outline";
 import DefaultModalHeader from "./DefaultModalHeader";
 import DefaultModalFooter from "./DefaultModalFooter";
 import ModalCloseButton from "./ModalCloseButton";
-import { MODAL_HEIGHTS, MODAL_SIZES } from "./modalStyles";
+import { CierreProtegidoContext } from "./cierreProtegido";
+import ContenidoAyuda from "../Ayuda/ContenidoAyuda";
+import { ayudaDe } from "../../config/ayudaModulos";
+import { MODAL_HEIGHTS, MODAL_SIZES, modalButton } from "./modalStyles";
 
 const openModalStack = [];
 let bodyLockCount = 0;
@@ -14,6 +18,10 @@ const ReusableModal = ({
     onClose,
     title,
     icon,
+    // Llave de `config/ayudaModulos.js`; por defecto se busca por el título.
+    ayuda = title,
+    // Motivo que devuelve `useCargaPendiente` cuando lo llama quien dibuja este modal.
+    cargaPendiente = "",
     size = "lg",
     height = "stable",
     mode = "standard",
@@ -62,7 +70,33 @@ const ReusableModal = ({
     const [bounce, setBounce] = useState(false);
     const [shakeAnimation, setShakeAnimation] = useState(false);
     const modalRef = useRef(null);
+    const textoAyuda = ayudaDe(ayuda);
+    const [ayudaAbierta, setAyudaAbierta] = useState(false);
+    const botonAyudaRef = useRef(null);
+    const cerrarAyuda = () => {
+        setAyudaAbierta(false);
+        botonAyudaRef.current?.focus();
+    };
+    const propsAyuda = textoAyuda ? { onAyuda: () => setAyudaAbierta(true), ayudaRef: botonAyudaRef } : {};
     const motionTimerRef = useRef({});
+
+    // Cargas sin terminar de este modal: antes de salir se pregunta.
+    const pendientesRef = useRef(new Map());
+    const cargaPendienteRef = useRef(cargaPendiente);
+    useEffect(() => { cargaPendienteRef.current = cargaPendiente; }, [cargaPendiente]);
+    const [salida, setSalida] = useState(null);
+    const cierre = useMemo(() => ({
+        registrar: (id, motivo) => {
+            if (motivo) pendientesRef.current.set(id, motivo);
+            else pendientesRef.current.delete(id);
+        },
+        salir: (accion) => {
+            const motivo = cargaPendienteRef.current || [...pendientesRef.current.values()][0];
+            if (motivo) setSalida({ motivo, accion });
+            else accion();
+        },
+    }), []);
+    const cerrar = () => cierre.salir(() => onClose?.());
 
     const triggerMotion = useCallback((key, setMotion) => {
         if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
@@ -86,7 +120,7 @@ const ReusableModal = ({
     useEffect(() => {
         escapeRef.current = () => {
             if (enableBounceOnBackdropOrEscape) triggerMotion("bounce", setBounce);
-            if (closeOnEscape) onClose?.();
+            if (closeOnEscape) cerrar();
         };
     });
 
@@ -136,12 +170,12 @@ const ReusableModal = ({
                 triggerMotion("bounce", setBounce);
             }
             if (closeOnBackdropClick && !enableShakeOnBackdropClick && !enableBounceOnBackdropOrEscape) {
-                onClose?.();
+                cerrar();
             }
         }
     };
 
-    return createPortal(
+    const modal = createPortal(
         <div
             className={`fixed inset-0 flex min-w-0 items-center justify-center z-[1000]
                        coorin-modal-backdrop-enter p-2 sm:p-4 ${overlayClassName || ''}`}
@@ -170,14 +204,15 @@ const ReusableModal = ({
             >
                 {showHeader && (
                     CustomHeader ? (
-                        <CustomHeader onClose={onClose} {...headerProps} />
+                        <CustomHeader onClose={cerrar} {...propsAyuda} {...headerProps} />
                     ) : (
                         <DefaultModalHeader
                             icon={icon}
                             title={title}
-                            onClose={onClose}
+                            onClose={cerrar}
                             showCloseButton={showCloseButton}
                             tabs={headerTabs}
+                            {...propsAyuda}
                             {...headerProps}
                         >
                             {headerControls}
@@ -186,7 +221,7 @@ const ReusableModal = ({
                 )}
 
                 {showCloseButton && needsFloatingCloseButton && (
-                    <ModalCloseButton onClose={onClose} label="Cerrar modal" className="absolute right-2 top-2 z-10" />
+                    <ModalCloseButton onClose={cerrar} label="Cerrar modal" className="absolute right-2 top-2 z-10" />
                 )}
 
                 {mode === "content" ? children : (
@@ -200,7 +235,7 @@ const ReusableModal = ({
                         <CustomFooter {...footerProps} />
                     ) : (
                         <DefaultModalFooter
-                            onClose={onClose}
+                            onClose={cerrar}
                             onSave={onSave}
                             saveText={saveText}
                             cancelText={cancelText}
@@ -218,6 +253,44 @@ const ReusableModal = ({
             </div>
         </div>,
         document.body,
+    );
+
+    return (
+        <>
+            <CierreProtegidoContext.Provider value={cierre}>{modal}</CierreProtegidoContext.Provider>
+            {salida && (
+                <ReusableModal
+                    isOpen
+                    onClose={() => setSalida(null)}
+                    title="¿Salir sin terminar?"
+                    size="sm"
+                    height="auto"
+                    cancelText="Seguir aquí"
+                    saveText="Salir"
+                    onSave={() => {
+                        setSalida(null);
+                        salida.accion();
+                    }}
+                >
+                    <p className="text-sm text-foreground">{salida.motivo}</p>
+                </ReusableModal>
+            )}
+            {textoAyuda && <ReusableModal
+                isOpen={ayudaAbierta}
+                onClose={cerrarAyuda}
+                title="Ayuda del módulo"
+                icon={QuestionMarkCircleIcon}
+                size="sm"
+                height="auto"
+                footer={(
+                    <div className="flex justify-end">
+                        <button type="button" autoFocus onClick={cerrarAyuda} className={modalButton.primary}>Entendido</button>
+                    </div>
+                )}
+            >
+                <ContenidoAyuda {...textoAyuda} />
+            </ReusableModal>}
+        </>
     );
 };
 

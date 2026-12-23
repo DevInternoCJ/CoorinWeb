@@ -2,7 +2,6 @@ import { obtenerMensajeError } from "../../../../../utils/mensajeError";
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import SelectWallet from "../../../board/screenFields/SelectWallet";
 import ButtonSave from "../../../sideBar/Administration/gespa/ButtonSave";
-import IconCircular from "../../../../../components/Iconos/IconCircular";
 import {
   PostSaveScripts,
   deleteScripts,
@@ -12,6 +11,7 @@ import { useUserStore } from "../../../../../contextGlobal/userStore";
 import { toast } from "sonner";
 import { IconClean } from "./IconScripts";
 import {
+  CLASE_COLOR,
   formatValue,
   escapeHtml,
   createNewScript,
@@ -26,6 +26,7 @@ import {
   EmptyState,
 } from "./ScriptsComponents";
 import { useProductoActivo } from "../../../../../hooks/useProductoActivo";
+import ToastConfirmacion from "../../../../../components/Toast/ToastConfirmacion";
 
 const EditionScripts = ({
   scripts = [],
@@ -131,7 +132,7 @@ const EditionScripts = ({
         if (char === "*") {
           if (currentText) {
             const classes = `${isBold ? "font-bold" : ""} ${
-              isColored ? "text-lime-500" : ""
+              isColored ? CLASE_COLOR : ""
             }`.trim();
             html += classes
               ? `<span class="${classes}">${escapeHtml(currentText)}</span>`
@@ -142,7 +143,7 @@ const EditionScripts = ({
         } else if (char === "&") {
           if (currentText) {
             const classes = `${isBold ? "font-bold" : ""} ${
-              isColored ? "text-lime-500" : ""
+              isColored ? CLASE_COLOR : ""
             }`.trim();
             html += classes
               ? `<span class="${classes}">${escapeHtml(currentText)}</span>`
@@ -156,7 +157,7 @@ const EditionScripts = ({
       }
       if (currentText) {
         const classes = `${isBold ? "font-bold" : ""} ${
-          isColored ? "text-lime-500" : ""
+          isColored ? CLASE_COLOR : ""
         }`.trim();
         html += classes
           ? `<span class="${classes}">${escapeHtml(currentText)}</span>`
@@ -195,43 +196,38 @@ const EditionScripts = ({
         (s) => s.idScript.toString() === selectedValue,
       );
       toast.custom((t) => (
-        <div className=" bg-amber-50 text-amber-700 px-4 py-3 rounded-lg shadow-lg flex flex-col gap-3 w-80">
-          <span className="font-medium text-sm">
-            Tienes cambios sin guardar. ¿Deseas continuar?
-          </span>
-          <div className="flex justify-end gap-2">
-            <ButtonSave
-              onClick={() => {
-                toast.dismiss(t.id);
-                toast.success("Operación cancelada");
-              }}
-              className="btn-danger hover:bg-red-600"
-            >
-              Cancelar
-            </ButtonSave>
-            <ButtonSave
-              onClick={() => {
-                toast.dismiss(t.id);
-                toast.promise(
-                  new Promise((resolve) => {
-                    setTimeout(() => {
-                      setSelectedScript(selected);
-                      resolve();
-                    }, 300);
-                  }),
-                  {
-                    loading: "Cambiando script...",
-                    success: "Script cambiado correctamente",
-                    error: "Error al cambiar script",
-                  },
-                );
-              }}
-              className="btn-success"
-            >
-              Continuar
-            </ButtonSave>
-          </div>
-        </div>
+        <ToastConfirmacion mensaje="Tienes cambios sin guardar. ¿Deseas continuar?">
+          <ButtonSave
+            onClick={() => {
+              toast.dismiss(t.id);
+              toast.success("Operación cancelada");
+            }}
+            className="btn-danger hover:bg-red-600"
+          >
+            Cancelar
+          </ButtonSave>
+          <ButtonSave
+            onClick={() => {
+              toast.dismiss(t.id);
+              toast.promise(
+                new Promise((resolve) => {
+                  setTimeout(() => {
+                    setSelectedScript(selected);
+                    resolve();
+                  }, 300);
+                }),
+                {
+                  loading: "Cambiando script...",
+                  success: "Script cambiado correctamente",
+                  error: "Error al cambiar script",
+                },
+              );
+            }}
+            className="btn-success"
+          >
+            Continuar
+          </ButtonSave>
+        </ToastConfirmacion>
       ));
       return;
     }
@@ -259,7 +255,7 @@ const EditionScripts = ({
       else if (node.nodeType === 1) {
         const classes = node.className;
         const isBold = classes.includes("font-bold");
-        const isColored = classes.includes("text-lime-500");
+        const isColored = classes.includes(CLASE_COLOR);
         if (isBold) text += "*";
         if (isColored) text += "&";
         Array.from(node.childNodes).forEach(processNode);
@@ -291,7 +287,7 @@ const EditionScripts = ({
       span.classList.add("font-bold");
       styleApplied = "negrita";
     } else if (marker === "&") {
-      span.classList.add("text-lime-500");
+      span.classList.add(CLASE_COLOR);
       styleApplied = "color";
     }
 
@@ -432,73 +428,80 @@ const EditionScripts = ({
     );
   };
 
-  const handleDrop = (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-
-    const placeholder = e.dataTransfer.getData("text/plain"); // o el formato que uses
-    const selection = window.getSelection();
-
-    if (window._savedRange) {
-      selection.removeAllRanges();
-      selection.addRange(window._savedRange);
+  // Inserta el campo en el punto indicado del texto; si no hay punto válido, al final.
+  const insertarCampo = (nombre, punto) => {
+    const editor = editableRef.current;
+    if (!editor) return;
+    if (showPreview) {
+      toast.info("Desactiva la Vista previa para insertar campos.");
+      return;
     }
-
-    const range = selection.getRangeAt(0);
-    const textNode = document.createTextNode(placeholder);
+    editor.focus({ preventScroll: true });
+    let range = punto;
+    if (!range || !editor.contains(range.startContainer)) {
+      range = document.createRange();
+      range.selectNodeContents(editor);
+      range.collapse(false);
+    }
+    range.collapse(false);
+    // Si el punto cae dentro de otro [Campo], se inserta después para no partirlo.
+    const nodo = range.startContainer;
+    if (nodo.nodeType === Node.TEXT_NODE) {
+      const antes = nodo.data.slice(0, range.startOffset);
+      const cierra = nodo.data.indexOf("]", range.startOffset);
+      const abre = nodo.data.indexOf("[", range.startOffset);
+      if (antes.lastIndexOf("[") > antes.lastIndexOf("]") && cierra >= 0 && (abre < 0 || cierra < abre)) {
+        range.setStart(nodo, cierra + 1);
+        range.collapse(true);
+      }
+    }
+    const textNode = document.createTextNode(`[${nombre}]`);
     range.insertNode(textNode);
     range.setStartAfter(textNode);
-    range.setEndAfter(textNode);
+    range.collapse(true);
+    const selection = window.getSelection();
     selection.removeAllRanges();
     selection.addRange(range);
     handleEditorChange();
   };
 
   return (
-    <div className="rounded-lg">
-      <ScriptHeader
-        scriptOptions={scriptOptions}
-        selectedScript={selectedScript}
-        onWalletChange={handleWalletChange}
-        SelectWallet={SelectWallet}
-      />
-      <div className="bg-surface rounded-lg p-4 gap-2">
-        <div className="space-y-4">
-          <ScriptInputs
-            editedData={editedData}
-            onInputChange={handleInputChange}
-          />
-          <div>
-            <ScriptEditorToolbar
-              showPreview={showPreview}
-              onInsertFormat={insertFormatMarker}
-              onCleanFormat={cleanFormatMarkers}
-              onTogglePreview={setShowPreview}
-              onSave={handleSave}
-              onClearScript={clearScript}
-              IconCircular={IconCircular}
-              IconClean={IconClean}
-              ButtonSave={ButtonSave}
-            />
-            <div>
-              <ScriptTextEditor
-                editableRef={editableRef}
-                showPreview={showPreview}
-                onEditorChange={handleEditorChange}
-                onFocus={() => setIsEditingScript(true)}
-                onBlur={() => {
-                  setIsEditingScript(false);
-                  const newPosition = saveCursorPosition();
-                  setCursorPosition(newPosition);
-                }}
-                onDrop={handleDrop}
-              />
-            </div>
-          </div>
-        </div>
+    <section aria-label="Edición del script" className="flex min-h-0 min-w-0 flex-col gap-1.5 rounded-lg border border-border bg-surface p-2 shadow-sm">
+      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+        <ScriptHeader
+          scriptOptions={scriptOptions}
+          selectedScript={selectedScript}
+          onWalletChange={handleWalletChange}
+          SelectWallet={SelectWallet}
+        />
+        <ScriptInputs
+          editedData={editedData}
+          onInputChange={handleInputChange}
+        />
       </div>
+      <ScriptEditorToolbar
+        showPreview={showPreview}
+        onInsertFormat={insertFormatMarker}
+        onCleanFormat={cleanFormatMarkers}
+        onTogglePreview={setShowPreview}
+        onSave={handleSave}
+        onClearScript={clearScript}
+        IconClean={IconClean}
+        ButtonSave={ButtonSave}
+      />
+      <ScriptTextEditor
+        editableRef={editableRef}
+        showPreview={showPreview}
+        onEditorChange={handleEditorChange}
+        onFocus={() => setIsEditingScript(true)}
+        onBlur={() => {
+          setIsEditingScript(false);
+          setCursorPosition(saveCursorPosition());
+        }}
+        onInsertarCampo={insertarCampo}
+      />
       <EmptyState scriptOptions={scriptOptions} />
-    </div>
+    </section>
   );
 };
 

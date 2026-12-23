@@ -1,7 +1,6 @@
-import React, { useState, useCallback } from "react";
+import React from "react";
 import ReusableModal from "../../../../../components/Modal/GlobalModal";
 import ModalConsultaHistoricosFiltros from "./ModalConsultaHistoricosFiltros";
-import HistoricosTipoSelector from "./HistoricosTipoSelector";
 import { IconHistoricos } from "../IconesConsultations";
 
 const HistoricosModal = ({
@@ -12,88 +11,24 @@ const HistoricosModal = ({
     enableBounceOnBackdropOrEscape = true,
     closeOnBackdropClick = false,
     ...props
-}) => {
-    // Estado para el tipo de consulta (individual/archivo)
-    const [isIndividual, setIsIndividual] = useState(); // null: ninguno, true: individual, false: archivo
-    // Estados para los controles
-    const [cartera, setCartera] = useState("");
-    const [, setProducto] = useState("");
-    const [, setProductos] = useState(["-Sin Producto-"]);
-    const [, setTipoSeleccionado] = useState(null);
-
-    // Reiniciar el estado al cerrar el modal
-    React.useEffect(() => {
-        if (!isOpen) {
-            setIsIndividual(undefined);
-        } else if (isOpen && (isIndividual === undefined || isIndividual === null)) {
-            // Mostrar toast solo en el modal inicial
-            import("sonner").then(({ toast }) => {
-                toast.info("Seleccione si son cuentas individuales o por archivo");
-            });
-        }
-    }, [isOpen, isIndividual]);
-
-    // Función para manejar cambios en el tipo de consulta
-    const handleIndividualChange = useCallback((individual) => {
-        setIsIndividual(individual);
-    }, []);
-
-
-    // Pasar controles al header solo si el modal está expandido
-    const carteraSelector = (isIndividual !== null && isIndividual !== undefined) ? (
-        <HistoricosTipoSelector
-            cartera={cartera}
-            setCartera={setCartera}
-            setProductos={setProductos}
-            setProducto={setProducto}
-            isIndividual={isIndividual}
-            setTipoSeleccionado={setTipoSeleccionado}
-            handleTipoSeleccion={setIsIndividual}
-            modoHeader={true}
-        />
-    ) : null;
-
-    return (
-        <ReusableModal
-            isOpen={isOpen}
-            onClose={onClose}
-            size="lg"
-            showHeader={true}
-            title="Históricos"
-            icon={IconHistoricos}
-            headerControls={carteraSelector}
-            enableBounce={enableBounce}
-            enableShakeOnBackdropClick={enableShakeOnBackdropClick}
-            enableBounceOnBackdropOrEscape={enableBounceOnBackdropOrEscape}
-            closeOnBackdropClick={closeOnBackdropClick}
-            {...props}
-        >
-            {/* Contenido principal con filtros */}
-            {isIndividual === undefined ? (
-                <HistoricosTipoSelector
-                    cartera={cartera}
-                    setCartera={setCartera}
-                    setProductos={setProductos}
-                    setProducto={setProducto}
-                    isIndividual={isIndividual}
-                    setTipoSeleccionado={setTipoSeleccionado}
-                    handleTipoSeleccion={setIsIndividual}
-                />
-            ) : (
-                <div className="flex justify-center w-full flex-1">
-                    <ModalConsultaHistoricosFiltros
-                        onIndividualChange={handleIndividualChange}
-                        cartera={cartera}
-                        setCartera={setCartera}
-                        setProductos={setProductos}
-                        setProducto={setProducto}
-                        isIndividual={isIndividual}
-                        setTipoSeleccionado={setTipoSeleccionado}
-                    />
-                </div>
-            )}
-        </ReusableModal>
-    );
-};
+}) => (
+    <ReusableModal
+        isOpen={isOpen}
+        onClose={onClose}
+        size="xl"
+        height="tall"
+        bodyLayout="fill"
+        showHeader={true}
+        title="Históricos"
+        icon={IconHistoricos}
+        enableBounce={enableBounce}
+        enableShakeOnBackdropClick={enableShakeOnBackdropClick}
+        enableBounceOnBackdropOrEscape={enableBounceOnBackdropOrEscape}
+        closeOnBackdropClick={closeOnBackdropClick}
+        {...props}
+    >
+        {isOpen && <ModalConsultaHistoricosFiltros />}
+    </ReusableModal>
+);
 
 export default HistoricosModal;

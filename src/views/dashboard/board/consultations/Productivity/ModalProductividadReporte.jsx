@@ -1,10 +1,14 @@
 import { useErrorToast } from "../../../../../hooks/useErrorToast";
 import React, { useEffect, useState } from "react";
 import ReusableModal from "../../../../../components/Modal/GlobalModal";
+import AtajosFiltros from "../../../../../components/Filtros/AtajosFiltros";
 import CatalogSelect from "../../../../../components/Select/CatalogSelect";
+import { modalButton } from "../../../../../components/Modal/modalStyles";
 import DatePicker from "../../../../../components/Select/DatePicker";
 import { getProductivityReport } from "../../../../../services/mark/orochi/LokiServices";
 import { exportDataToXLSX } from "../../../../../utils/ExcelExporter";
+import { ampliarRango } from "../../../../../utils/periodos";
+import { selectCarteraOptions, useCatalogStore } from "../../../../../contextGlobal/catalogStore";
 import { IconProductividad } from "../IconesConsultations";
 
 const sessionData = () => {
@@ -65,6 +69,19 @@ export default function ModalProductividadReporte({ isOpen, onClose, size = "xl"
       setError("No fue posible consultar el reporte de productividad.", requestError);
     }
   };
+  const elegirPeriodo = (rango) => { setDesde(rango.desde); setHasta(rango.hasta); };
+  const aplicar = (valores) => {
+    if (valores.cartera && !selectCarteraOptions(useCatalogStore.getState()).some((opcion) => String(opcion.value) === valores.cartera)) {
+      setError("Este filtro usa una cartera que ya no tienes disponible.");
+      return false;
+    }
+    setCartera(valores.cartera);
+    setProducto(valores.producto);
+    setState("idle");
+    return true;
+  };
+  const ampliado = ampliarRango({ desde, hasta });
+
   return <ReusableModal isOpen={isOpen} onClose={onClose} size={size} title="Productividad" icon={IconProductividad} closeOnBackdropClick={false}>
     <form onSubmit={submit} className="space-y-4">
       <section className="rounded-xl border border-border bg-surface p-4">
@@ -78,12 +95,16 @@ export default function ModalProductividadReporte({ isOpen, onClose, size = "xl"
           <DatePicker id="productividad-desde" label="Fecha inicial" value={desde} onChange={setDesde} className="w-full" />
           <DatePicker id="productividad-hasta" label="Fecha final" value={hasta} onChange={setHasta} min={desde || undefined} className="w-full" />
         </div>
+        <div className="mt-3"><AtajosFiltros pantalla="productividad" periodo={{ desde, hasta, elegir: elegirPeriodo }} valores={{ cartera, producto }} onAplicar={aplicar} /></div>
         <div className="mt-4 flex justify-end"><button type="submit" disabled={state === "loading"} className="inline-flex items-center gap-x-2 rounded-lg border border-transparent bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:bg-jerarquia3 focus:outline-none focus:ring-2 focus:ring-primary disabled:pointer-events-none disabled:opacity-50">{state === "loading" ? "Generando Excel…" : "Generar Excel"}</button></div>
       </section>
       <section className="rounded-xl border border-border bg-layer px-4 py-5 text-center">
         {state === "idle" && <p className="text-sm text-muted-foreground">Selecciona los filtros y genera el archivo Excel.</p>}
         {state === "loading" && <p className="text-sm text-muted-foreground">Consultando información y preparando el archivo…</p>}
-        {state === "empty" && <p className="text-sm text-muted-foreground">No hay datos para los criterios seleccionados; no se generó ningún archivo.</p>}
+        {state === "empty" && <>
+          <p className="text-sm text-muted-foreground">No hay datos para los criterios seleccionados; no se generó ningún archivo.</p>
+          {ampliado && <button type="button" className={`${modalButton.secondary} mt-3`} onClick={() => { elegirPeriodo(ampliado); setState("idle"); }}>Ampliar desde el {ampliado.desde.split("-").reverse().join("/")}</button>}
+        </>}
         {state === "success" && <p className="text-sm text-foreground">Excel generado correctamente con {rows.length} registros.</p>}
       </section>
     </form>

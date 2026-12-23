@@ -9,6 +9,15 @@
     font-family: "Montserrat", sans-serif;
   }
 }
+
+/* Tamaño general de la app en escritorio: textos, controles y espacios se miden en rem,
+   así que se ajustan todos desde aquí. El texto más pequeño no baja de 11.5px. */
+@media (min-width: 1024px) {
+  html {
+    font-size: 87.5%;
+    --text-xs: max(0.75rem, 11.5px);
+  }
+}
 body {
   font-family: "Montserrat", sans-serif;
   overflow: hidden;
@@ -18,9 +27,13 @@ body {
   background-attachment: fixed;
   background-color: var(--color-background-dashboard);
   color: var(--color-text-primary);
-  transition:
-    background-color 0.3s ease,
-    color 0.3s ease;
+}
+/* Activa solo durante el cambio de tema (ver themeStore.js). */
+.sin-transiciones,
+.sin-transiciones *,
+.sin-transiciones *::before,
+.sin-transiciones *::after {
+  transition: none !important;
 }
 /* ===== LIGHT MODE (default) ===== */
 :root {
@@ -317,6 +330,36 @@ body {
 /* Disabled */
 .floating-select:disabled ~ .floating-select-label {
   opacity: 0.5;
+}
+
+/* Filas que mezclan selectores e inputs: mismo alto y etiqueta en el mismo lugar. */
+.campos-parejos .floating-select,
+.campos-parejos .floating-input-wrapper input {
+  height: 2.75rem;
+  margin-top: 0;
+  padding: 1.2rem 0.75rem 0.25rem;
+}
+.campos-parejos .floating-select {
+  padding-right: 2.25rem;
+}
+.campos-parejos .campo-fecha input {
+  height: 2.75rem;
+  padding-top: 1.2rem;
+}
+.campos-parejos .floating-select-wrapper > label,
+.campos-parejos .floating-input-wrapper > label {
+  top: 0;
+  height: auto;
+  padding: 0.25rem 0.75rem 0;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  transform: none;
+  translate: none;
+}
+
+/* El ícono del calendario es del navegador: sin esto queda negro sobre el fondo oscuro. */
+.dark .floating-input-wrapper input[type="date"] {
+  color-scheme: dark;
 }
 
 /* ===== Input floating label global (text inputs) — misma línea visual ===== */
@@ -800,6 +843,14 @@ label {
   color: var(--color-text-black);
 }
 
+/* Texto con color de los scripts (marcado entre "&") */
+.script-resaltado {
+  color: #4d7c0f;
+}
+.dark .script-resaltado {
+  color: #a3e635;
+}
+
 /* === Contenedor de jerarquía con scroll horizontal === */
 .executive-hierarchy-container {
   overflow-x: auto;
@@ -987,6 +1038,41 @@ label {
 }
 .modal-table tr:hover {
   background: var(--color-surface-secondary);
+}
+.modal-table tr.fila-elegida {
+  background: color-mix(in srgb, var(--color-jerarquia2) 28%, var(--color-surface));
+  box-shadow: inset 4px 0 0 var(--color-jerarquia3);
+}
+
+/* Modales de consulta y captura con muchos campos: textos y controles más pequeños en escritorio. */
+@media (min-width: 1024px) {
+  .modal-compacto {
+    --text-xs: 10.5px;
+    --text-sm: 11.5px;
+    --text-xl: 15px;
+  }
+  .modal-compacto .modal-table {
+    font-size: 11.5px;
+  }
+  .modal-compacto [role="tab"] {
+    min-height: 2.25rem;
+    padding-block: 0.375rem;
+  }
+  .modal-compacto [role="tab"] svg {
+    width: 1rem;
+    height: 1rem;
+  }
+  .modal-compacto .campos-parejos :is(.floating-select, .floating-input-wrapper input, .campo-fecha input, button:not(.calendario *)) {
+    height: 2.5rem;
+    min-height: 2.5rem;
+  }
+  .modal-compacto .campos-parejos :is(.floating-select, .floating-input-wrapper input, .campo-fecha input) {
+    padding-top: 1.05rem;
+  }
+  .modal-compacto .campos-parejos :is(.floating-select-wrapper, .floating-input-wrapper) > label {
+    font-size: 10px;
+    line-height: 0.875rem;
+  }
 }
 
 /* === MODAL GLOBAL COORIN === */
@@ -1188,4 +1274,227 @@ select option:hover {
   color: #147f5e;
   outline: none;
   font-weight: 600;
+}
+
+.modal-checkbox {
+  accent-color: var(--color-jerarquia3);
+}
+.dark .modal-checkbox {
+  color-scheme: dark;
+}
+
+/* Avisos (sonner): tarjeta pastel por tipo, icono sólido en círculo y animación de despliegue/pliegue. */
+.coorin-toaster,
+.coorin-toast-confirm {
+  --toast-surface: #ffffff;
+  --toast-tint: #94a3b8;
+  --toast-tone: #64748b;
+  --toast-mezcla: 12%;
+  --toast-borde: rgb(255 255 255 / 0.95);
+  --toast-circulo: #ffffff;
+  --toast-titulo: #14241d;
+  --toast-texto: #4b5a53;
+}
+.dark .coorin-toaster,
+.dark .coorin-toast-confirm {
+  --toast-surface: #0d1711;
+  --toast-mezcla: 18%;
+  --toast-borde: color-mix(in srgb, var(--toast-tint) 38%, var(--toast-surface));
+  --toast-circulo: color-mix(in srgb, var(--toast-tint) 30%, var(--toast-surface));
+  --toast-titulo: #f3f7f5;
+  --toast-texto: #c3cec8;
+}
+
+/* tint: fondo; tone: botón de acción y foco; icono: solo en claro, en oscuro se usa tone. */
+.coorin-toaster [data-type="success"] { --toast-tint: #34c08f; --toast-tone: #147f5e; --toast-icono: #22b583; }
+.coorin-toaster [data-type="info"] { --toast-tint: #38b0f5; --toast-tone: #1674a8; --toast-icono: #1c9cf0; }
+.coorin-toaster [data-type="warning"],
+.coorin-toast-confirm[data-type="warning"] { --toast-tint: #fbb934; --toast-tone: #96610a; --toast-icono: #f5a524; }
+.coorin-toaster [data-type="error"],
+.coorin-toast-confirm[data-type="error"] { --toast-tint: #fb5555; --toast-tone: #c62828; --toast-icono: #f0353a; }
+
+.dark .coorin-toaster { --toast-tone: #b6c2bc; }
+.dark .coorin-toaster [data-type="success"] { --toast-tone: #5cdcb4; }
+.dark .coorin-toaster [data-type="info"] { --toast-tone: #7fcbf7; }
+.dark .coorin-toaster [data-type="warning"],
+.dark .coorin-toast-confirm[data-type="warning"] { --toast-tone: #fbcf6b; }
+.dark .coorin-toaster [data-type="error"],
+.dark .coorin-toast-confirm[data-type="error"] { --toast-tone: #ff9d9d; }
+
+/* Estas dependen del tono, así que se recalculan en cada aviso. */
+.dark .coorin-toaster [data-type],
+.dark .coorin-toast-confirm {
+  --toast-borde: color-mix(in srgb, var(--toast-tint) 38%, var(--toast-surface));
+  --toast-circulo: color-mix(in srgb, var(--toast-tint) 30%, var(--toast-surface));
+  --toast-icono: var(--toast-tone);
+}
+
+.coorin-toaster[data-sonner-toaster] {
+  font-family: "Montserrat", sans-serif;
+}
+
+.coorin-toaster [data-sonner-toast][data-styled="true"],
+.coorin-toast-confirm {
+  gap: 8px 10px;
+  padding: 10px;
+  border: 1px solid var(--toast-borde);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--toast-tint) var(--toast-mezcla), var(--toast-surface));
+  color: var(--toast-titulo);
+  box-shadow: 0 12px 28px -14px rgb(15 40 28 / 0.35), 0 1px 3px rgb(15 40 28 / 0.08);
+}
+.coorin-toaster [data-sonner-toast][data-styled="true"] {
+  flex-wrap: wrap;
+  padding-right: 36px;
+}
+.coorin-toaster [data-sonner-toast][data-styled="true"]:focus-visible {
+  box-shadow: 0 12px 28px -14px rgb(15 40 28 / 0.35), 0 0 0 2px var(--toast-tone);
+}
+
+.coorin-toast-confirm {
+  display: flex;
+  flex-direction: column;
+  width: min(320px, calc(100vw - 32px));
+}
+
+.coorin-toaster [data-sonner-toast][data-styled="true"] [data-icon],
+.coorin-toast-icon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-start;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  border-radius: 50%;
+  background: var(--toast-circulo);
+  color: var(--toast-icono, var(--toast-tone));
+}
+.coorin-toaster [data-sonner-toast][data-styled="true"] [data-icon] svg,
+.coorin-toast-icon svg {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+}
+
+.coorin-toaster [data-sonner-toast][data-styled="true"] [data-content] {
+  flex: 1 1 0;
+  min-width: calc(100% - 42px);
+}
+.coorin-toaster [data-sonner-toast][data-styled="true"] [data-content]:first-of-type {
+  padding-left: 0;
+}
+.coorin-toaster [data-sonner-toast][data-styled="true"] [data-title] {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: pre-line;
+}
+.coorin-toaster [data-sonner-toast][data-styled="true"] [data-description] {
+  font-size: 11px;
+  color: var(--toast-texto);
+}
+
+/* La acción va bajo el texto, alineada con él. */
+.coorin-toaster [data-sonner-toast][data-styled="true"] [data-button] {
+  height: 24px;
+  margin-left: 38px;
+  padding: 0 10px;
+  font-size: 11px;
+  border: 1px solid color-mix(in srgb, var(--toast-tone) 45%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--toast-tone);
+  font-weight: 600;
+  transition: background-color 150ms ease-out;
+}
+.coorin-toaster [data-sonner-toast][data-styled="true"] [data-button]:hover {
+  background: color-mix(in srgb, var(--toast-tone) 14%, transparent);
+}
+
+.coorin-toaster[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-close-button] {
+  top: 8px;
+  right: 8px;
+  left: auto;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  background: transparent;
+  color: var(--toast-texto);
+  transform: none;
+  transition: background-color 150ms ease-out;
+}
+.coorin-toaster [data-sonner-toast][data-styled="true"] [data-close-button] svg {
+  width: 14px;
+  height: 14px;
+}
+.coorin-toaster[data-sonner-toaster] [data-sonner-toast][data-styled="true"]:hover [data-close-button]:hover {
+  background: color-mix(in srgb, var(--toast-tone) 14%, transparent);
+}
+.coorin-toaster [data-sonner-toast][data-styled="true"] :is([data-button], [data-close-button]):focus-visible {
+  box-shadow: 0 0 0 2px var(--toast-tone);
+}
+
+.dark .coorin-toast-confirm .btn-success {
+  color: #eafff6;
+}
+
+/* Despliegue: la tarjeta se abre hacia abajo desde su borde superior; al cerrar se pliega.
+   Se usa clip-path y no una rotación del aviso porque sonner mide su alto mientras se anima.
+   El cierre dura 200 ms: es lo que sonner espera antes de quitarlo. */
+@keyframes coorin-toast-desplegar {
+  0% { clip-path: inset(0 0 100% 0 round 14px); opacity: 0.4; }
+  30% { opacity: 1; }
+  85% { clip-path: inset(0 0 0 0 round 14px); }
+  /* Al final se abre el recorte para mostrar la sombra. */
+  100% { clip-path: inset(-6px -36px -44px -36px round 14px); opacity: 1; }
+}
+@keyframes coorin-toast-plegar {
+  from { clip-path: inset(0 0 0 0 round 14px); opacity: 1; }
+  to { clip-path: inset(0 0 100% 0 round 14px); opacity: 1; }
+}
+@keyframes coorin-toast-abrir-hoja {
+  from { transform: perspective(700px) rotateX(-70deg); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+@keyframes coorin-toast-cerrar-hoja {
+  to { transform: perspective(700px) rotateX(-70deg); opacity: 0; }
+}
+
+/* Aparece y se va en su lugar, sin el deslizamiento original. */
+.coorin-toaster [data-sonner-toast][data-mounted="false"] {
+  --y: translateY(0);
+}
+.coorin-toaster [data-sonner-toast][data-removed="true"][data-swipe-out="false"][data-front="true"] {
+  --y: translateY(0);
+}
+.coorin-toaster [data-sonner-toast][data-removed="true"][data-swipe-out="false"][data-expanded="true"] {
+  --y: translateY(calc(var(--lift) * var(--offset)));
+}
+
+.coorin-toaster [data-sonner-toast][data-mounted="true"][data-removed="false"] {
+  animation: coorin-toast-desplegar 480ms cubic-bezier(0.33, 0, 0.2, 1);
+}
+.coorin-toaster [data-sonner-toast][data-mounted="true"][data-removed="false"] > :is([data-icon], [data-content], [data-button], .coorin-toast-confirm) {
+  transform-origin: 50% 0;
+  animation: coorin-toast-abrir-hoja 480ms cubic-bezier(0.33, 0, 0.2, 1) backwards;
+}
+.coorin-toaster [data-sonner-toast][data-removed="true"][data-swipe-out="false"] {
+  animation: coorin-toast-plegar 200ms cubic-bezier(0.4, 0, 0.8, 0.4) forwards;
+}
+.coorin-toaster [data-sonner-toast][data-removed="true"][data-swipe-out="false"] > :is([data-icon], [data-content], [data-button], .coorin-toast-confirm) {
+  transform-origin: 50% 0;
+  animation: coorin-toast-cerrar-hoja 200ms cubic-bezier(0.4, 0, 0.8, 0.4) forwards;
+}
+
+/* Con los efectos del sistema desactivados solo se descubre y se oculta, sin giro 3D.
+   Los !important ganan a los que sonner aplica en este mismo caso. */
+@media (prefers-reduced-motion: reduce) {
+  .coorin-toaster [data-sonner-toast][data-mounted="true"][data-removed="false"] {
+    animation: coorin-toast-desplegar 380ms ease-out !important;
+  }
+  .coorin-toaster [data-sonner-toast][data-removed="true"][data-swipe-out="false"] {
+    animation: coorin-toast-plegar 200ms ease-in forwards !important;
+  }
 }

@@ -1,838 +1,157 @@
-//carga complemento
-import { notificarError } from "../../../../../utils/avisarError";
-import React, { useState } from "react";
-import CatalogSelect from "../../../../../components/Select/CatalogSelect";
+import React, { useEffect, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import { toast } from "sonner";
-import { ManagmentLoadFile } from "../../../../../services/mark/orochi/LokiServices";
-import FieldError from "../../../../../components/Formulario/FieldError";
-import useZodValidation from "../../../../../hooks/useZodValidation";
-import { gestionUploadSchema } from "../../../../../schemas/formSchemas";
+import ResumenCarga from "../../../../../components/CargaArchivo/ResumenCarga";
+import SelectorArchivo from "../../../../../components/CargaArchivo/SelectorArchivo";
+import ConfirmModal from "../../../../../components/Modal/ConfirmModal";
+import { useCargaPendiente } from "../../../../../components/Modal/cierreProtegido";
+import CatalogSelect from "../../../../../components/Select/CatalogSelect";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
+import { gestionUploadSchema } from "../../../../../schemas/formSchemas";
+import { ManagmentLoadFile } from "../../../../../services/mark/orochi/LokiServices";
+import { notificarError } from "../../../../../utils/avisarError";
+import { motivoCarga } from "../../../../../utils/motivoCarga";
+import { comoXlsx } from "../../../../../utils/comoXlsx";
+import { exportDataToXLSX } from "../../../../../utils/ExcelExporter";
+import {
+    EstadoInformacion, FormularioInformacion, ResultadosInformacion, SeccionInformacion,
+} from "../../consultations/information/FormularioInformacion";
+import ErroresArchivo from "./ErroresArchivo";
+import { filasNumeradas } from "../accionamientos/leerExcel";
+import { camposEsperadosExcel, textoDeExcel, validateAllData, validateHeaders } from "./validarGestiones";
+
+const TITULO = "Carga complemento";
+const numero = (valor) => valor.toLocaleString("es-MX");
+
+const leerArchivo = async (file) => {
+    const libro = XLSX.read(new Uint8Array(await file.arrayBuffer()), { type: "array", raw: true });
+    const [primera, ...registros] = filasNumeradas(libro.Sheets[libro.SheetNames[0]]);
+    const encabezados = Array.from(primera?.fila ?? [], (valor) => String(valor ?? "").trim());
+    const numeros = registros.map((registro) => registro.numero);
+    const rows = registros
+        .map(({ fila }) => Object.fromEntries(encabezados.map((campo, i) => [campo, textoDeExcel(campo, fila[i] ?? "")])));
+    if (!rows.length) return { rows, errores: ["El archivo está vacío o no contiene registros."] };
+    if (encabezados.length !== camposEsperadosExcel.length) {
+        return { rows, errores: [`El archivo tiene ${encabezados.length} columnas y se esperan ${camposEsperadosExcel.length}.`, validateHeaders(encabezados).message].filter(Boolean) };
+    }
+    const validacion = validateHeaders(encabezados);
+    return { rows, errores: validacion.valid ? validateAllData(rows, numeros) : [validacion.message] };
+};
 
 const TabComplementLoad = () => {
-  const userData = useUserStore((state) => state.user);
-  const [cartera, setCartera] = useState("");
-  const [rutaArchivo, setRutaArchivo] = useState("");
-  const [archivo, setArchivo] = useState(null);
-  const [fileData, setFileData] = useState([]);
-  const [, setFileHeaders] = useState([]);
-  const [numColumnas, setNumColumnas] = useState(0);
-  const [numFilas, setNumFilas] = useState(0);
-  const [, setValidationMessage] = useState("");
-  const [isValidFormat, setIsValidFormat] = useState(true);
-  const [isLoading, setIsLoading] = useState(false);
-  const { errors, validate, clearError, setErrors } = useZodValidation(gestionUploadSchema);
+    const idEjecutivo = useUserStore((state) => state.user?.idEjecutivo ?? 0);
+    const [cartera, setCartera] = useState("");
+    const [archivo, setArchivo] = useState(null);
+    const [contenido, setContenido] = useState(null);
+    const [resumen, setResumen] = useState(null);
+    const [confirmar, setConfirmar] = useState(false);
+    const [ocupado, setOcupado] = useState("");
+    // Si se elige otro archivo o se cierra, la lectura anterior se descarta.
+    const turno = useRef(0);
 
-  // Campos esperados en el archivo Excel (tal cual vienen)
-  const camposEsperadosExcel = [
-    "Cuenta",
-    "FechaGestion",
-    "HoraGestion",
-    "ClaveEjecutivo",
-    "Contacto",
-    "Comentario",
-    "Telefono",
-    "Sucursal",
-    "Extension",
-    "Duracion",
-  ];
+    useEffect(() => () => { turno.current += 1; }, []);
 
-  const validateHeaders = (headers) => {
-    const headersNormalized = headers.map((h) => String(h).trim());
-    const camposNormalized = camposEsperadosExcel.map((c) => c.trim());
-
-    const missingFields = camposNormalized.filter(
-      (campo) => !headersNormalized.includes(campo),
-    );
-    const extraFields = headersNormalized.filter(
-      (header) => !camposNormalized.includes(header),
-    );
-
-    if (missingFields.length > 0 || extraFields.length > 0) {
-      let message = "Los campos esperados no coinciden.\n";
-      if (missingFields.length > 0) {
-        message += `Campos faltantes: ${missingFields.join(", ")}.\n`;
-      }
-      if (extraFields.length > 0) {
-        message += `Campos extras: ${extraFields.join(", ")}.`;
-      }
-      return { valid: false, message };
-    }
-
-    return { valid: true, message: "" };
-  };
-
-  const validateFieldValue = (campo, valor, rowIndex) => {
-    const errors = [];
-    const val = valor ? String(valor).trim() : "";
-
-    // Todos los campos son obligatorios
-    if (!val) {
-      errors.push(`Fila ${rowIndex + 2}: ${campo} es obligatorio`);
-      return errors;
-    }
-
-    switch (campo) {
-      case "Cuenta":
-        // Verificar que no contenga espacios
-        if (/\s/.test(val)) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} no puede contener espacios`,
-          );
+    const elegir = async (file) => {
+        const valido = gestionUploadSchema.shape.archivo.safeParse(file);
+        if (!valido.success) {
+            notificarError(valido.error.issues[0].message);
+            return;
         }
-        // Verificar longitud máxima de 16 caracteres
-        if (val.length > 16) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} no puede exceder 16 caracteres (tiene ${val.length})`,
-          );
-        }
-        // Verificar que solo contenga números
-        if (!/^\d+$/.test(val)) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} debe contener solo números`,
-          );
-        }
-        break;
-
-      case "FechaGestion":
-        // Formato dd/mm/aaaa
-        if (!/^\d{2}\/\d{2}\/\d{4}$/.test(val)) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} debe tener formato dd/mm/aaaa`,
-          );
-        }
-        break;
-
-      case "HoraGestion": {
-        // Formato 12h (hh:mm am/pm) o 24h (hh:mm)
-        const is12Hour = /^(0?[1-9]|1[0-2]):[0-5][0-9]\s?(am|pm|AM|PM)$/.test(
-          val,
-        );
-        const is24Hour = /^([01]?[0-9]|2[0-3]):[0-5][0-9]$/.test(val);
-        if (!is12Hour && !is24Hour) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} debe tener formato hh:mm am/pm o hh:mm (24h)`,
-          );
-        }
-        break;
-      }
-
-      case "ClaveEjecutivo":
-        // Exactamente 4 caracteres
-        if (val.length !== 4) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} debe tener exactamente 4 caracteres`,
-          );
-        }
-        break;
-
-      case "Contacto":
-        // Solo catálogo (validación básica, se puede extender)
-        if (val.length > 100) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} no debe exceder 100 caracteres`,
-          );
-        }
-        break;
-
-      case "Comentario":
-        // Longitud máxima 8000 caracteres
-        if (val.length > 8000) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} no debe exceder 8000 caracteres (tiene ${val.length})`,
-          );
-        }
-        break;
-
-      case "Telefono":
-        // 10 dígitos, solo números
-        if (!/^\d{10}$/.test(val)) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} debe tener exactamente 10 dígitos`,
-          );
-        }
-        break;
-
-      case "Sucursal":
-        // Solo catálogo (validación básica)
-        if (val.length > 50) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} no debe exceder 50 caracteres`,
-          );
-        }
-        break;
-
-      case "Extension": {
-        // 4 dígitos, solo números (acepta 0000)
-        // Convertir a string y rellenar con ceros si es necesario
-        let extension = String(valor).trim();
-        // Si es un número, asegurarse de que tenga 4 dígitos
-        if (/^\d+$/.test(extension)) {
-          extension = extension.padStart(4, "0");
-        }
-        if (!/^\d{4}$/.test(extension)) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} debe tener exactamente 4 dígitos (ejemplo: 0000, 1234)`,
-          );
-        }
-        break;
-      }
-
-      case "Duracion":
-        // Formato hh:mm:ss (00:05:15)
-        if (!/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$/.test(val)) {
-          errors.push(
-            `Fila ${rowIndex + 2}: ${campo} debe tener formato hh:mm:ss (ejemplo: 00:05:15)`,
-          );
-        }
-        break;
-
-      default:
-        break;
-    }
-
-    return errors;
-  };
-
-  const validateAllData = (data) => {
-    const allErrors = [];
-
-    data.forEach((row, index) => {
-      camposEsperadosExcel.forEach((campo) => {
-        const errors = validateFieldValue(campo, row[campo], index);
-        allErrors.push(...errors);
-      });
-    });
-
-    return allErrors;
-  };
-
-  const processFileData = (data, headers) => {
-    setFileHeaders(headers);
-    setFileData(data);
-    setNumColumnas(headers.length);
-    setNumFilas(data.length);
-
-    // Validar que tenga exactamente 10 columnas
-    if (headers.length !== 10) {
-      setIsValidFormat(false);
-      setValidationMessage(
-        `El archivo tiene ${headers.length} columnas, pero se esperan exactamente 10 columnas.`,
-      );
-      toast.error(
-        `El archivo tiene ${headers.length} columnas, pero se esperan exactamente 10 columnas.`,
-        { duration: 8000 },
-      );
-      console.error("Columnas recibidas:", headers);
-      console.error("Columnas esperadas:", camposEsperadosExcel);
-      return;
-    }
-
-    const validation = validateHeaders(headers);
-
-    if (!validation.valid) {
-      setIsValidFormat(false);
-      setValidationMessage(validation.message);
-      toast.warning(validation.message);
-      return;
-    }
-
-    // Validar datos de las filas
-    const dataErrors = validateAllData(data);
-
-    if (dataErrors.length > 0) {
-      setIsValidFormat(false);
-      // Mostrar los primeros 5 errores
-      const errorsToShow = dataErrors.slice(0, 5);
-      errorsToShow.forEach((error) => {
-        toast.warning(error, { duration: 6000 });
-      });
-
-      if (dataErrors.length > 5) {
-        toast.warning(
-          `... y ${dataErrors.length - 5} errores más. Revise los datos antes de cargar.`,
-          { duration: 6000 },
-        );
-      }
-
-      console.warn("Todos los errores de validación:", dataErrors);
-      setValidationMessage(
-        `Se encontraron ${dataErrors.length} errores de validación.`,
-      );
-    } else {
-      setIsValidFormat(true);
-      setValidationMessage("");
-      toast.success(
-        `Archivo válido: ${data.length} filas cargadas correctamente con ${headers.length} columnas.`,
-      );
-    }
-  };
-
-  const handleFileSelect = () => {
-    const input = document.createElement("input");
-    input.type = "file";
-    input.accept = ".csv,.xlsx,.xls";
-    input.onchange = (e) => {
-      const file = e.target.files[0];
-      if (file) {
-        const fileResult = gestionUploadSchema.shape.archivo.safeParse(file);
-        if (!fileResult.success) {
-          setErrors({ archivo: fileResult.error.issues[0]?.message });
-          setRutaArchivo("");
-          setArchivo(null);
-          setFileData([]);
-          return;
-        }
-        clearError("archivo");
-        setRutaArchivo(file.name);
+        const actual = ++turno.current;
         setArchivo(file);
-
-        // Procesar cualquier archivo (CSV, Excel) con XLSX
-        const reader = new FileReader();
-        reader.onload = (e) => {
-          try {
-            const data = new Uint8Array(e.target.result);
-            const workbook = XLSX.read(data, { type: "array" });
-            const firstSheetName = workbook.SheetNames[0];
-            const worksheet = workbook.Sheets[firstSheetName];
-            const jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
-
-            if (jsonData.length > 0) {
-              const headers = jsonData[0].map((h) => String(h).trim());
-              const rows = jsonData
-                .slice(1)
-                .filter((row) =>
-                  row.some((cell) => cell !== undefined && cell !== ""),
-                );
-
-              const dataObjects = rows.map((row) => {
-                const obj = {};
-                headers.forEach((header, index) => {
-                  obj[header] = row[index] !== undefined ? row[index] : "";
-                });
-                return obj;
-              });
-
-              processFileData(dataObjects, headers);
-            } else {
-              toast.warning(
-                "El archivo está vacío o no contiene datos válidos.",
-              );
-            }
-          } catch {
-            toast.warning("No se pudo leer el archivo. Revisa que no esté dañado o abierto en Excel.");
-          }
-        };
-        reader.readAsArrayBuffer(file);
-      }
-    };
-    input.click();
-  };
-
-  const handleCargar = async () => {
-    const validatedUpload = validate({ idCartera: cartera, archivo });
-    if (!validatedUpload) {
-      toast.warning("Revise la cartera y el archivo seleccionado.");
-      return;
-    }
-    if (!isValidFormat) {
-      toast.warning(
-        "No se puede cargar el archivo. Los campos no coinciden con el formato esperado.",
-      );
-      return;
-    }
-
-    if (fileData.length === 0) {
-      toast.warning("No hay datos para cargar.");
-      return;
-    }
-
-    if (!cartera) {
-      toast.warning("Por favor seleccione una cartera.");
-      return;
-    }
-
-    if (!archivo) {
-      toast.warning("No se ha seleccionado un archivo.");
-      return;
-    }
-
-    try {
-      setIsLoading(true);
-      console.log(
-        "[Archivo] Iniciando carga de gestiones complemento. Archivo:",
-        archivo,
-      );
-      toast.loading("Cargando gestiones complemento...", {
-        id: "cargar-loading",
-      });
-
-      const idEjecutivo = userData?.idEjecutivo || 0;
-
-      // Usar la cartera seleccionada en el select, no la de localStorage
-      const idCarteraSeleccionada = validatedUpload.idCartera;
-
-      if (!idCarteraSeleccionada || isNaN(idCarteraSeleccionada)) {
-        toast.dismiss("cargar-loading");
-        toast.warning("El ID de cartera seleccionado no es válido.");
-        setIsLoading(false);
-        return;
-      }
-
-      const body = {
-        Archivo: validatedUpload.archivo,
-        IdCartera: idCarteraSeleccionada,
-        IdEjecutivo: idEjecutivo,
-      };
-
-      console.log("[Archivo] Body enviado a ManagmentLoadFile:", body);
-      const result = await ManagmentLoadFile(body);
-      console.log("[Archivo] Respuesta recibida:", result);
-
-      toast.dismiss("cargar-loading");
-
-      // Procesar respuesta como JSON
-      if (result.data instanceof ArrayBuffer) {
+        setContenido(null);
+        setResumen(null);
+        setOcupado("leer");
         try {
-          const decoder = new TextDecoder("utf-8");
-          const text = decoder.decode(result.data);
-          const json = JSON.parse(text);
-
-          console.log("[Archivo] JSON parseado:", json);
-
-          if (json.success) {
-            // Mostrar mensaje de éxito con estadísticas
-            const mensaje =
-              ` ${json.message || "Carga completada"}\n` +
-              ` Total: ${json.total || 0} | ` +
-              ` Insertados: ${json.insertados || 0} | ` +
-              ` Incorrectos: ${json.incorrectos || 0}`;
-
-            toast.success(mensaje, { duration: 5000 });
-
-            // Si hay errores, mostrarlos
-            if (json.errores && json.errores.length > 0) {
-              console.warn("[Archivo] Errores encontrados:", json.errores);
-              toast.warning(
-                `Se encontraron ${json.errores.length} errores. Revise la consola para más detalles.`,
-              );
-            }
-
-            // Limpiar el formulario después de carga exitosa
+            const leido = await leerArchivo(file);
+            if (actual === turno.current) setContenido(leido);
+        } catch {
+            if (actual !== turno.current) return;
             setArchivo(null);
-            setRutaArchivo("");
-            setFileData([]);
-            setFileHeaders([]);
-            setNumColumnas(0);
-            setNumFilas(0);
-            setIsValidFormat(true);
-          } else {
-            // Error en la carga
-            const errorMsg =
-              json.message || "Error al cargar las gestiones complemento.";
-            toast.error(errorMsg, { duration: 6000 });
+            notificarError("No se pudo leer el archivo. Revisa que no esté dañado o abierto en Excel.");
+        } finally {
+            if (actual === turno.current) setOcupado("");
+        }
+    };
 
-            if (json.errores && json.errores.length > 0) {
-              console.error("[Archivo] Errores:", json.errores);
-              // Mostrar el primer error detallado si existe
-              if (json.errores[0]) {
-                toast.warning(`Detalle: ${json.errores[0]}`, {
-                  duration: 6000,
-                });
-              }
+    const cargar = async () => {
+        setConfirmar(false);
+        const datos = gestionUploadSchema.safeParse({ idCartera: cartera, archivo });
+        if (!datos.success) {
+            notificarError(datos.error.issues[0].message);
+            return;
+        }
+        setOcupado("cargar");
+        try {
+            const result = await ManagmentLoadFile({
+                Archivo: await comoXlsx(datos.data.archivo),
+                IdCartera: datos.data.idCartera,
+                IdEjecutivo: idEjecutivo,
+            });
+            const respuesta = result.data instanceof ArrayBuffer ? JSON.parse(new TextDecoder("utf-8").decode(result.data)) : result.data;
+            if (!respuesta) throw new Error("El servidor no confirmó la carga. Consulta las gestiones antes de repetirla.");
+
+            const insertados = respuesta.insertados ?? 0;
+            const rechazadas = Array.isArray(respuesta.errores) ? respuesta.errores : [];
+            // Legacy: las gestiones rechazadas se guardan en una hoja xIncorrectas.
+            const filas = rechazadas.map((fila) => (fila && typeof fila === "object" ? fila : { Error: fila }));
+            const nombreExcel = `xIncorrectas_${new Date().toISOString().slice(2, 19).replace(/[-T:]/g, "")}`;
+            if (filas.length) exportDataToXLSX(filas, nombreExcel);
+            const resultado = { archivo: archivo.name, leidos: respuesta.total ?? contenido.rows.length, cargados: insertados, rechazados: filas.length, filas, nombreExcel };
+            // NORI marca success=false aunque solo se rechace una parte del archivo.
+            if (!respuesta.success && insertados <= 0) {
+                toast.error(respuesta.message || "No se cargó ninguna gestión.", { duration: 8000 });
+                setResumen({ ...resultado, mensaje: respuesta.message || "No se cargó ninguna gestión." });
+                return;
             }
-          }
+            const texto = `Gestiones cargadas: ${numero(insertados)} de ${numero(respuesta.total ?? insertados)}.`;
+            if (rechazadas.length) toast.warning(`${texto} Las ${numero(rechazadas.length)} rechazadas están en el Excel descargado; corrige y vuelve a subir solo esas.`, { duration: 10000 });
+            else toast.success(texto, { duration: 5000 });
+            // Se limpia también con carga parcial, para no subir dos veces lo ya insertado.
+            setArchivo(null);
+            setContenido(null);
+            setResumen(resultado);
         } catch (error) {
-          console.error("[Archivo] Error al procesar respuesta JSON:", error);
-          toast.error("Error al procesar la respuesta del servidor.");
+            notificarError("No se pudieron cargar las gestiones complemento.", error);
+        } finally {
+            setOcupado("");
         }
-      } else if (result.data) {
-        // Si la respuesta ya es un objeto
-        if (result.data.success) {
-          const mensaje =
-            ` ${result.data.message || "Carga completada"}\n` +
-            ` Total: ${result.data.total || 0} | ` +
-            ` Insertados: ${result.data.insertados || 0} | ` +
-            ` Incorrectos: ${result.data.incorrectos || 0}`;
+    };
 
-          toast.success(mensaje, { duration: 5000 });
+    const listo = Boolean(contenido) && !contenido.errores.length;
+    useCargaPendiente(listo && archivo, ocupado === "cargar");
 
-          // Limpiar el formulario
-          setArchivo(null);
-          setRutaArchivo("");
-          setFileData([]);
-          setFileHeaders([]);
-          setNumColumnas(0);
-          setNumFilas(0);
-          setIsValidFormat(true);
-        } else {
-          const errorMsg =
-            result.data.message || "Error al cargar las gestiones complemento.";
-          toast.error(errorMsg, { duration: 6000 });
+    const estado = () => {
+        if (ocupado === "leer") return { titulo: "Revisando el archivo…" };
+        if (resumen) return { titulo: "Puedes elegir otro archivo", detalle: "Aquí verás los registros y los errores antes de cargarlos." };
+        return { titulo: "Elige el archivo con las gestiones", detalle: "Aquí verás los registros y los errores antes de cargarlos." };
+    };
 
-          if (result.data.errores && result.data.errores.length > 0) {
-            console.error("[Archivo] Errores:", result.data.errores);
-            if (result.data.errores[0]) {
-              toast.warning(`Detalle: ${result.data.errores[0]}`, {
-                duration: 6000,
-              });
-            }
-          }
-        }
-      } else {
-        toast.error("Formato de respuesta no esperado.");
-      }
-    } catch (error) {
-      console.error("[Archivo] Error al cargar gestiones complemento:", error);
-      toast.dismiss("cargar-loading");
-
-      notificarError("No se pudieron cargar las gestiones complemento.", error);
-    } finally {
-      setIsLoading(false);
-      console.log("[Archivo] Carga de gestiones complemento finalizada");
-    }
-  };
-
-  return (
-    <div className="p-6 flex flex-col h-full space-y-4">
-      {/* Primera fila con select, input y botón */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:gap-4">
-        {/* Select Cartera */}
-        <div className="flex-1">
-          <CatalogSelect
-            id="cartera-select"
-            label="Cartera"
-            value={cartera}
-            onChange={(e) => {
-              setCartera(e.target.value);
-              clearError("idCartera");
-            }}
-            required
-          />
-          <FieldError id="idCartera-error" message={errors.idCartera} />
-        </div>
-
-        {/* Input con botón anidado */}
-        <div className="relative flex-[2]">
-          <input
-            type="text"
-            value={rutaArchivo}
-            readOnly
-            className="peer p-4 pr-24 block w-full bg-surface-secondary border-transparent rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-jerarquia1 focus:border-jerarquia1 focus:pt-6 focus:pb-2 not-placeholder-shown:pt-6 not-placeholder-shown:pb-2 autofill:pt-6 autofill:pb-2"
-            id="archivo-input"
-            placeholder=" "
-          />
-          <label
-            htmlFor="archivo-input"
-            className="absolute top-0 start-0 p-4 h-full truncate pointer-events-none transition ease-in-out duration-100 border border-transparent text-sm peer-focus:text-xs peer-focus:-translate-y-1.5 peer-focus:text-muted-foreground peer-not-placeholder-shown:text-xs peer-not-placeholder-shown:-translate-y-1.5 peer-not-placeholder-shown:text-muted-foreground"
-          >
-            Archivo
-          </label>
-          <button
-            type="button"
-            onClick={handleFileSelect}
-            className="btn-info absolute right-2 top-1/2 -translate-y-1/2 px-4 py-1.5 text-sm font-medium rounded"
-          >
-            Archivo
-          </button>
-          <FieldError id="archivo-error" message={errors.archivo} className="absolute -bottom-5 start-0" />
-        </div>
-      </div>
-
-      {/* Tabla con datos o mensaje */}
-      <div className="metas-block metas-block-3 bg-surface rounded-lg shadow border border-[var(--color-jerarquia1)] flex flex-col min-w-0 min-h-0 w-full h-full overflow-hidden">
-        <div
-          className="scrollbar-gray w-full flex-1"
-          style={{
-            overflowY: "auto",
-            maxHeight:
-              window.innerWidth >= 1280 && window.innerWidth < 1536
-                ? "40vh"
-                : window.innerWidth >= 1024
-                  ? "40vh"
-                  : "50vh",
-            minHeight: "0",
-          }}
-        >
-          <table
-            className="modal-table"
-            style={{ width: "100%", borderCollapse: "collapse" }}
-          >
-            <thead>
-              <tr>
-                <th
-                  style={{
-                    whiteSpace: "nowrap",
-                    position: "sticky",
-                    top: 0,
-                    zIndex: 10,
-                  }}
-                >
-                  Cuenta
-                </th>
-                <th
-                  style={{
-                    whiteSpace: "nowrap",
-                    position: "sticky",
-                    top: 0,
-                    zIndex: 10,
-                  }}
-                >
-                  Fecha Ges.
-                </th>
-                <th
-                  style={{
-                    whiteSpace: "nowrap",
-                    position: "sticky",
-                    top: 0,
-                    zIndex: 10,
-                  }}
-                >
-                  Hora Ges
-                </th>
-                <th
-                  style={{
-                    whiteSpace: "nowrap",
-                    position: "sticky",
-                    top: 0,
-                    zIndex: 10,
-                  }}
-                >
-                  Clv. Ejecutivo
-                </th>
-                <th
-                  style={{
-                    whiteSpace: "nowrap",
-                    position: "sticky",
-                    top: 0,
-                    zIndex: 10,
-                  }}
-                >
-                  Contacto
-                </th>
-                <th
-                  style={{
-                    whiteSpace: "nowrap",
-                    position: "sticky",
-                    top: 0,
-                    zIndex: 10,
-                  }}
-                >
-                  Comentario
-                </th>
-                <th
-                  style={{
-                    whiteSpace: "nowrap",
-                    position: "sticky",
-                    top: 0,
-                    zIndex: 10,
-                  }}
-                >
-                  Teléfono
-                </th>
-                <th
-                  style={{
-                    whiteSpace: "nowrap",
-                    position: "sticky",
-                    top: 0,
-                    zIndex: 10,
-                  }}
-                >
-                  Sucursal
-                </th>
-                <th
-                  style={{
-                    whiteSpace: "nowrap",
-                    position: "sticky",
-                    top: 0,
-                    zIndex: 10,
-                  }}
-                >
-                  Extensión
-                </th>
-                <th
-                  style={{
-                    whiteSpace: "nowrap",
-                    position: "sticky",
-                    top: 0,
-                    zIndex: 10,
-                  }}
-                >
-                  Duración
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {fileData.length === 0 ? (
-                <tr style={{ height: "210px" }}>
-                  <td
-                    colSpan="10"
-                    style={{
-                      textAlign: "center",
-                      verticalAlign: "middle",
-                      padding: "8px",
-                    }}
-                  >
-                    <span>Aún no se carga Archivo</span>
-                  </td>
-                </tr>
-              ) : (
-                fileData.map((row, index) => (
-                  <tr key={index} style={{ borderBottom: "1px solid #e5e7eb" }}>
-                    <td
-                      style={{
-                        padding: "8px",
-                        textAlign: "center",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {row["Cuenta"] || ""}
-                    </td>
-                    <td
-                      style={{
-                        padding: "8px",
-                        textAlign: "center",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {row["FechaGestion"] || ""}
-                    </td>
-                    <td
-                      style={{
-                        padding: "8px",
-                        textAlign: "center",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {row["HoraGestion"] || ""}
-                    </td>
-                    <td
-                      style={{
-                        padding: "8px",
-                        textAlign: "center",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {row["ClaveEjecutivo"] || ""}
-                    </td>
-                    <td
-                      style={{
-                        padding: "8px",
-                        textAlign: "center",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {row["Contacto"] || ""}
-                    </td>
-                    <td
-                      style={{
-                        padding: "8px",
-                        textAlign: "center",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {row["Comentario"] || ""}
-                    </td>
-                    <td
-                      style={{
-                        padding: "8px",
-                        textAlign: "center",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {row["Telefono"] || ""}
-                    </td>
-                    <td
-                      style={{
-                        padding: "8px",
-                        textAlign: "center",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {row["Sucursal"] || ""}
-                    </td>
-                    <td
-                      style={{
-                        padding: "8px",
-                        textAlign: "center",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {row["Extension"] || ""}
-                    </td>
-                    <td
-                      style={{
-                        padding: "8px",
-                        textAlign: "center",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {row["Duracion"] || ""}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Barra inferior con contadores y botón */}
-        {fileData.length > 0 && (
-          <div className="flex items-center justify-between p-4 border-t border-border bg-surface-secondary">
-            {/* Columnas (izquierda) */}
-            <div className="flex-1 text-left">
-              <span className="text-sm font-medium text-foreground">
-                {numColumnas} Columnas
-              </span>
-            </div>
-
-            {/* Botón Cargar (centro) */}
-            <div className="flex-1 flex justify-center">
-              <button
-                type="button"
-                onClick={handleCargar}
-                className="btn-success inline-flex items-center justify-center rounded-lg px-3 py-2 text-sm font-medium"
-                disabled={!isValidFormat || isLoading}
-                style={{
-                  opacity: !isValidFormat || isLoading ? 0.5 : 1,
-                  cursor:
-                    !isValidFormat || isLoading ? "not-allowed" : "pointer",
-                }}
-              >
-                {isLoading ? (
-                  <>
-                    <span
-                      className="animate-spin motion-reduce:animate-none"
-                      style={{
-                        display: "inline-block",
-                        width: "16px",
-                        height: "16px",
-                        border: "2px solid #ffffff",
-                        borderTop: "2px solid transparent",
-                        borderRadius: "50%",
-                        marginRight: "8px",
-                      }}
-                    ></span>
-                    Cargando...
-                  </>
-                ) : (
-                  "Cargar"
-                )}
-              </button>
-            </div>
-
-            {/* Filas (derecha) */}
-            <div className="flex-1 text-right">
-              <span className="text-sm font-medium text-foreground">
-                {numFilas} Filas
-              </span>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
+    return (
+        <SeccionInformacion>
+            <FormularioInformacion
+                titulo={TITULO}
+                onSubmit={() => setConfirmar(true)}
+                ocupado={ocupado === "cargar"}
+                accionDeshabilitada={!listo || !cartera || Boolean(ocupado)}
+                motivo={motivoCarga({ cartera, archivo, leyendo: ocupado === "leer", listo })}
+                accion="Cargar gestiones"
+                accionOcupado="Cargando…"
+                ayuda="Puede ser Excel o CSV."
+            >
+                <CatalogSelect id="carga-complemento-cartera" label="Cartera" value={cartera} onChange={(event) => setCartera(event.target.value)} required />
+                <SelectorArchivo id="carga-complemento-archivo" archivo={archivo} onElegir={elegir} accept=".csv,.xlsx,.xls" etiqueta="Archivo de gestiones" formato="gestiones" columnas={camposEsperadosExcel} ocupado={Boolean(ocupado)} className="sm:col-span-2" />
+            </FormularioInformacion>
+            {contenido && <ErroresArchivo errores={contenido.errores} />}
+            <ResumenCarga resumen={resumen} />
+            {contenido?.rows.length
+                ? <ResultadosInformacion key={turno.current} titulo={listo ? "Archivo listo para cargar" : "Contenido del archivo"} rows={contenido.rows} />
+                : <EstadoInformacion {...estado()} />}
+            <ConfirmModal isOpen={confirmar} onClose={() => setConfirmar(false)} onConfirm={cargar} title="Confirmar carga" confirmText="Cargar gestiones">
+                <p>¿Cargar {numero(contenido?.rows.length ?? 0)} gestiones en la cartera elegida?</p>
+            </ConfirmModal>
+        </SeccionInformacion>
+    );
 };
 
 export default TabComplementLoad;

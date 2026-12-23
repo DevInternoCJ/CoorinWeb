@@ -1,7 +1,6 @@
 import { useErrorToast } from "../../../../hooks/useErrorToast";
 import { obtenerMensajeError } from "../../../../utils/mensajeError";
 import React, { useState, useEffect, useMemo } from "react";
-import IconCircular from "../../../../components/Iconos/IconCircular";
 import {
   getSessions,
   patchLogoutEjecutive,
@@ -10,18 +9,49 @@ import {
 } from "../../../../services/mark/orochi/LokiServices";
 import { toast } from "sonner";
 import { useUserStore } from "../../../../contextGlobal/userStore";
-const TABLE_HEADERS = [
-  { id: "ejecutivo", label: "Ejecutivo", align: "left", noWrap: true },
-  { id: "usuario", label: "Usuario", align: "center", noWrap: false },
-  { id: "bloqueado", label: "Bloqueado", align: "center", noWrap: false },
-  { id: "contrasena", label: "Contraseña", align: "center", noWrap: false },
-  {
-    id: "sesion_abierta",
-    label: "Sesión Abierta",
-    align: "center",
-    noWrap: true,
-  },
+
+const COLUMNAS = [
+  { label: "Ejecutivo", className: "text-left" },
+  { label: "Bloqueo", className: "w-28 text-center" },
+  { label: "Sesión", className: "w-20 text-center" },
+  { label: "Contraseña", className: "w-26 text-center" },
 ];
+
+const TONOS = {
+  alerta: "border-red-500/60 bg-red-500/15 hover:bg-red-500/30",
+  activo: "border-jerarquia2 bg-jerarquia2/20 hover:bg-jerarquia2/40",
+  neutro: "border-border bg-surface-secondary hover:border-jerarquia2 hover:bg-jerarquia2/15",
+};
+
+/** El primer clic pide confirmación en el mismo botón y el segundo ejecuta la acción. */
+const BotonConfirmar = ({ texto, confirmar, descripcion, tono, ocupado, onConfirm }) => {
+  const [armado, setArmado] = useState(false);
+
+  useEffect(() => {
+    if (!armado) return undefined;
+    const espera = setTimeout(() => setArmado(false), 4000);
+    return () => clearTimeout(espera);
+  }, [armado]);
+
+  return (
+    <button
+      type="button"
+      disabled={ocupado}
+      title={descripcion}
+      aria-label={armado ? `Confirmar: ${descripcion}` : descripcion}
+      onBlur={() => setArmado(false)}
+      onClick={() => {
+        setArmado(!armado);
+        if (armado) onConfirm();
+      }}
+      className={`w-full truncate rounded border px-1 text-[11px] font-medium leading-4 text-foreground transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-jerarquia2 disabled:opacity-50 ${
+        armado ? "border-amber-500 bg-amber-500/25" : TONOS[tono]
+      }`}
+    >
+      {ocupado ? "Espera…" : armado ? confirmar : texto}
+    </button>
+  );
+};
 
 // Tabla de sesiones
 const TablaSesiones = ({ selectedExecutiveId }) => {
@@ -181,34 +211,44 @@ const TablaSesiones = ({ selectedExecutiveId }) => {
     fetchSessions();
   }, [selectedExecutiveId, idEjecutivoSesion, retryCount, setError]);
 
+  let mensaje = "";
+  if (loading) mensaje = "Cargando sesiones...";
+  else if (error) mensaje = "No se pudieron cargar las sesiones.";
+  else if (!sessions.length) mensaje = selectedExecutiveId ? "No hay sesiones para este ejecutivo" : "No hay sesiones disponibles";
+
   return (
-    <div className="bg-[var(--color-surface)] overflow-auto rounded-2xl flex flex-col p-4 lg:p-6 w-full h-auto lg:h-82 min-h-64 transition-colors duration-300 border border-dashed border-[var(--color-jerarquia1)]">
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="text-base lg:text-lg font-semibold flex items-center text-[var(--color-text-primary)]">
-          <span className="mr-2">
-            {/* Icono personalizado para Sesiones */}
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              fill="none"
-              viewBox="0 0 24 24"
-              strokeWidth="1.5"
-              stroke="currentColor"
-              className="inline-block w-5 h-5 lg:w-6 lg:h-6 text-[var(--color-text-muted)]"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M8.25 9V5.25A2.25 2.25 0 0 1 10.5 3h6a2.25 2.25 0 0 1 2.25 2.25v13.5A2.25 2.25 0 0 1 16.5 21h-6a2.25 2.25 0 0 1-2.25-2.25V15M12 9l3 3m0 0-3 3m3-3H2.25"
-              />
-            </svg>
-          </span>
+    <div className="flex h-auto min-h-64 w-full flex-col rounded-2xl border border-dashed border-jerarquia1 bg-surface px-4 py-3 transition-colors duration-300 lg:h-82 lg:px-6">
+      <div className="mb-2 flex items-center justify-between border-b border-border pb-2">
+        <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            fill="none"
+            viewBox="0 0 24 24"
+            strokeWidth="1.5"
+            stroke="currentColor"
+            aria-hidden="true"
+            className="size-5 text-muted-foreground"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M8.25 9V5.25A2.25 2.25 0 0 1 10.5 3h6a2.25 2.25 0 0 1 2.25 2.25v13.5A2.25 2.25 0 0 1 16.5 21h-6a2.25 2.25 0 0 1-2.25-2.25V15M12 9l3 3m0 0-3 3m3-3H2.25"
+            />
+          </svg>
           Sesiones
+          {!mensaje && (
+            <span className="rounded-full bg-jerarquia2/20 px-2 text-xs font-medium leading-5" title="Ejecutivos en la lista">
+              {sessions.length}
+            </span>
+          )}
         </h3>
 
         <button
+          type="button"
           onClick={() => setRetryCount((c) => c + 1)}
-          className="p-1.5 rounded-md hover:bg-[var(--color-surface-secondary)] text-[var(--color-jerarquia3)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--color-jerarquia3)]"
+          className="rounded-md p-1 text-jerarquia3 transition-colors hover:bg-surface-secondary focus:outline-none focus-visible:ring-2 focus-visible:ring-jerarquia2"
           title="Recargar sesiones"
+          aria-label="Recargar sesiones"
           disabled={loading}
         >
           <svg
@@ -217,7 +257,8 @@ const TablaSesiones = ({ selectedExecutiveId }) => {
             viewBox="0 0 24 24"
             strokeWidth="2"
             stroke="currentColor"
-            className={`w-5 h-5 lg:w-6 lg:h-6 ${loading ? "animate-spin" : ""}`}
+            aria-hidden="true"
+            className={`size-5 ${loading ? "animate-spin" : ""}`}
           >
             <path
               strokeLinecap="round"
@@ -227,308 +268,83 @@ const TablaSesiones = ({ selectedExecutiveId }) => {
           </svg>
         </button>
       </div>
-      <div className="bg-[var(--color-surface)] overflow-auto rounded-lg border border-[var(--color-jerarquia1)] flex-1 w-full">
-        <div
-          style={{
-            scrollbarColor:
-              "var(--color-scrollbar-thumb) var(--color-scrollbar-track)",
-            scrollbarWidth: "thin",
-          }}
-          className="w-full max-h-[35vh] lg:max-h-[27vh]"
-        >
-          <table className="modal-table text-xs" style={{ minWidth: "100%" }}>
-            <thead
-              style={{
-                position: "sticky",
-                top: 0,
-                background: "var(--color-jerarquia1)",
-                zIndex: 0,
-              }}
-            >
+
+      <div className="scrollbar-gray max-h-[50vh] min-h-0 flex-1 overflow-auto rounded-lg border border-border lg:max-h-none">
+        <table className="w-full min-w-96 table-fixed text-xs text-foreground">
+          <thead className="sticky top-0 z-10 bg-[var(--color-surface-sidebar)]">
+            <tr>
+              {COLUMNAS.map(({ label, className }) => (
+                <th key={label} scope="col" className={`border-b border-border px-2 py-1 font-semibold ${className}`}>
+                  {label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {mensaje ? (
               <tr>
-                {TABLE_HEADERS.map((header) => (
-                  <th
-                    key={header.id}
-                    style={{
-                      textAlign:
-                        header.align !== "left" ? header.align : undefined,
-                      top: 0,
-                      background: "var(--color-jerarquia4)",
-                      whiteSpace: header.noWrap ? "nowrap" : undefined,
-                      color: "var(--color-text-inverse)",
-                    }}
-                  >
-                    {header.label}
-                  </th>
-                ))}
+                <td colSpan={COLUMNAS.length} role="status" className="px-3 py-8 text-center text-muted-foreground">
+                  {mensaje}
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {loading && (
-                <tr>
-                  <td colSpan={5} style={{ textAlign: "center" }}>
-                    <div
-                      style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        alignItems: "center",
-                        gap: "0.5rem",
-                      }}
-                    >
-                      <div className="spinner-sonner">
-                        <svg
-                          width="24"
-                          height="24"
-                          viewBox="0 0 38 38"
-                          xmlns="http://www.w3.org/2000/svg"
-                          stroke="var(--color-jerarquia3)"
-                        >
-                          <g fill="none" fillRule="evenodd">
-                            <g transform="translate(1 1)" strokeWidth="3">
-                              <circle
-                                strokeOpacity=".3"
-                                cx="18"
-                                cy="18"
-                                r="18"
-                              />
-                              <path d="M36 18c0-9.94-8.06-18-18-18">
-                                <animateTransform
-                                  attributeName="transform"
-                                  type="rotate"
-                                  from="0 18 18"
-                                  to="360 18 18"
-                                  dur="1s"
-                                  repeatCount="indefinite"
-                                />
-                              </path>
-                            </g>
-                          </g>
-                        </svg>
-                      </div>
-                      <span
-                        style={{
-                          color: "var(--color-jerarquia3)",
-                          fontSize: "0.875rem",
-                        }}
-                      >
-                        Cargando sesiones...
-                      </span>
-                    </div>
+            ) : sessions.map((session, i) => {
+              const usuario = session.usuario || "---";
+              const nombre = session.nombreEjecutivo || "---";
+              return (
+                <tr
+                  key={session.idEjecutivo ?? i}
+                  className="border-b border-border transition-colors duration-150 last:border-b-0 even:bg-surface-secondary hover:bg-jerarquia2/10"
+                >
+                  <td className="truncate px-2 py-0.5" title={`${usuario} - ${nombre}`}>
+                    <span className="font-semibold">{usuario}</span> - {nombre}
+                  </td>
+                  <td className="px-1 py-0.5 text-center">
+                    {session.bloqueado ? (
+                      <BotonConfirmar
+                        texto="Bloqueado"
+                        confirmar="¿Desbloquear?"
+                        descripcion={`Desbloquear a ${usuario}`}
+                        tono="alerta"
+                        ocupado={unlocking === session.idEjecutivo}
+                        onConfirm={() => handleUnlockExecutive(session.idEjecutivo)}
+                      />
+                    ) : (
+                      <span className="text-muted-foreground">{session.bloqueado == null ? "---" : "No"}</span>
+                    )}
+                  </td>
+                  <td className="px-1 py-0.5 text-center">
+                    {session.sesionAbierta ? (
+                      <BotonConfirmar
+                        texto="Abierta"
+                        confirmar="¿Cerrar?"
+                        descripcion={`Cerrar la sesión de ${usuario}`}
+                        tono="activo"
+                        ocupado={loggingOut === session.idEjecutivo}
+                        onConfirm={() => handleLogoutExecutive(session.idEjecutivo)}
+                      />
+                    ) : (
+                      <span className="text-muted-foreground">{session.sesionAbierta == null ? "---" : "Cerrada"}</span>
+                    )}
+                  </td>
+                  <td className="px-1 py-0.5 text-center">
+                    {passwordReset.has(session.usuario) ? (
+                      <span className="text-muted-foreground">Restablecida</span>
+                    ) : (
+                      <BotonConfirmar
+                        texto="Restablecer"
+                        confirmar="¿Confirmar?"
+                        descripcion={`Restablecer la contraseña de ${usuario}`}
+                        tono="neutro"
+                        ocupado={resettingPassword === session.usuario}
+                        onConfirm={() => handleResetPassword(session.usuario)}
+                      />
+                    )}
                   </td>
                 </tr>
-              )}
-              {error && !loading && (
-                <tr>
-                  <td
-                    colSpan={5}
-                    style={{
-                      textAlign: "center",
-                      color: "var(--color-text-muted)",
-                    }}
-                  >
-                    No se pudieron cargar las sesiones.
-                  </td>
-                </tr>
-              )}
-              {!loading && !error && sessions.length === 0 && (
-                <tr>
-                  <td
-                    colSpan={5}
-                    style={{
-                      textAlign: "center",
-                      color: "var(--color-text-muted)",
-                    }}
-                  >
-                    {selectedExecutiveId
-                      ? "No hay sesiones para este ejecutivo"
-                      : "No hay sesiones disponibles"}
-                  </td>
-                </tr>
-              )}
-              {!loading &&
-                !error &&
-                sessions.length > 0 &&
-                sessions.map((session, i) => (
-                  <tr key={session.idEjecutivo ?? i} style={{ height: "auto" }}>
-                    <td
-                      className="px-1 py-0.5"
-                      style={{ whiteSpace: "nowrap" }}
-                    >
-                      {session.nombreEjecutivo ||
-                        session.ejecutivo ||
-                        session.nombre ||
-                        "---"}
-                    </td>
-                    <td
-                      className="px-1 py-0.5"
-                      style={{
-                        letterSpacing: "0.05em",
-                        fontVariantNumeric: "tabular-nums",
-                        fontFamily: "monospace",
-                        textAlign: "center",
-                      }}
-                    >
-                      {session.usuario || session.user || "---"}
-                    </td>
-                    <td className="px-1 py-0.5" style={{ textAlign: "center" }}>
-                      {session.bloqueado !== undefined ? (
-                        <>
-                          <input
-                            type="checkbox"
-                            checked={session.bloqueado}
-                            readOnly
-                            className="modal-checkbox-small"
-                            onDoubleClick={() => {
-                              // Solo permitir desbloqueo si está bloqueado
-                              if (session.bloqueado) {
-                                handleUnlockExecutive(session.idEjecutivo);
-                              }
-                            }}
-                            style={{
-                              cursor: session.bloqueado ? "pointer" : "default",
-                              opacity:
-                                unlocking === session.idEjecutivo ? 0.5 : 1,
-                            }}
-                            title={
-                              session.bloqueado
-                                ? "Doble clic para desbloquear"
-                                : "No bloqueado"
-                            }
-                          />
-                          {unlocking === session.idEjecutivo && (
-                            <div
-                              style={{
-                                display: "inline-block",
-                                marginLeft: "5px",
-                                fontSize: "10px",
-                                color: "var(--color-text-muted)",
-                              }}
-                            >
-                              Desbloqueando...
-                            </div>
-                          )}
-                        </>
-                      ) : (
-                        "---"
-                      )}
-                    </td>
-                    <td
-                      className="px-1 py-0.5"
-                      style={{ textAlign: "center", verticalAlign: "middle" }}
-                    >
-                      <div
-                        style={{
-                          display: "flex",
-                          justifyContent: "center",
-                          alignItems: "center",
-                          height: "100%",
-                        }}
-                      >
-                        <button
-                          className="modal-btn modal-btn-outline text-[10px] px-1.5 py-0.5"
-                          onClick={() => {
-                            if (
-                              !passwordReset.has(session.usuario) &&
-                              resettingPassword !== session.usuario
-                            ) {
-                              handleResetPassword(session.usuario);
-                            }
-                          }}
-                          disabled={
-                            passwordReset.has(session.usuario) ||
-                            resettingPassword === session.usuario
-                          }
-                          style={{
-                            opacity:
-                              passwordReset.has(session.usuario) ||
-                              resettingPassword === session.usuario
-                                ? 0.5
-                                : 1,
-                            cursor:
-                              passwordReset.has(session.usuario) ||
-                              resettingPassword === session.usuario
-                                ? "not-allowed"
-                                : "pointer",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                          }}
-                          title="Reestablecer contraseña"
-                        >
-                          <IconCircular
-                            bgColor="bg-jerarquia1"
-                            textColor="text-jerarquia4"
-                            borderColor="border-jerarquia2"
-                            size="size-5"
-                            borderWidth="border"
-                          >
-                            <svg
-                              xmlns="http://www.w3.org/2000/svg"
-                              width="16"
-                              height="16"
-                              viewBox="0 0 24 24"
-                            >
-                              <path
-                                fill="currentColor"
-                                d="M12 6v3l4-4l-4-4v3c-4.42 0-8 3.58-8 8c0 1.57.46 3.03 1.24 4.26L6.7 14.8A5.9 5.9 0 0 1 6 12c0-3.31 2.69-6 6-6m6.76 1.74L17.3 9.2c.44.84.7 1.79.7 2.8c0 3.31-2.69 6-6 6v-3l-4 4l4 4v-3c4.42 0 8-3.58 8-8c0-1.57-.46-3.03-1.24-4.26"
-                              />
-                            </svg>
-                          </IconCircular>
-                        </button>
-                      </div>
-                    </td>
-                    <td
-                      className="px-1 py-0.5"
-                      style={{ textAlign: "center", whiteSpace: "nowrap" }}
-                    >
-                      {session.sesionAbierta !== undefined ? (
-                        <input
-                          type="checkbox"
-                          checked={session.sesionAbierta}
-                          readOnly
-                          className="modal-checkbox-small"
-                          onDoubleClick={() => {
-                            // Solo permitir logout si la sesión está abierta
-                            if (session.sesionAbierta) {
-                              handleLogoutExecutive(session.idEjecutivo);
-                            }
-                          }}
-                          style={{
-                            cursor: session.sesionAbierta
-                              ? "pointer"
-                              : "default",
-                            opacity:
-                              loggingOut === session.idEjecutivo ? 0.5 : 1,
-                            margin: "0 auto",
-                            display: "block",
-                          }}
-                          title={
-                            session.sesionAbierta
-                              ? "Doble clic para cerrar sesión"
-                              : "Sesión ya cerrada"
-                          }
-                        />
-                      ) : (
-                        "---"
-                      )}
-                      {loggingOut === session.idEjecutivo && (
-                        <div
-                          style={{
-                            display: "inline-block",
-                            marginLeft: "5px",
-                            fontSize: "10px",
-                            color: "var(--color-text-muted)",
-                          }}
-                        >
-                          Cerrando...
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-        </div>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </div>
   );

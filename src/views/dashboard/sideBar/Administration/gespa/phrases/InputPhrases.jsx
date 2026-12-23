@@ -3,13 +3,14 @@ import { toast } from "sonner";
 import ButtonSave from "../ButtonSave";
 import { postSavePhrases } from "../../../../../../services/mark/orochi/LokiServices";
 import { useProductoActivo } from "../../../../../../hooks/useProductoActivo";
+import { useUserStore } from "../../../../../../contextGlobal/userStore";
 
 export const InputPhrases = ({ onPhraseSaved, idProducto: idProductoElegido }) => {
   const [phrase, setPhrase] = useState("");
   const [loading, setLoading] = useState(false);
   const { idProducto, idCartera } = useProductoActivo(idProductoElegido);
-  const userData = JSON.parse(localStorage.getItem("userData") || "{}");
-  const idEjecutivo = userData?.idEjecutivo || userData?.id || null;
+  const user = useUserStore((state) => state.user);
+  const idEjecutivo = user?.idEjecutivo ?? user?.IdEjecutivo ?? null;
   const isValidPhrase = phrase.trim().length > 0;
   // Manejar cambio en el textarea
   const handlePhraseChange = (e) => {
@@ -43,10 +44,8 @@ export const InputPhrases = ({ onPhraseSaved, idProducto: idProductoElegido }) =
         idProducto,
         textoFrase: phrase.trim(),
       };
-      console.log("Guardando frase:", data);
       // Llamar al endpoint
       const response = await postSavePhrases(data);
-      console.log("Respuesta completa:", response);
 
       if (response?.exito || response?.success || response?.message) {
         const successMessage =

@@ -19,6 +19,7 @@ const MetasModal = ({
             onClose={onClose}
             size={size}
             bodyLayout="fill"
+            ayuda="metas"
             title={<><span className="hidden sm:inline">Metas diarias ejecutivos</span><span className="sm:hidden">Metas Ejecutivos</span></>}
             icon={IconMetas}
             enableBounce={false}

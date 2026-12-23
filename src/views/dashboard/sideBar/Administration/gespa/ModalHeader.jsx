@@ -9,6 +9,8 @@ import { toast } from "sonner";
 
 const ModalHeader = ({
   onClose,
+  onAyuda,
+  ayudaRef,
   title,
   icon,
   selectedProduct,
@@ -98,7 +100,7 @@ const ModalHeader = ({
   };
 
   return (
-    <DefaultModalHeader title={title} icon={icon} onClose={onClose}>
+    <DefaultModalHeader title={title} icon={icon} onClose={onClose} onAyuda={onAyuda} ayudaRef={ayudaRef}>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:ml-auto lg:max-w-xl lg:gap-3">
         <CustomSelect
           id="modal-header-cartera"

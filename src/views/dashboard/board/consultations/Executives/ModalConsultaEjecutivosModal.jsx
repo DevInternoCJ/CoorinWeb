@@ -3,8 +3,10 @@ import React, { useState, useEffect, useMemo } from "react";
 import ReusableModal from "../../../../../components/Modal/GlobalModal";
 import ModalEmptyState from "../../../../../components/Modal/ModalEmptyState";
 import TablaResultados from "../Counts/TablaResultados";
-import { crearExcelConTabla } from "../../../../../utils/excelConTabla";
+import { exportarExcel } from "../../../../../utils/exportarExcel";
 import { minimumInformationDate } from "../../../../../utils/consultationInfo";
+import PeriodosRapidos from "../../../../../components/Filtros/PeriodosRapidos";
+import DatePicker from "../../../../../components/Select/DatePicker";
 import FloatingSelect from "../../../../../components/Select/FloatingSelect";
 import CatalogSelect from "../../../../../components/Select/CatalogSelect";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
@@ -337,19 +339,14 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
     if (!displayRows.length) return;
     // Excel con tabla y filtros. En la fila "Promedio" el backend suma los números y promedia los tiempos:
     // Excel recalcula las sumas al filtrar (SUBTOTAL) y conserva los tiempos tal como llegan.
-    const blob = crearExcelConTabla(displayRows, {
+    void exportarExcel(displayRows, {
+      nombreArchivo: `reporte_ejecutivos_${desde}_a_${hasta}.xlsx`,
+      modulo: "Reporte de ejecutivos",
       sheetName: "Ejecutivos",
       hasTotals: hasPromedio,
       totalLabel: "Promedio",
+      averagePercentages: true,
     });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `reporte_ejecutivos_${desde}_a_${hasta}.xlsx`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   // Calcula qué columnas mostrar según el valor de `indicador`.
@@ -734,44 +731,30 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
               )}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2 w-full min-w-0 mt-2 justify-center items-end">
-              <div className="flex justify-center">
-                <div className="hs-input-group w-full max-w-full sm:max-w-[260px] md:max-w-[180px]">
-                  <label htmlFor="ejecutivos-desde" className="hs-input-group-text min-w-[70px]">
-                    Desde
-                  </label>
-                  <input
-                    id="ejecutivos-desde"
-                    type="date"
-                    min={minDesde}
-                    max={hasta || yesterdayISO}
-                    className="bg-surface-secondary text-foreground py-2 px-3 block w-full border border-border rounded-lg text-sm focus:border-jerarquia2 focus:ring-jerarquia2 disabled:opacity-50 disabled:pointer-events-none"
-                    value={desde}
-                    onChange={(e) => {
-                      setDesde(e.target.value);
-                      resetResults();
-                    }}
-                  />
-                </div>
-              </div>
-              <div className="flex justify-center">
-                <div className="hs-input-group w-full max-w-full sm:max-w-[260px] md:max-w-[180px]">
-                  <label htmlFor="ejecutivos-hasta" className="hs-input-group-text min-w-[70px]">
-                    Hasta
-                  </label>
-                  <input
-                    id="ejecutivos-hasta"
-                    type="date"
-                    min={desde || minDesde}
-                    max={yesterdayISO}
-                    className="bg-surface-secondary text-foreground py-2 px-3 block w-full border border-border rounded-lg text-sm focus:border-jerarquia2 focus:ring-jerarquia2 disabled:opacity-50 disabled:pointer-events-none"
-                    value={hasta}
-                    onChange={(e) => {
-                      setHasta(e.target.value);
-                      resetResults();
-                    }}
-                  />
-                </div>
-              </div>
+              <DatePicker
+                id="ejecutivos-desde"
+                className="[&_input]:h-[2.9rem]"
+                label="Desde"
+                min={minDesde}
+                max={hasta || yesterdayISO}
+                value={desde}
+                onChange={(valor) => {
+                  setDesde(valor);
+                  resetResults();
+                }}
+              />
+              <DatePicker
+                id="ejecutivos-hasta"
+                className="[&_input]:h-[2.9rem]"
+                label="Hasta"
+                min={desde || minDesde}
+                max={yesterdayISO}
+                value={hasta}
+                onChange={(valor) => {
+                  setHasta(valor);
+                  resetResults();
+                }}
+              />
               <div className="flex justify-center">
                 <button
                   type="submit"
@@ -796,6 +779,10 @@ const ModalConsultaEjecutivosModal = ({ isOpen, onClose }) => {
                 </button>
                 )}
               </div>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <PeriodosRapidos desde={desde} hasta={hasta} minima={minDesde} maxima={yesterdayISO} onElegir={(rango) => { setDesde(rango.desde); setHasta(rango.hasta); resetResults(); }} />
+              {!cartera && <p role="status" className="text-xs font-medium text-foreground">Selecciona una cartera para continuar.</p>}
             </div>
           </form>
         </div>

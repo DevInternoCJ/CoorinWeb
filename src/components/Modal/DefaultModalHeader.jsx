@@ -1,4 +1,5 @@
 import React from "react";
+import { QuestionMarkCircleIcon } from "@heroicons/react/24/outline";
 import ModalCloseButton from "./ModalCloseButton";
 
 /**
@@ -13,6 +14,8 @@ const DefaultModalHeader = ({
     icon: Icon,
     onClose,
     showCloseButton = true,
+    onAyuda,
+    ayudaRef,
     children,
     tabs,
     className = "",
@@ -50,7 +53,21 @@ const DefaultModalHeader = ({
                     </div>
                 )}
 
-                {showCloseButton && <ModalCloseButton onClose={onClose} label="Cerrar modal" className="ml-auto" />}
+                <div className="ml-auto flex shrink-0 items-center gap-1">
+                    {onAyuda && (
+                        <button
+                            ref={ayudaRef}
+                            type="button"
+                            onClick={onAyuda}
+                            aria-label="¿Qué hace este módulo?"
+                            title="¿Qué hace este módulo?"
+                            className="inline-flex size-9 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-surface-secondary hover:text-jerarquia3 focus:outline-none focus-visible:ring-2 focus-visible:ring-jerarquia2"
+                        >
+                            <QuestionMarkCircleIcon className="size-6" aria-hidden="true" />
+                        </button>
+                    )}
+                    {showCloseButton && <ModalCloseButton onClose={onClose} label="Cerrar modal" />}
+                </div>
             </div>
 
             {details.length > 0 && (

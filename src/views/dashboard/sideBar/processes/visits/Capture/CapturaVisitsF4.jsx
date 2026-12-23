@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, forwardRef, useImperativeHandle } from "react";
+import DatePicker from "../../../../../../components/Select/DatePicker";
 import FloatingSelect from "../../../../../../components/Select/FloatingSelect";
 import { getCatalogoValueCard } from "../../../../../../services/mark/orochi/LokiServices";
 
@@ -486,25 +487,7 @@ const CapturaVisitsF4 = forwardRef(({ mapeoVivienda = "" }, ref) => {
       {/* Row 3 */}
       {/* Visita - calendario con label flotante */}
       {/* Restricciones del C#: min = hoy - 30 días, max = hoy */}
-  <div className="relative w-full min-w-0">
-        <input
-          type="date"
-          id="visita-date-f4"
-          placeholder="Seleccione fecha visita"
-          value={visita}
-          onChange={(e) => setVisita(e.target.value)}
-          min={fechaLimites.visita.min}
-          max={fechaLimites.visita.max}
-          className="peer p-4 block w-full bg-surface-secondary border-transparent rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-jerarquia1 focus:border-jerarquia1 focus:pt-6 focus:pb-2 not-placeholder-shown:pt-6 not-placeholder-shown:pb-2 autofill:pt-6 autofill:pb-2 placeholder:text-transparent focus:placeholder:text-muted-foreground"
-          style={{ color: 'var(--color-jerarquia3)' }}
-        />
-        <label
-          htmlFor="visita-date-f4"
-          className="absolute top-0 start-0 p-4 h-full truncate pointer-events-none transition ease-in-out duration-100 border border-transparent text-xs peer-disabled:opacity-50 peer-disabled:pointer-events-none peer-focus:text-xs peer-focus:-translate-y-1.5 peer-focus:text-muted-foreground peer-not-placeholder-shown:text-xs peer-not-placeholder-shown:-translate-y-1.5 peer-not-placeholder-shown:text-muted-foreground"
-        >
-          Visita
-        </label>
-      </div>
+  <DatePicker id="visita-date-f4" label="Visita" value={visita} onChange={setVisita} min={fechaLimites.visita.min} max={fechaLimites.visita.max} className="w-full min-w-0 [&_input]:h-[3.3rem]" />
       {/* Hora - timer con label flotante */}
   <div className="relative w-full min-w-0">
         <input
@@ -576,28 +559,7 @@ const CapturaVisitsF4 = forwardRef(({ mapeoVivienda = "" }, ref) => {
       </div>
       {/* Fecha Pago/Negociación - calendario con label flotante */}
       {/* Restricciones del C#: min = hoy - 30 días, max = hoy + 7 días */}
-      <div className="relative w-full min-w-0">
-        <input
-          type="date"
-          id="fechapago-date-f4"
-          placeholder="Seleccione fecha pago"
-          value={fechaPago}
-          onChange={(e) => setFechaPago(e.target.value)}
-          disabled={!fechaPagoEnabled}
-          min={fechaLimites.negociacion.min}
-          max={fechaLimites.negociacion.max}
-          className={`peer p-4 block w-full border-transparent rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-jerarquia1 focus:border-jerarquia1 focus:pt-6 focus:pb-2 not-placeholder-shown:pt-6 not-placeholder-shown:pb-2 autofill:pt-6 autofill:pb-2 placeholder:text-transparent focus:placeholder:text-muted-foreground ${
-            fechaPagoEnabled ? "bg-surface-secondary" : "bg-surface-secondary cursor-not-allowed opacity-60"
-          }`}
-          style={{ color: 'var(--color-jerarquia3)' }}
-        />
-        <label
-          htmlFor="fechapago-date-f4"
-          className="absolute top-0 start-0 p-4 h-full truncate pointer-events-none transition ease-in-out duration-100 border border-transparent text-xs peer-disabled:opacity-50 peer-disabled:pointer-events-none peer-focus:text-xs peer-focus:-translate-y-1.5 peer-focus:text-muted-foreground peer-not-placeholder-shown:text-xs peer-not-placeholder-shown:-translate-y-1.5 peer-not-placeholder-shown:text-muted-foreground"
-        >
-          Fecha Pago
-        </label>
-      </div>
+      <DatePicker id="fechapago-date-f4" label="Fecha Pago" value={fechaPago} onChange={setFechaPago} disabled={!fechaPagoEnabled} min={fechaLimites.negociacion.min} max={fechaLimites.negociacion.max} className="w-full min-w-0 [&_input]:h-[3.3rem]" />
 
       {/* Monto debajo de Fecha Pago, alineado derecha en desktop */}
       <div className="sm:col-start-3 sm:row-start-auto w-full min-w-0">

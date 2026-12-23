@@ -168,7 +168,7 @@ const RamificacionSesiones = ({ onExecutiveSelect, className = "" }) => {
             {/* Toggle Arrow (if has sub) or spacing placeholder */}
             {hasSub ? (
               <button
-                className="hs-accordion-toggle size-5 flex justify-center items-center rounded-md shrink-0 focus:outline-none transition-colors duration-200 bg-[var(--color-jerarquia3)]/40 hover:bg-[var(--color-jerarquia2)] focus:bg-[var(--color-jerarquia2)]"
+                className="hs-accordion-toggle size-5 flex justify-center items-center rounded-md shrink-0 focus:outline-none transition-colors duration-200 bg-[var(--color-jerarquia3)]/40 hover:bg-[var(--color-jerarquia2)] focus-visible:ring-2 focus-visible:ring-[var(--color-jerarquia2)]"
                 aria-expanded={!isCollapsed}
                 aria-controls={collapseId}
                 type="button"
@@ -269,20 +269,20 @@ const RamificacionSesiones = ({ onExecutiveSelect, className = "" }) => {
   return (
     <div className={`bg-[var(--color-surface)] border border-dashed border-[var(--color-jerarquia1)] rounded-2xl flex flex-col px-4 lg:px-6 w-full h-auto lg:h-82 min-h-64 transition-colors duration-300 ${className}`}>
       {/* Header unificado y responsive */}
-      <div className="flex flex-col h-full py-4">
+      <div className="flex flex-col h-full py-3">
         <div
-          className="flex items-center justify-between z-10
+          className="flex items-center justify-between gap-3 z-10
                         bg-[var(--color-surface)]/90 backdrop-blur-sm
                         border-b border-[var(--color-border)]
-                        px-3 mb-4 pb-3 sm:px-4 md:px-6 transition-colors duration-300"
+                        mb-2 pb-2 transition-colors duration-300"
         >
           {/* Título a la izquierda */}
-          <div className="flex items-center text-[var(--color-text-secondary)]">
+          <div className="flex shrink-0 items-center text-[var(--color-text-secondary)]">
             <span className="mr-2">
               {/* Icono de ramificación */}
               <svg
                 xmlns="http://www.w3.org/2000/svg"
-                className="inline-block w-5 h-5 lg:w-6 lg:h-6 text-[var(--color-text-muted)]"
+                className="inline-block size-5 text-[var(--color-text-muted)]"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -295,7 +295,7 @@ const RamificacionSesiones = ({ onExecutiveSelect, className = "" }) => {
                 />
               </svg>
             </span>
-            <h3 className="text-base lg:text-lg font-semibold text-[var(--color-text-primary)]">
+            <h3 className="text-base font-semibold text-[var(--color-text-primary)]">
               Ramificación
             </h3>
           </div>
@@ -307,9 +307,9 @@ const RamificacionSesiones = ({ onExecutiveSelect, className = "" }) => {
                 Number(selectedExecutiveNode) === Number(idEjecutivoSesion)
                   ? " is-selected"
                   : " hover:bg-[var(--color-surface-secondary)]"
-              } text-xs md:text-sm lg:text-base px-2 py-2
+              } text-xs px-2 py-1
                 bg-[var(--color-surface-secondary)]
-                text-center max-w-full truncate
+                text-center min-w-0 truncate
                 font-semibold text-[var(--color-text-primary)]
                 transition-colors duration-150 cursor-pointer rounded-md`}
               title={`Ejecutivo de la sesión actual: ${usuarioSesion} - ${nombreSesion}`}
@@ -323,11 +323,11 @@ const RamificacionSesiones = ({ onExecutiveSelect, className = "" }) => {
                 });
               }}
             >
-              <span className="font-bold md:font-semibold lg:font-bold">
+              <span>
                 {usuarioSesion}
               </span>
               <span className="mx-1">-</span>
-              <span className="font-bold md:font-semibold lg:font-bold">
+              <span>
                 {nombreSesion}
               </span>
             </div>

@@ -9,15 +9,9 @@ import { IconPantalla } from "../../board/executives/IconesEjecutives";
 
 const LampshadeFields = ({ isOpen, onClose }) => {
   const [selectedProduct, setSelectedProduct] = useState(null);
-  const [selectedRowData, setSelectedRowData] = useState(null);
   const [fieldNames, setFieldNames] = useState([]);
   const [verifyResult, setVerifyResult] = useState(null);
   const [loading, setLoading] = useState(false);
-
-  const handleRowSelect = useCallback((rowData) => {
-    console.log("LampshadeFields - Fila seleccionada:", rowData);
-    setSelectedRowData(rowData);
-  }, []);
 
   const handleFieldNamesChange = useCallback((names) => {
     console.log("LampshadeFields - FieldNames recibidos:", names.length);
@@ -32,11 +26,10 @@ const LampshadeFields = ({ isOpen, onClose }) => {
       <TableEditFields
         key={`table-${selectedProduct.value}`} // Key única por producto
         idProducto={selectedProduct.value}
-        selectedRowData={selectedRowData}
         onFieldNamesChange={handleFieldNamesChange}
       />
     );
-  }, [selectedProduct, selectedRowData, handleFieldNamesChange]);
+  }, [selectedProduct, handleFieldNamesChange]);
 
   const memoizedGridLampsFields = useMemo(() => {
     if (!selectedProduct || selectedProduct.value === 0) return null;
@@ -45,10 +38,9 @@ const LampshadeFields = ({ isOpen, onClose }) => {
       <GridLampsFields
         key={`grid-${selectedProduct.value}`} // Key única por producto
         idProducto={selectedProduct.value}
-        onRowClick={handleRowSelect}
       />
     );
-  }, [selectedProduct, handleRowSelect]);
+  }, [selectedProduct]);
 
   const memoizedInfoSection = useMemo(() => {
     if (!selectedProduct) return null;
@@ -70,6 +62,8 @@ const LampshadeFields = ({ isOpen, onClose }) => {
       onClose={onClose}
       title="Campos Pantalla"
       size="xl"
+      height="tall"
+      bodyLayout="fill"
       headerComponent={ModalHeader}
       customHeaderHasCloseButton
       headerProps={{
@@ -84,7 +78,7 @@ const LampshadeFields = ({ isOpen, onClose }) => {
       }}
     >
       {selectedProduct ? (
-        <div className="space-y-4">
+        <div className="flex flex-col gap-2">
           {memoizedInfoSection}
           {selectedProduct.value !== 0 && (
             <>

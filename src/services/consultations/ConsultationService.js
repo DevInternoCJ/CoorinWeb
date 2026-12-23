@@ -32,7 +32,7 @@ const ConsultationService = {
   async descargarExcelBusqueda(rutaDescarga) {
     ensureAuthenticated();
     const filename = new URL(rutaDescarga, window.location.origin).searchParams.get("filename");
-    if (!/^Cuentas_[0-9a-fA-F]{32}\.xlsx$/.test(filename ?? "")) {
+    if (!/^(Cuentas|Generales)_[0-9a-fA-F]{32}\.xlsx$/.test(filename ?? "")) {
       throw new Error("La ruta de descarga del reporte no es válida.");
     }
     const response = await api.get("/Busquedas/download-excel", {
@@ -40,6 +40,26 @@ const ConsultationService = {
       responseType: "blob",
     });
     return response.data;
+  },
+
+  /** Devuelve un objeto con las filas de cada concepto: { Cuenta: [...], Gestiones: [...] }. */
+  async consultarHistorico(filtros) {
+    ensureAuthenticated();
+    const response = await api.post("/Historico/individual", filtros);
+    return unwrapData(response);
+  },
+
+  async consultarHistoricoArchivo({ archivo, ...filtros }) {
+    ensureAuthenticated();
+    const formData = new FormData();
+    formData.append("Archivo", archivo);
+    Object.entries(filtros).forEach(([campo, valor]) => {
+      if (valor !== null && valor !== undefined) formData.append(campo, valor);
+    });
+    const response = await api.post("/Historico/archivo", formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    return unwrapData(response);
   },
 
   async listarConsultas(idCartera) {

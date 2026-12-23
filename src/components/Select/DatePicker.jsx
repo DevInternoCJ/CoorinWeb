@@ -50,6 +50,7 @@ const DatePicker = ({
   disabled = false,
   min,
   max,
+  required = false,
 }) => {
   const generatedId = useId();
   const inputId = id || `datepicker-${generatedId}`;
@@ -79,7 +80,8 @@ const DatePicker = ({
     const rect = trigger.getBoundingClientRect();
     const width = Math.min(304, window.innerWidth - 24);
     const left = Math.min(Math.max(12, rect.left), window.innerWidth - width - 12);
-    const estimatedHeight = 382;
+    // Alto real (más los bordes), para que no aparezca una barra de desplazamiento.
+    const estimatedHeight = (popoverRef.current?.scrollHeight ?? 398) + 2;
     const maxHeight = Math.max(180, Math.min(estimatedHeight, window.innerHeight - 24));
     const placeAbove = rect.bottom + maxHeight > window.innerHeight - 12 && rect.top > maxHeight;
     const preferredTop = placeAbove ? rect.top - maxHeight - 8 : rect.bottom + 8;
@@ -106,6 +108,8 @@ const DatePicker = ({
     };
     const closeOnEscape = (event) => {
       if (event.key === "Escape") {
+        // Dentro de un modal, Escape cierra primero el calendario.
+        event.stopPropagation();
         setIsOpen(false);
         triggerRef.current?.querySelector("input")?.focus();
       }
@@ -144,7 +148,7 @@ const DatePicker = ({
   };
 
   return (
-    <div ref={triggerRef} className={`relative ${className}`}>
+    <div ref={triggerRef} className={`campo-fecha relative ${className}`}>
       <div className="relative">
         <input
           id={inputId}
@@ -153,6 +157,7 @@ const DatePicker = ({
           disabled={disabled}
           value={displayDate(value)}
           placeholder=" "
+          aria-required={required || undefined}
           aria-haspopup="dialog"
           aria-expanded={isOpen}
           onClick={togglePicker}
@@ -169,6 +174,7 @@ const DatePicker = ({
           className={`pointer-events-none absolute start-0 top-0 flex h-full items-center ps-3 text-xs text-[var(--color-text-muted)] transition-[transform,color,font-size] duration-150 peer-focus:-translate-y-2 peer-focus:text-[10px] peer-focus:font-medium peer-focus:text-[var(--color-jerarquia3)] ${value ? "-translate-y-2 text-[10px] font-medium text-[var(--color-jerarquia3)]" : ""}`}
         >
           {label}
+          {required && <span className="ml-0.5 text-[var(--color-btn-danger-text)]" aria-hidden="true">*</span>}
         </label>
         <button
           type="button"
@@ -188,7 +194,7 @@ const DatePicker = ({
           ref={popoverRef}
           role="dialog"
           aria-label={`Seleccionar ${label.toLowerCase()}`}
-          className="fixed z-[1100] overflow-y-auto overscroll-contain rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3 text-[var(--color-text-primary)] shadow-2xl"
+          className="calendario fixed z-[1100] overflow-y-auto overscroll-contain rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-3 text-[var(--color-text-primary)] shadow-2xl"
           style={{ top: position.top, left: position.left, width: position.width, maxHeight: position.maxHeight }}
         >
           <div className="mb-3 grid grid-cols-[2rem_1fr_2rem] items-center gap-2">

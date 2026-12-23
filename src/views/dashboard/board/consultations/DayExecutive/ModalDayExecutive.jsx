@@ -204,6 +204,7 @@ const ModalDayExecutive = ({ isOpen, onClose }) => {
               </div>
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border pt-3 text-xs text-muted-foreground">
             <span>Periodo disponible: 23/06/2016 a ayer</span>
+            {!executiveId && <span role="status" className="font-medium text-foreground">Elige un ejecutivo de la lista para consultar su día.</span>}
             {selectedExecutiveName && <span className="font-medium text-foreground">Ejecutivo: {[selectedExecutiveUser, selectedExecutiveName].filter(Boolean).join(" - ")}</span>}
           </div>
         </section>

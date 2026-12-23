@@ -41,6 +41,7 @@ Todas las piezas viven en `src/components/Modal/`. No crear encabezados, botones
 ## Manejo de errores
 
 - El interceptor de `src/loki/apiConfig.js` registra el detalle técnico en el log y deja en el error un mensaje legible. No mostrar estatus HTTP, textos de axios, SQL ni excepciones.
+- El diseño de los toasts vive en `src/components/Toast/AppToaster.jsx` y en `.coorin-toaster` de `src/index.css`; no pasar colores ni clases por toast. Las confirmaciones con `toast.custom` usan `ToastConfirmacion` (`tono="warning"` o `"error"`).
 - En las vistas usar `const [error, setError] = useErrorToast()` (`src/hooks/useErrorToast.js`): `setError("No se pudo guardar.", causa)` avisa una falla, `setError("Selecciona una cartera.")` una validación y `setError("")` limpia.
 - Fuera de un estado usar `notificarError(mensaje, causa)` de `src/utils/avisarError.js`, siempre con la causa cuando exista.
 - `error` solo indica si hubo falla. En el área de datos mostrar un texto neutro («No se pudo cargar la información»), nunca el mensaje del error.

@@ -1,51 +1,101 @@
-import { useErrorToast } from "../../../../../../hooks/useErrorToast";
 import React, { useState } from "react";
-import CatalogSelect from "../../../../../../components/Select/CatalogSelect";
-import { useUserStore } from "../../../../../../contextGlobal/userStore";
+import { toast } from "sonner";
+import CargaGespa from "../../../../../../components/CargaArchivo/CargaGespa";
+import ModoCaptura from "../../../../../../components/CargaArchivo/ModoCaptura";
+import ConfirmModal from "../../../../../../components/Modal/ConfirmModal";
+import { modalButton } from "../../../../../../components/Modal/modalStyles";
 import { ACTIVE_SERVER } from "../../../../../../config/backend";
+import { FORMATOS } from "../../../../../../config/formatosCarga";
+import { useUserStore } from "../../../../../../contextGlobal/userStore";
 import { buscarBloqueoCuentaGespa, ejecutarBloqueoCuentaGespa } from "../../../../../../services/mark/orochi/LokiServices";
+import { notificarError } from "../../../../../../utils/avisarError";
+import { SeccionInformacion } from "../../../consultations/information/FormularioInformacion";
+import CuentaGespa, { CampoComentario } from "./CuentaGespa";
+import { useCuentaGespa } from "./useCuentaGespa";
+
+const ACCIONES_ARCHIVO = [
+    { label: "Desbloquear", tone: "secondary", datos: { bloquear: false }, pregunta: (total) => `¿Está seguro(a) que desea desbloquear ${total} cuentas?` },
+    { label: "Bloquear", tone: "danger", datos: { bloquear: true }, pregunta: (total) => `¿Está seguro(a) que desea bloquear ${total} cuentas?` },
+];
+
+const estaBloqueada = (ficha) => ["1", "true"].includes(String(ficha?.bloqueo ?? "").trim().toLowerCase());
+const mensajeDe = (respuesta) => {
+    const fila = Array.isArray(respuesta) ? respuesta[0] : respuesta;
+    return fila?.Mensaje ?? fila?.mensaje;
+};
+
+const BloqueoIndividual = () => {
+    const user = useUserStore((state) => state.user);
+    const idEjecutivo = String(user?.idEjecutivo ?? user?.IdEjecutivo ?? "");
+    const [comentario, setComentario] = useState("");
+    const [confirmar, setConfirmar] = useState(false);
+    const gespa = useCuentaGespa(async (cuenta) => {
+        setComentario("");
+        return buscarBloqueoCuentaGespa({ ...cuenta, idEjecutivo, comentarios: "", bloqueo: false, servidor: ACTIVE_SERVER });
+    });
+
+    // Legacy: solo se ofrece el cambio contrario al estado actual.
+    const bloqueada = estaBloqueada(gespa.ficha);
+    const accion = bloqueada ? "Desbloquear" : "Bloquear";
+    const cuenta = gespa.ficha?.cuenta ?? gespa.cuenta.trim();
+
+    const ejecutar = async () => {
+        setConfirmar(false);
+        gespa.setOcupado("guardar");
+        try {
+            const respuesta = await ejecutarBloqueoCuentaGespa({
+                idCuenta: cuenta,
+                idCartera: Number(gespa.cartera),
+                idEjecutivo,
+                comentarios: comentario.trim(),
+                bloqueo: !bloqueada,
+                servidor: ACTIVE_SERVER,
+            });
+            const mensaje = mensajeDe(respuesta);
+            const titulo = mensaje || `Cuenta ${cuenta} ${bloqueada ? "desbloqueada" : "bloqueada"}.`;
+            // El mensaje del procedimiento puede ser una advertencia: no se presenta como éxito.
+            if (mensaje) toast.info(titulo, { duration: 8000 });
+            else toast.success(titulo);
+            gespa.terminar({ titulo, detalle: "Puedes buscar otra cuenta." });
+        } catch (error) {
+            notificarError("No fue posible actualizar el bloqueo.", error);
+        } finally {
+            gespa.setOcupado("");
+        }
+    };
+
+    return (
+        <>
+            <CuentaGespa id="bloqueo" titulo="Bloqueo de cuentas" gespa={gespa} omitir={["bloqueo"]} ayudaInicial="Verás si está bloqueada y podrás cambiar su estado.">
+                <p className="flex flex-wrap items-center gap-2 text-sm text-foreground">
+                    Estado actual:
+                    <strong className={`rounded-full border px-2.5 py-0.5 text-xs ${bloqueada ? "border-destructive text-destructive" : "border-jerarquia3 text-jerarquia3"}`}>{bloqueada ? "Bloqueada" : "Gestionable"}</strong>
+                </p>
+                <CampoComentario id="bloqueo-comentarios" value={comentario} onChange={setComentario} disabled={Boolean(gespa.ocupado)} />
+                <div className="flex justify-end">
+                    <button type="button" className={modalButton[bloqueada ? "primary" : "danger"]} disabled={Boolean(gespa.ocupado)} onClick={() => setConfirmar(true)}>
+                        {gespa.ocupado === "guardar" ? "Guardando…" : `${accion} cuenta`}
+                    </button>
+                </div>
+            </CuentaGespa>
+            <ConfirmModal isOpen={confirmar} onClose={() => setConfirmar(false)} onConfirm={ejecutar} title="Confirmar acción" confirmText={accion} tone={bloqueada ? "primary" : "danger"}>
+                <p>¿Está seguro(a) que desea marcar la cuenta {cuenta} como {bloqueada ? "Gestionable" : "No Gestionable"}?</p>
+            </ConfirmModal>
+        </>
+    );
+};
 
 const AccountBlocking = () => {
-  const user = useUserStore((state) => state.user);
-  const [cartera, setCartera] = useState("");
-  const [cuenta, setCuenta] = useState("");
-  const [comentarios, setComentarios] = useState("");
-  const [resultado, setResultado] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [, setError] = useErrorToast();
+    const [modo, setModo] = useState("individual");
 
-  const buscar = async () => {
-    if (!cartera || !cuenta.trim()) return setError("Selecciona una cartera e indica la cuenta.");
-    setLoading(true); setError("");
-    try {
-      setResultado(await buscarBloqueoCuentaGespa({ idCuenta: cuenta.trim(), idCartera: Number(cartera), idEjecutivo: String(user?.idEjecutivo ?? user?.IdEjecutivo ?? ""), comentarios: comentarios.trim(), bloqueo: false, servidor: ACTIVE_SERVER }));
-    } catch (requestError) {
-      setError("No fue posible buscar la cuenta.", requestError);
-    } finally { setLoading(false); }
-  };
-
-  const ejecutar = async (bloqueo) => {
-    if (!cartera || !cuenta.trim()) return setError("Selecciona una cartera e indica la cuenta.");
-    setLoading(true); setError("");
-    try {
-      const data = await ejecutarBloqueoCuentaGespa({ idCuenta: cuenta.trim(), idCartera: Number(cartera), idEjecutivo: String(user?.idEjecutivo ?? user?.IdEjecutivo ?? ""), comentarios: comentarios.trim(), bloqueo, servidor: ACTIVE_SERVER });
-      setResultado(data || { message: bloqueo ? "Cuenta bloqueada correctamente." : "Cuenta desbloqueada correctamente." });
-    } catch (requestError) {
-      setError("No fue posible actualizar el bloqueo.", requestError);
-    } finally { setLoading(false); }
-  };
-
-  return (
-    <div className="space-y-4 p-6">
-      <div className="grid gap-4 md:grid-cols-2">
-        <CatalogSelect id="bloqueo-cartera" label="Cartera" value={cartera} onChange={(event) => setCartera(event.target.value)} required />
-        <div><label htmlFor="bloqueo-cuenta" className="mb-1 block text-sm font-medium">Cuenta</label><input id="bloqueo-cuenta" className="w-full rounded-lg border p-3" value={cuenta} onChange={(event) => setCuenta(event.target.value)} /></div>
-      </div>
-      <textarea id="bloqueo-comentarios" className="min-h-20 w-full rounded-lg border p-3" placeholder="Comentarios" value={comentarios} onChange={(event) => setComentarios(event.target.value)} />
-      <div className="flex flex-wrap gap-2"><button type="button" className="btn-secondary rounded-lg px-4 py-2" onClick={buscar} disabled={loading}>Buscar</button><button type="button" className="btn-danger rounded-lg px-4 py-2" onClick={() => ejecutar(true)} disabled={loading}>Bloquear</button><button type="button" className="btn-success rounded-lg px-4 py-2" onClick={() => ejecutar(false)} disabled={loading}>Desbloquear</button></div>
-      {resultado && <pre className="max-h-40 overflow-auto rounded-lg bg-surface-secondary p-3 text-xs text-foreground">{JSON.stringify(resultado, null, 2)}</pre>}
-    </div>
-  );
+    return (
+        <SeccionInformacion>
+            <ModoCaptura name="bloqueo-modo" value={modo} onChange={setModo} />
+            {modo === "archivo"
+                ? <CargaGespa ruta="bloqueo" columnas={FORMATOS.bloqueo.columnas} conEncabezado acciones={ACCIONES_ARCHIVO} />
+                : <BloqueoIndividual />}
+        </SeccionInformacion>
+    );
 };
 
 export default AccountBlocking;

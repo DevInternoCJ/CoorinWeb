@@ -14,6 +14,7 @@ const ConsultaVistas = ({
   isLoading = false,
   onExport,
   canExport = false,
+  isExporting = false,
 }) => {
   const vistas = [
     { id: "filtros", label: "Filtros" },
@@ -54,10 +55,11 @@ const ConsultaVistas = ({
           <button
             type="button"
             onClick={onExport}
-            disabled={!canExport}
+            disabled={!canExport || isExporting}
+            aria-busy={isExporting}
             className="inline-flex items-center justify-center rounded-lg border border-border bg-surface px-3 py-2 text-sm font-medium text-foreground hover:bg-surface-secondary focus:outline-none focus-visible:ring-2 focus-visible:ring-jerarquia2 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Exportar
+            {isExporting ? "Exportando…" : "Exportar"}
           </button>
         )}
         <button

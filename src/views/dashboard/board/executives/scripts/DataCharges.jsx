@@ -4,9 +4,8 @@ import React, { useState, useEffect } from "react";
 import { PostDataCharge } from "../../../../../services/mark/orochi/LokiServices";
 import { useWalletProducts } from "../../../../login/WalletProduct";
 import { useUserStore } from "../../../../../contextGlobal/userStore";
-import { IconError } from "./IconScripts";
-import { IconDrag } from "../../../../../components/Iconos/IconDrag";
 import { useProductoActivo } from "../../../../../hooks/useProductoActivo";
+import PanelCampos from "../../screenFields/PanelCampos";
 
 const DataCharges = ({ onDataLoaded, idProducto: idProductoElegido }) => {
   // Estados
@@ -15,7 +14,6 @@ const DataCharges = ({ onDataLoaded, idProducto: idProductoElegido }) => {
   const [, setScripts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useErrorToast();
-  const [draggedLabel, setDraggedLabel] = useState("");
   const [lastFetchParams, setLastFetchParams] = useState(null);
   const user = useUserStore((state) => state.user);
   const NombreEjecutivo = user?.nombre;
@@ -52,7 +50,6 @@ const DataCharges = ({ onDataLoaded, idProducto: idProductoElegido }) => {
           idProducto: idProducto,
         };
         const response = await PostDataCharge(params);
-        console.log(" Respuesta recibida:", response);
         if (response?.exitoso) {
           // Preparar los datos
           if (
@@ -78,10 +75,6 @@ const DataCharges = ({ onDataLoaded, idProducto: idProductoElegido }) => {
             }
             // Notificar al componente padre con todos los datos
             if (onDataLoaded) {
-              console.log("Enviando datos al EditionScripts:", {
-                scripts: response.scripts || [],
-                placeholders: allValues,
-              });
               onDataLoaded(response.scripts || [], allValues);
             }
           }
@@ -111,20 +104,6 @@ const DataCharges = ({ onDataLoaded, idProducto: idProductoElegido }) => {
     lastFetchParams,
     setError,
   ]);
-  // Handlers para drag and drop
-  const handleDragStart = (e, labelText) => {
-    e.dataTransfer.effectAllowed = "copy";
-    // Asegurarse de que el texto tenga el formato correcto para placeholders
-    const placeholderText = `[${labelText}]`;
-    e.dataTransfer.setData("text/plain", placeholderText);
-    e.dataTransfer.setData("application/x-placeholder", labelText); // Para identificar que es un placeholder
-    setDraggedLabel(labelText);
-  };
-
-  const handleDragEnd = () => {
-    setDraggedLabel("");
-  };
-
   // Función para formatear valores
   const formatValue = (value, key) => {
     if (
@@ -145,12 +124,6 @@ const DataCharges = ({ onDataLoaded, idProducto: idProductoElegido }) => {
     return String(value).trim();
   };
 
-  document.addEventListener("dragstart", () => {
-    const selection = window.getSelection();
-    if (selection.rangeCount > 0) {
-      window._savedRange = selection.getRangeAt(0);
-    }
-  });
   // Spinner de carga
   if (loading || isLoadingStore) {
     return (
@@ -174,151 +147,25 @@ const DataCharges = ({ onDataLoaded, idProducto: idProductoElegido }) => {
   }
   if (error) return <ModalEmptyState>No se pudo cargar la información. Intenta de nuevo.</ModalEmptyState>;
 
-  const getLabelColors = (color) => {
-    switch (color) {
-      case "blue":
-        return "text-blue-700 [.dark_&]:text-blue-300 hover:text-blue-800 [.dark_&]:hover:text-blue-200";
-      case "green":
-        return "text-green-700 [.dark_&]:text-green-300 hover:text-green-800 [.dark_&]:hover:text-green-200";
-      case "gray":
-      default:
-        return "text-foreground [.dark_&]:text-gray-300 hover:text-foreground [.dark_&]:hover:text-gray-200";
-    }
-  };
+  const grupos = [
+    {
+      titulo: "Cuenta",
+      datos: ejemploCuentas && {
+        NombreEjecutivo,
+        NombreDeudor: ejemploCuentas.NombreDeudor,
+        idCuenta: ejemploCuentas.idCuenta,
+        RFC: ejemploCuentas.RFC,
+        NúmeroCliente: ejemploCuentas.NúmeroCliente,
+        Saldo: ejemploCuentas.Saldo,
+      },
+    },
+    { titulo: "Producto", datos: ejemploProducto },
+  ].map(({ titulo, datos }) => ({
+    titulo,
+    campos: Object.entries(datos || {}).map(([nombre, valor]) => [nombre, formatValue(valor, nombre)]),
+  }));
 
-  const getValueColors = (color) => {
-    switch (color) {
-      case "blue":
-        return "text-blue-800 [.dark_&]:text-blue-200";
-      case "green":
-        return "text-green-800 [.dark_&]:text-green-200";
-      case "gray":
-      default:
-        return "text-foreground [.dark_&]:text-gray-200";
-    }
-  };
-
-  // Datos de las tarjetas (de ejemploCuentas)
-  const cardData = ejemploCuentas
-    ? [
-        {
-          label: "NombreEjecutivo",
-          value: formatValue(NombreEjecutivo, "NombreEjecutivo"),
-          color: "gray",
-        },
-        {
-          label: "NombreDeudor",
-          value: formatValue(ejemploCuentas.NombreDeudor, "NombreDeudor"),
-          color: "gray",
-        },
-        {
-          label: "idCuenta",
-          value: formatValue(ejemploCuentas.idCuenta, "idCuenta"),
-          color: "gray",
-        },
-        {
-          label: "RFC",
-          value: formatValue(ejemploCuentas.RFC, "RFC"),
-          color: "blue",
-        },
-        {
-          label: "NúmeroCliente",
-          value: formatValue(ejemploCuentas.NúmeroCliente, "NúmeroCliente"),
-          color: "gray",
-        },
-        {
-          label: "Saldo",
-          value: formatValue(ejemploCuentas.Saldo, "Saldo"),
-          color: "green",
-        },
-      ]
-    : [];
-
-  return (
-    <div>
-      <div className="mt-3">
-        {ejemploCuentas && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 mb-4">
-            {cardData.map((item, index) => (
-              <div
-                key={index}
-                className="bg-background-tertiary p-2 rounded-lg border-none"
-              >
-                <div
-                  draggable="true"
-                  onDragStart={(e) => handleDragStart(e, item.label)}
-                  onDragEnd={handleDragEnd}
-                  className={`inline-block text-xs font-medium ${getLabelColors(
-                    item.color
-                  )} tracking-wide mb-2 cursor-grabbing select-none hover:bg-surface-secondary [.dark_&]:hover:bg-gray-700/50 rounded-md transition-[background-color,opacity,transform] duration-150 ease-out ${
-                    draggedLabel === item.label ? "opacity-50 scale-95" : ""
-                  }`}
-                  title="Arrastra el texto al campo mensaje"
-                >
-                  <div className=" flex items-center gap-1 bg-jerarquia1/50 pt-1 pr-1 rounded-sm hover:bg-[var(--color-scrollbar-thumb)] hover:shadow-jerarquia3 shadow-sm  hover:shadow-md transition-shadow duration-200">
-                    <IconDrag className=" text-[var(--color-icon-drag)] hover:text-[var(--color-icon-drag-hover)]" />
-                    <span className="inline-flex items-center text-sm font-semibold gap-1 text-jerarquia4">
-                      {item.label}
-                    </span>
-                  </div>
-                </div>
-                <div
-                  className={`text-sm ${getValueColors(item.color)} font-medium break-words`}
-                >
-                  {item.value}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-        {/* Tabla de datos del producto */}
-        {ejemploProducto && Object.keys(ejemploProducto).length > 0 && (
-          <div className="mt-4">
-            <div className="overflow-x-auto scrollbar-gray  rounded-lg border">
-              <table className="bg-[var(--color-surface-modal)] min-w-full">
-                <tbody>
-                  <tr className="bg-jerarquia4">
-                    {Object.keys(ejemploProducto).map((key) => (
-                      <th
-                        key={key}
-                        draggable="true"
-                        onDragStart={(e) => handleDragStart(e, key)}
-                        onDragEnd={handleDragEnd}
-                        className={`py-3 overflow-x-auto px-4 text-xs font-semibold tracking-wider whitespace-nowrap align-top cursor-grabbing select-none hover:bg-[var(--color-scrollbar-thumb)] active:bg-slate-500 transition-[background-color,opacity,transform] duration-150 ease-out bg-jerarquia4 text-background-tertiary ${
-                          draggedLabel === key ? "opacity-50 scale-95" : ""
-                        }`}
-                        title="Arrastra el texto al campo mensaje"
-                      >
-                        <div className=" flex items-center gap-1">
-                          <IconDrag className=" text-[var(--color-icon-drag)] hover:text-[var(--color-icon-drag-hover)]" />
-                          <span className="inline-fle text-sm items-center gap-2">
-                            {key.replace(/([A-Z])/g, " $1").trim()}
-                          </span>
-                        </div>
-                      </th>
-                    ))}
-                  </tr>
-                  {/* Fila de valores */}
-                  <tr className="hover:bg-[var(--color-background-primary)]">
-                    {Object.entries(ejemploProducto).map(
-                      ([key, value], index) => (
-                        <td
-                          key={index}
-                          className="py-3 px-4 border-b border-border text-sm whitespace-nowrap align-top"
-                        >
-                          {formatValue(value, key)}
-                        </td>
-                      ),
-                    )}
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
+  return <PanelCampos grupos={grupos} destino="el texto" />;
 };
 
 export default DataCharges;

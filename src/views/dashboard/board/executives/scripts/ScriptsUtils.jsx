@@ -4,6 +4,9 @@ import { useEffect, useCallback } from "react";
 
 // ============= UTILIDADES =============
 
+// Marca el texto entre "&" (Resaltar color); su tono para claro y oscuro está en index.css.
+export const CLASE_COLOR = "script-resaltado";
+
 export const formatValue = (value, key) => {
   if (key === "Saldo" && typeof value === "number") {
     return `$${value.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;

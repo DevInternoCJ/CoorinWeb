@@ -51,14 +51,3 @@ export const filterExecutiveConsultations = (payload, { walletId } = {}) => {
     return String(itemWallet) === String(walletId) || walletProducts.has(String(itemProduct));
   });
 };
-
-export const getConsultationWalletOptions = (payload) => {
-  const wallets = new Map();
-  getExecutiveConsultations(payload).forEach((item) => {
-    const id = readField(item, "idCartera", "IdCartera");
-    if (id == null || wallets.has(String(id))) return;
-    const name = readField(item, "NombreCartera", "nombreCartera");
-    wallets.set(String(id), { id, nombre: name || `Cartera ${id}` });
-  });
-  return Array.from(wallets.values());
-};

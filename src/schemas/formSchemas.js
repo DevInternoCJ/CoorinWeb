@@ -96,9 +96,10 @@ export const gestionUploadSchema = z.object({
   archivo: uploadFileSchema(["xlsx", "xls", "csv"]),
 });
 
+// NORI lee los archivos de visitas solo como Excel; un CSV lo rechaza.
 export const visitFileSchema = z.object({
   idCartera: positiveId("La cartera"),
-  archivo: uploadFileSchema(["xlsx", "xls", "csv"]),
+  archivo: uploadFileSchema(["xlsx", "xls"]),
   complemento: z.boolean().default(false),
 });
 

@@ -1,11 +1,16 @@
 import React, { useMemo, useState } from "react";
 import { toast } from "sonner";
 import CatalogSelect from "../../../../../../components/Select/CatalogSelect";
+import CargaGespa from "../../../../../../components/CargaArchivo/CargaGespa";
+import ModoCaptura from "../../../../../../components/CargaArchivo/ModoCaptura";
 import FloatingInput from "../../../../../../components/Select/FloatingInput";
 import FloatingSelect from "../../../../../../components/Select/FloatingSelect";
 import ConfirmModal from "../../../../../../components/Modal/ConfirmModal";
 import { useUserStore } from "../../../../../../contextGlobal/userStore";
 import { ACTIVE_SERVER } from "../../../../../../config/backend";
+import { modalButton } from "../../../../../../components/Modal/modalStyles";
+import { EstadoInformacion, FormularioInformacion, ResultadosInformacion, SeccionInformacion } from "../../../consultations/information/FormularioInformacion";
+import { filasLegibles } from "./filasLegibles";
 import { notificarError } from "../../../../../../utils/avisarError";
 import { buscarArrepentimientoGespa, ejecutarArrepentimientoGespa } from "../../../../../../services/mark/orochi/LokiServices";
 
@@ -105,12 +110,39 @@ const filasDe = (response) => {
     if (Array.isArray(data)) return data;
     return data && typeof data === "object" ? [data] : [];
 };
-const mostrar = (valor) => {
-    if (valor === null || valor === undefined || valor === "") return "—";
-    return /^\d{4}-\d{2}-\d{2}T/.test(String(valor)) ? fecha(valor) : String(valor);
+
+const RepentanceUpload = () => {
+    const [concepto, setConcepto] = useState("Teléfono");
+    const esTelefono = concepto === "Teléfono";
+
+    return (
+        // key: cada concepto lleva otro archivo.
+        <CargaGespa
+            key={concepto}
+            ruta="arrepentimientos"
+            columnas={["Cuenta", concepto]}
+            datos={{ concepto }}
+            acciones={[{
+                label: "Aplicar",
+                pregunta: (total) => (esTelefono
+                    ? `¿Está seguro de clasificar ${total} teléfonos como nuevos?`
+                    : `¿Está seguro de clasificar ${total} correos como Sin Verificar?`),
+            }]}
+        >
+            <FloatingSelect
+                id="arrepentimiento-archivo-concepto"
+                label="Concepto"
+                value={concepto}
+                onChange={(event) => setConcepto(event.target.value)}
+                options={["Teléfono", "Correo"].map((value) => ({ value, label: value }))}
+                required
+            />
+        </CargaGespa>
+    );
 };
 
 const Repentance = () => {
+    const [modo, setModo] = useState("individual");
     const user = useUserStore((state) => state.user);
     const idEjecutivo = String(user?.idEjecutivo ?? user?.IdEjecutivo ?? "");
     const carteraFija = user?.idCartera ? String(user.idCartera) : "";
@@ -118,6 +150,7 @@ const Repentance = () => {
     const [concepto, setConcepto] = useState("Cuenta");
     const [cuenta, setCuenta] = useState("");
     const [filas, setFilas] = useState([]);
+    const [elegida, setElegida] = useState(null);
     const [busquedaHecha, setBusquedaHecha] = useState(false);
     const [loading, setLoading] = useState(false);
     const [pendiente, setPendiente] = useState(null);
@@ -132,15 +165,15 @@ const Repentance = () => {
         return lista.map((value) => ({ value, label: value }));
     }, [user?.idCartera, idEjecutivo]);
 
-    const columnas = useMemo(() => [...new Set(filas.flatMap((row) => Object.keys(row || {})))], [filas]);
+    const rows = useMemo(() => filasLegibles(filas), [filas]);
 
     const reiniciar = () => {
         setFilas([]);
+        setElegida(null);
         setBusquedaHecha(false);
     };
 
-    const buscar = async (event) => {
-        event?.preventDefault();
+    const buscar = async () => {
         if (!cartera) return toast.warning("Seleccione la cartera.");
         if (!cuenta.trim()) return toast.warning("Escriba la cuenta.");
         setLoading(true);
@@ -153,8 +186,9 @@ const Repentance = () => {
             });
             const resultado = filasDe(response);
             setFilas(resultado);
+            // Con un solo registro no hace falta elegirlo.
+            setElegida(resultado.length === 1 ? 0 : null);
             setBusquedaHecha(true);
-            if (!resultado.length) toast.info("No se encontró información para el concepto seleccionado.");
         } catch (error) {
             reiniciar();
             notificarError("No fue posible buscar la cuenta.", error);
@@ -182,6 +216,14 @@ const Repentance = () => {
         const accion = ACCIONES[concepto];
         if (!accion) return;
         const datos = accion.armar(row, cuenta.trim());
+        // Sin estos valores el SP no puede ubicar el registro correcto.
+        const faltaDato = "dato" in datos && !datos.dato;
+        const faltaFecha = "fechaInsert" in datos && (!datos.fechaInsert || !datos.segundoInsert);
+        const faltaFechaHora = "fechaHoraInsert" in datos && !datos.fechaHoraInsert;
+        if (faltaDato || faltaFecha || faltaFechaHora) {
+            toast.error("El servidor no devolvió los datos que identifican el registro; no se aplicó ningún cambio.");
+            return;
+        }
         setPendiente({
             pregunta: datos.pregunta,
             payload: {
@@ -199,9 +241,19 @@ const Repentance = () => {
         });
     };
 
+    if (modo === "archivo") {
+        return (
+            <SeccionInformacion>
+                <ModoCaptura name="arrepentimiento-modo" value={modo} onChange={setModo} />
+                <RepentanceUpload />
+            </SeccionInformacion>
+        );
+    }
+
     return (
-        <form onSubmit={buscar} className="w-full space-y-4" noValidate>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <SeccionInformacion>
+            <ModoCaptura name="arrepentimiento-modo" value={modo} onChange={setModo} disabled={loading} />
+            <FormularioInformacion titulo="Arrepentimientos" onSubmit={buscar} ocupado={loading} accion="Buscar" accionOcupado="Procesando…">
                 <CatalogSelect
                     id="arrepentimiento-cartera"
                     label="Cartera"
@@ -223,51 +275,29 @@ const Repentance = () => {
                     label="Cuenta"
                     value={cuenta}
                     onChange={(event) => { setCuenta(event.target.value); reiniciar(); }}
+                    autoComplete="off"
                     required
                 />
-            </div>
-            <div className="flex justify-end">
-                <button
-                    type="submit"
-                    disabled={loading}
-                    className="inline-flex items-center rounded-lg border border-transparent bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:bg-jerarquia3 focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50"
-                >
-                    {loading ? "Procesando…" : "Buscar"}
-                </button>
-            </div>
+            </FormularioInformacion>
 
-            {busquedaHecha && filas.length > 0 && (
-                <div className="max-h-[45vh] overflow-auto rounded-lg border border-border">
-                    <table className="min-w-full text-left text-xs">
-                        <thead className="sticky top-0 bg-surface text-muted-foreground">
-                            <tr>
-                                <th className="px-3 py-2" aria-label="Acción" />
-                                {columnas.map((columna) => (
-                                    <th key={columna} className="whitespace-nowrap px-3 py-2 font-semibold">{columna}</th>
-                                ))}
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border">
-                            {filas.map((row, index) => (
-                                <tr key={index} className="text-foreground">
-                                    <td className="px-3 py-2">
-                                        <button
-                                            type="button"
-                                            onClick={() => prepararFila(row)}
-                                            disabled={loading}
-                                            className="rounded-md border border-border px-2 py-1 text-xs font-medium hover:bg-overlay disabled:opacity-50"
-                                        >
-                                            {ACCIONES[concepto]?.boton ?? "Aplicar"}
-                                        </button>
-                                    </td>
-                                    {columnas.map((columna) => (
-                                        <td key={columna} className="whitespace-nowrap px-3 py-2">{mostrar(row?.[columna])}</td>
-                                    ))}
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
+            {rows.length > 0 ? (
+                <ResultadosInformacion
+                    titulo={elegida === null ? "Elige el registro que quieres cambiar" : "Registro elegido"}
+                    rows={rows}
+                    seleccionada={elegida}
+                    onSeleccionar={setElegida}
+                    acciones={(
+                        <button type="button" className={modalButton[ACCIONES[concepto]?.boton === "Eliminar" ? "danger" : "primary"]} disabled={loading || elegida === null} onClick={() => prepararFila(filas[elegida])}>
+                            {ACCIONES[concepto]?.boton ?? "Aplicar"}
+                        </button>
+                    )}
+                />
+            ) : loading ? (
+                <EstadoInformacion titulo="Consultando la cuenta…" />
+            ) : busquedaHecha ? (
+                <EstadoInformacion titulo="Sin resultados" detalle="La cuenta no tiene información para el concepto seleccionado." />
+            ) : (
+                <EstadoInformacion titulo="Busca la cuenta por concepto" detalle="Después elige el registro que quieres revertir." />
             )}
 
             <ConfirmModal
@@ -279,7 +309,7 @@ const Repentance = () => {
             >
                 <p>{pendiente?.pregunta}</p>
             </ConfirmModal>
-        </form>
+        </SeccionInformacion>
     );
 };
 

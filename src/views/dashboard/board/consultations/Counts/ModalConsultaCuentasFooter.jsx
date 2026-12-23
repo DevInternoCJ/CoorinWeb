@@ -59,7 +59,7 @@ const ModalConsultaCuentasFooter = ({
   }
 
   // Con otras columnas se reinician el orden y la búsqueda.
-  return <TablaResultados key={Object.keys(rows[0]).join("|")} rows={rows} hasTotals={hasTotals} />;
+  return <TablaResultados key={Object.keys(rows[0]).join("|")} rows={rows} hasTotals={hasTotals} totalEncontradas={resultData.totalRows} />;
 };
 
 export default ModalConsultaCuentasFooter;

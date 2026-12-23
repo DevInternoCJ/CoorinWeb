@@ -1,21 +1,21 @@
-// src/hu/dashboard/sideBar/processes/accionamientos/ModalBaseAccionamientos.jsx
-
-import React, { useState, useEffect } from 'react';
-import { StarIcon } from '@heroicons/react/24/outline';
+import React, { useEffect, useState } from "react";
+import { StarIcon } from "@heroicons/react/24/outline";
 import GlobalModal from "../../../../../components/Modal/GlobalModal";
 import ModalTabs from "../../../../../components/Modal/ModalTabs";
-import ModalCicle from '../../consultations/information/ModalCicle';
-import { tabsListAccionamientos, COMPONENT_ICONS_ACCIONAMIENTOS } from './ModalAccionamientosTabs';
-
-const TABS = tabsListAccionamientos.map(({ key }) => ({ key, icon: COMPONENT_ICONS_ACCIONAMIENTOS[key] }));
+import { useUserStore } from "../../../../../contextGlobal/userStore";
+import { EstadoInformacion } from "../../consultations/information/FormularioInformacion";
+import ModalCicle from "../../consultations/information/ModalCicle";
+import { tabsListAccionamientos } from "./ModalAccionamientosTabs";
 
 const ModalBaseAccionamientos = ({ onClose, initialTab = 0 }) => {
     const [activeTab, setActiveTab] = useState(initialTab);
+    // NORI y el legacy exigen jerarquía 2 en todas las secciones.
+    const permitido = useUserStore((state) => Number(state.user?.Jerarquía ?? state.user?.jerarquia ?? 0) >= 2);
 
     useEffect(() => {
-        window.dispatchEvent(new CustomEvent('coorin-modal-open', { detail: { open: true } }));
+        window.dispatchEvent(new CustomEvent("coorin-modal-open", { detail: { open: true } }));
         return () => {
-            window.dispatchEvent(new CustomEvent('coorin-modal-open', { detail: { open: false, byClose: true } }));
+            window.dispatchEvent(new CustomEvent("coorin-modal-open", { detail: { open: false, byClose: true } }));
         };
     }, []);
 
@@ -24,37 +24,27 @@ const ModalBaseAccionamientos = ({ onClose, initialTab = 0 }) => {
             isOpen
             onClose={onClose}
             title="Accionamientos"
+            ayuda={`accionamientos:${tabsListAccionamientos[activeTab].key}`}
             icon={StarIcon}
             size="xl"
+            bodyLayout="fill"
+            modalClassName="modal-compacto"
             closeOnBackdropClick={false}
             enableShakeOnBackdropClick
-            headerProps={{
-                nodoEjecutivoHeader: activeTab === 2 ? "Nombre: Federico Uriel Maradonio Pascual Montes Gomez" : null,
-            }}
-            headerTabs={(
+            headerTabs={permitido ? (
                 <ModalTabs
                     label="Secciones de accionamientos"
                     idPrefix="tab-info-item"
                     panelPrefix="tab-info-content"
-                    tabs={TABS}
+                    tabs={tabsListAccionamientos}
                     activeIndex={activeTab}
                     onChange={setActiveTab}
                 />
-            )}
+            ) : undefined}
         >
-            <ModalCicle
-                tabsList={tabsListAccionamientos}
-                componentIcons={COMPONENT_ICONS_ACCIONAMIENTOS}
-                mostrarTabla={false}
-                setMostrarTabla={(view) => {
-                    if (view === 'consulta') setActiveTab(0);
-                }}
-                onNavigationReady={() => { }}
-                activeTab={activeTab}
-                setActiveTab={setActiveTab}
-                headerControlsActive={false}
-                headerStates={{}}
-            />
+            {permitido
+                ? <ModalCicle llenar tabsList={tabsListAccionamientos} activeTab={activeTab} setActiveTab={setActiveTab} />
+                : <EstadoInformacion titulo="No tienes permiso para usar Accionamientos" detalle="Se requiere jerarquía 2 o superior." tono="alerta" />}
         </GlobalModal>
     );
 };

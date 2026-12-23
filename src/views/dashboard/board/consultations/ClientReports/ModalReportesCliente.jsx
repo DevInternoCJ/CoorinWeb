@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { DocumentChartBarIcon } from "@heroicons/react/24/outline";
 import ReusableModal from "../../../../../components/Modal/GlobalModal";
 import CatalogSelect from "../../../../../components/Select/CatalogSelect";
+import PeriodosRapidos from "../../../../../components/Filtros/PeriodosRapidos";
 import DatePicker from "../../../../../components/Select/DatePicker";
 import FloatingSelect from "../../../../../components/Select/FloatingSelect";
 import { generateClientReport, getClientReportDefinitions } from "../../../../../services/mark/orochi/LokiServices";
@@ -127,8 +128,9 @@ export default function ModalReportesCliente({ isOpen, onClose, size = "xl" }) {
           {visible.hasta && <DatePicker id="reporte-cliente-hasta" label={visible.desde ? "Fecha hasta" : "Fecha"} value={hasta} onChange={setHasta} min={desde || minimumInformationDate(cartera)} max={isoLocal(new Date())} className="w-full" />}
           {visible.segmento && <FloatingSelect id="reporte-cliente-segmento" label="Segmento" value={segmento} onChange={(event) => setSegmento(event.target.value)} options={SEGMENT_OPTIONS} required />}
         </div>
+        {visible.desde && visible.hasta && <PeriodosRapidos className="mt-3" desde={desde} hasta={hasta} minima={minimumInformationDate(cartera)} maxima={isoLocal(new Date())} onElegir={(rango) => { setDesde(rango.desde); setHasta(rango.hasta); }} />}
         {selectedDescription && <div className="mt-3 rounded-lg border border-border bg-layer px-3 py-2.5 text-sm text-muted-foreground"><span className="font-semibold text-foreground">Descripción: </span>{selectedDescription}</div>}
-        <div className="mt-4 flex justify-end"><button type="button" onClick={downloadReport} disabled={loading || generating || !definitionId || !cartera} className="inline-flex items-center gap-x-2 rounded-lg border border-transparent bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:bg-jerarquia3 focus:outline-none focus:ring-2 focus:ring-primary disabled:pointer-events-none disabled:opacity-50">{generating ? "Generando archivo…" : "Descargar Excel"}</button></div>
+        <div className="mt-4 flex flex-wrap items-center justify-end gap-3">{!definitionId && !loading && <p role="status" className="text-xs font-medium text-foreground">{cartera ? "Elige un reporte para continuar." : "Selecciona una cartera para continuar."}</p>}<button type="button" onClick={downloadReport} disabled={loading || generating || !definitionId || !cartera} className="inline-flex items-center gap-x-2 rounded-lg border border-transparent bg-primary px-3 py-2 text-sm font-medium text-primary-foreground transition hover:bg-jerarquia3 focus:outline-none focus:ring-2 focus:ring-primary disabled:pointer-events-none disabled:opacity-50">{generating ? "Generando archivo…" : "Descargar Excel"}</button></div>
       </section>
     </div>
   </ReusableModal>;

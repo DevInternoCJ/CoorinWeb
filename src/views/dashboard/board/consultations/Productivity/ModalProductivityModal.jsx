@@ -5,7 +5,7 @@ import FloatingSelect from "../../../../../components/Select/FloatingSelect";
 import ModalProductividadContent from "./ModalProductividadContent";
 import { IconProductividad } from "../IconesConsultations";
 import { getProductivity } from "../../../../../services/mark/orochi/LokiServices";
-import { crearExcelConTabla } from "../../../../../utils/excelConTabla";
+import { exportarExcel } from "../../../../../utils/exportarExcel";
 import { buildKeyLookup, exportLabel, exportValue, getProductivityColumns, ordenarPorHora, readColumn, summaryLabelOf } from "./productivityColumns";
 
 // Como tmrConsulta del legacy: la productividad "en línea" se vuelve a pedir sola.
@@ -304,25 +304,20 @@ const ProductivityModal = ({
     const summaryOut = summaryRow ? { ...toRow(summaryRow), [exportLabel(columns[0])]: summaryLabel } : null;
     const rows = [...productivityData.map(toRow), ...(summaryOut ? [summaryOut] : [])];
     const sheetName = (INDICADOR_LABELS[selectedIndicator] ?? selectedIndicator).slice(0, 31);
-    const url = URL.createObjectURL(crearExcelConTabla(rows, {
+    void exportarExcel(rows, {
+      nombreArchivo: `productividad_${selectedIndicator}_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.xlsx`,
+      modulo: "Productividad en línea",
       sheetName,
       hasTotals: Boolean(summaryRow),
       totalLabel: summaryLabel ?? "Total",
       totalFunction: summaryLabel === "Promedio" ? "average" : "sum",
-    }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `productividad_${selectedIndicator}_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.xlsx`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
   };
 
   const toolbarButton = "rounded-lg border border-border bg-surface px-2 py-1 font-medium text-foreground hover:bg-surface-secondary focus:outline-none focus:ring-2 focus:ring-jerarquia2 disabled:pointer-events-none disabled:opacity-50";
   const toolbar = (
     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-      <span aria-live="polite">{lastUpdated ? `Actualizado ${horaLocal(lastUpdated)}` : ""}</span>
+      <span aria-live="polite">{lastUpdated ? `Actualizado ${horaLocal(lastUpdated)}` : selectedExecutiveNode ? "" : "Elige un ejecutivo para ver su productividad"}</span>
       <button type="button" onClick={() => setAutoRefresh((value) => !value)} aria-pressed={autoRefresh} className={toolbarButton}>
         {autoRefresh ? "Pausar actualización" : "Reanudar actualización"}
       </button>
